@@ -16,6 +16,7 @@
 import type { Accessory, CharacterAppearance, CharacterKind, Facing } from '@institute/shared';
 import { hash, hexToRgb, shade } from '../art/palette';
 import { PixelBuffer, rgb, type RGB } from '../art/pixelBuffer';
+import { sprite } from '../licensed';
 
 export const CW = 40;
 export const CH = 68;
@@ -149,6 +150,12 @@ function kitOf(a: CharacterAppearance): Kit {
       top = shirt;
       pants = a.pantsColor ?? '#3d5178';
       shoes = a.shoes ?? 'boots';
+      break;
+    case 'hazmat':
+      // Orange hazmat suit (the licensed staff sprite replaces this when available).
+      pants = c;
+      shoes = a.shoes ?? 'boots';
+      coat = null;
       break;
     case 'robe':
       // The Head Doctor's ceremonial robe: long, hooded, gold trim.
@@ -783,6 +790,13 @@ export function drawIsoCharacterSheet(a: CharacterAppearance, kind: CharacterKin
   const key = JSON.stringify([a.skinTone, a.hairStyle, a.hairColor, a.face, a.facialHair, a.clothing, a.clothingColor, a.accentColor, a.accessories, a.build, a.frame, a.shirtColor, a.pantsColor, a.shoes, a.mask, kind]);
   const hit = sheetCache.get(key);
   if (hit) return hit;
+  if (a.clothing === 'hazmat') {
+    const hz = hazmatSheet();
+    if (hz) {
+      sheetCache.set(key, hz);
+      return hz;
+    }
+  }
   const buf = new PixelBuffer(CW * ISO_FRAMES, CH * ISO_FACINGS.length);
   const row = (f: Facing) => ISO_FACINGS.indexOf(f) * CH;
   for (let p = 0; p < ISO_FRAMES; p++) {
@@ -1816,4 +1830,38 @@ function mini(a: CharacterAppearance, kind: CharacterKind, view: View, pose: num
     cell.set(cx, cy, c);
   }
   return cell;
+}
+
+
+/**
+ * The Head Doctor's staff in orange hazmat suits, from the licensed LabNPCs sheet (4 facings x 3
+ * walk frames, 24x36). Drawn at 1.5x into the sheet's cells, so they stand a little taller than
+ * the subjects. Null when this build has no licensed atlas (then the painted figure is used).
+ */
+function hazmatSheet(): HTMLCanvasElement | null {
+  if (!sprite('hazmat_0_0')) return null;
+  const c = document.createElement('canvas');
+  c.width = CW * ISO_FRAMES;
+  c.height = CH * ISO_FACINGS.length;
+  const ctx = c.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
+  const S = 1.5;
+  const frameFor = [1, 0, 2, 1, 1, 1]; // stand, step A, step B, breathe, sit, lie
+  ISO_FACINGS.forEach((_, row) => {
+    for (let p = 0; p < ISO_FRAMES; p++) {
+      const f = sprite(`hazmat_${row}_${frameFor[p]}`)!;
+      const w = Math.round(f.width * S);
+      const h = Math.round(f.height * S);
+      const x = p * CW + Math.round((CW - w) / 2);
+      const y = row * CH + FOOT_Y + 2 - h + (p === POSE.breathe ? 1 : p === POSE.sit ? 4 : 0);
+      if (p === POSE.lie) {
+        ctx.save();
+        ctx.translate(p * CW + CW / 2, row * CH + FOOT_Y - 6);
+        ctx.rotate(-Math.PI / 2);
+        ctx.drawImage(sprite(`hazmat_0_1`)!, -h * 0.4, -w / 2, w * 0.62, h * 0.62);
+        ctx.restore();
+      } else ctx.drawImage(f, x, y, w, h);
+    }
+  });
+  return c;
 }

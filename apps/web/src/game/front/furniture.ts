@@ -940,19 +940,35 @@ function licensedPick(o: FacilityObject): string[] | null {
       if (!WOOD_ROOMS.has(r) || o.w < 3) return null;
       return Array.from({ length: Math.max(1, Math.round((o.w * T) / 46)) }, (_, i) => (i % 2 ? 'bookshelf_b' : 'bookshelf_a'));
     case 'table':
-      return WOOD_ROOMS.has(r) ? [o.w >= 4 ? 'table_long' : pickBy(['table_a', 'table_b'], o)] : null;
+      return WOOD_ROOMS.has(r) ? [o.w >= 4 ? 'table_long' : pickBy(['table_a', 'table_b'], o)] : ['lab_table'];
     case 'desk':
-      return r === 'quarters' ? [pickBy(['desk_books_a', 'desk_books_b'], o)] : null;
+      return r === 'quarters' ? [pickBy(['desk_books_a', 'desk_books_b'], o)] : ['cyber_desk'];
+    case 'console':
+      return LAB_ROOMS.has(r) && o.h === 1 && o.w >= 5 ? [pickBy(['lab_core_blue', 'lab_core_red', 'lab_core_blue2'], o)] : null;
+    case 'crt-bank':
+      return r === 'command' ? null : Array.from({ length: Math.max(1, Math.round((o.w * T) / 46)) }, (_, i) => ['lab_screen_a', 'lab_screen_b', 'lab_screen_c'][i % 3]);
+    case 'security-desk':
+      return ['cyber_terminal_cyan'];
+    case 'server-rack':
+      return ['lab_server'];
+    case 'lab-bench':
+      return ['lab_bench'];
+    case 'shelf':
+      return WOOD_ROOMS.has(r) ? null : o.w === 2 ? [pickBy(['sf_shelf_a', 'sf_shelf_b'], o)] : o.w >= 3 ? ['lab_shelf'] : null;
+    case 'boxes':
+      return [pickBy(['sf_crates_a', 'sf_crates_b'], o)];
+    case 'bed':
+      return ['cyber_bed'];
     case 'plant':
       return WOOD_ROOMS.has(r) || r === 'command' || r === 'lecture' ? [pickBy(['vase_a', 'vase_b', 'vase_c', 'vase_d'], o)] : null;
     case 'medical-cart':
       return [pickBy(['hosp_ventilator', 'hosp_ecg', 'hosp_ultrasound', 'hosp_iv', 'hosp_bp', 'hosp_cart', 'hosp_uv'], o)];
     case 'specimen-tank':
-      return r === 'medical' ? ['hosp_oxygen'] : LAB_ROOMS.has(r) ? [pickBy(['crystal_blue_3', 'crystal_white_3', 'crystal_violet_3'], o)] : null;
+      return r === 'medical' ? ['hosp_oxygen'] : r === 'memory-lab' || r === 'sim-lab' ? ['lab_tank'] : LAB_ROOMS.has(r) ? [pickBy(['crystal_blue_3', 'crystal_white_3', 'crystal_violet_3'], o)] : null;
     case 'cabinet':
       return r === 'medical' ? ['hosp_cabinet'] : null;
     case 'vending':
-      return ['hosp_vending'];
+      return [pickBy(['cyber_fridge_b', 'hosp_vending'], o)];
     case 'water-cooler':
       return ['hosp_water'];
     case 'equipment-rack':
@@ -974,7 +990,7 @@ function licensedArt(o: FacilityObject, names: string[]): ObjectArt | null {
   const maxH = Math.max(...parts.map((p) => p!.height));
   // Shrink a little to fit a footprint, never enlarge (keeps the pixels crisp).
   const scale = totalW > FW + 6 ? FW / totalW : 1;
-  if (scale < 0.8) return null;
+  if (scale < 0.74) return null;
   const crystal = o.type === 'specimen-tank' && names[0].startsWith('crystal');
   const plinth = crystal ? 5 : 0;
   const cw = Math.max(FW, Math.round(totalW * scale)) + 4;

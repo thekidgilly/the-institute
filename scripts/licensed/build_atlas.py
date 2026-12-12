@@ -6,7 +6,9 @@ the files. The atlas lives in the private Supabase bucket `licensed-assets` and 
 
 Usage: python3 build_atlas.py <packs dir> <out dir>
   <packs dir> holds: trees/ (craftpix top-down trees), crystals/ (craftpix crystals),
-  guild/ (craftpix guild hall), hosp/ (Modern Hospital 2D Props Pack v1.0)
+  guild/ (craftpix guild hall), hosp/ (Modern Hospital 2D Props Pack v1.0), lab/ (LandOfPixels
+  laboratory tiles), cyber/ (dylestorm pixel cyberpunk interior), scifi/ (unchinth Sci-fi Facility
+  Builder Pack 1 v2.0) and LabNPCs.png (the orange hazmat staff sheet)
 """
 import json, os, sys
 from PIL import Image
@@ -52,7 +54,10 @@ HOSP = {'hosp_ventilator': ('Equipment/hospital_equipment_ventilator_01.png', 15
         'hosp_locker': ('Decor/hospital_decor_locker_staff_narrow_01.png', 11), 'hosp_uv': ('Decor/hospital_decor_uv_sterilizer_cart_01.png', 15)}
 
 def pixelize(path, tw):
-    im = crop(Image.open(H + path).convert('RGBA'))
+    return pixelize_from(crop(Image.open(H + path).convert('RGBA')), tw)
+
+
+def pixelize_from(im, tw):
     w, h = im.size
     th = max(1, round(h * tw / w))
     sm = im.resize((tw, th), Image.BOX)
@@ -76,6 +81,33 @@ def pixelize(path, tw):
 
 for k, (p, tw) in HOSP.items():
     imgs.append((k, pixelize(p, tw)))
+
+# ---- Pack 2 (2026-12-12): LandOfPixels laboratory (16px), dylestorm cyberpunk interior,
+# unchinth Sci-fi Facility Builder, and the orange hazmat staff from LabNPCs.png.
+L = Image.open(f'{src}/lab/tiles_laboratory_LandOfPixels/16px/tilesStuff.png').convert('RGBA')
+for k, box in {'lab_core_blue': (45, 66, 131, 110), 'lab_core_red': (157, 66, 243, 110), 'lab_core_blue2': (157, 162, 243, 206),
+               'lab_bench': (432, 128, 480, 144), 'lab_table': (432, 147, 481, 176), 'lab_server': (529, 144, 559, 192),
+               'lab_screen_a': (417, 177, 463, 208), 'lab_screen_b': (529, 193, 575, 224), 'lab_screen_c': (529, 225, 575, 256),
+               'lab_machine': (269, 212, 307, 254), 'lab_shelf': (426, 213, 480, 254), 'lab_terminal': (276, 112, 285, 151)}.items():
+    imgs.append((k, crop(L.crop(box))))
+imgs.append(('lab_tank', pixelize_from(crop(L.crop((493, 112, 515, 168))), 15)))
+
+Cy = Image.open(f'{src}/cyber/pixel_cyberpunk_interior_free_1.0.1/pixel-cyberpunk-interior.png').convert('RGBA')
+for k, box in {'cyber_terminal_cyan': (208, 65, 272, 93), 'cyber_terminal_orange': (208, 98, 272, 126), 'cyber_fridge_a': (226, 170, 254, 216),
+               'cyber_fridge_b': (258, 170, 286, 218), 'cyber_bed': (204, 294, 245, 342), 'cyber_desk': (387, 162, 446, 191)}.items():
+    imgs.append((k, crop(Cy.crop(box))))
+
+SF = f'{src}/scifi/Scifi_Facility_Buider_Pack_1_ver 2.0/Props/'
+for k, (f, tw) in {'sf_crates_a': ('Small Props/plastic_crate_g2.png', 16), 'sf_crates_b': ('Small Props/plastic_crate_g5.png', 11),
+                   'sf_shelf_a': ('Furniture/shelf_filled_v1.png', 30), 'sf_shelf_b': ('Furniture/shelf_filled_v2.png', 30),
+                   'sf_ebox': ('Utility/Electrical Box/electrical_box_closed.png', 14)}.items():
+    imgs.append((k, pixelize_from(crop(Image.open(SF + f).convert('RGBA')), tw)))
+
+# Orange hazmat staff: 4 facings (down, left, right, up) x 3 walk frames, 24x36 each.
+N = Image.open(f'{src}/LabNPCs.png').convert('RGBA')
+for r, (y0, y1) in enumerate([(13, 47), (61, 95), (109, 143), (158, 191)]):
+    for c, x0 in enumerate([206, 239, 271]):
+        imgs.append((f'hazmat_{r}_{c}', N.crop((x0 - 3, y0, x0 + 21, y1 + 1))))
 
 # Shelf-pack into one atlas.
 W = 512

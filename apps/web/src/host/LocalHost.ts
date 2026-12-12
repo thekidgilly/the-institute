@@ -164,13 +164,19 @@ export class LocalHost implements SimulationHost {
    * Doctor into his hooded robe and eye mask. Later changes in the character screen stick.
    */
   private everydayClothes(world: WorldState): void {
-    const KEY = 'institute.looks.everyday.v1';
+    const KEY = 'institute.looks.everyday.v2';
     try {
       if (localStorage.getItem(KEY)) return;
       const everyday: CharacterAppearance['clothing'][] = ['jacket', 'hoodie', 'casual', 'sweater'];
       const colours = ['#4a4438', '#6a3a4a', '#3a5a6a', '#7a8a6a', '#4a5a6a', '#2a2e34'];
       const uniform = new Set(['jumpsuit', 'gown', 'scrubs', 'security', 'uniform', 'lab-coat', 'overalls']);
+      // The Doctor's staff wear the orange hazmat suits, and the new staff join the facility.
+      for (const seed of createSeedWorld().characters) if (seed.kind === 'staff' && !world.characters.some((c) => c.id === seed.id)) world.characters.push(seed);
       world.characters.forEach((c, i) => {
+        if (c.kind === 'staff') {
+          c.appearance = { ...c.appearance, clothing: 'hazmat', clothingColor: '#e8862a' };
+          return;
+        }
         if (c.kind === 'director') {
           c.appearance = { ...c.appearance, clothing: 'robe', clothingColor: '#1c1a26', accentColor: '#d8b44a', mask: c.appearance.mask ?? 'eye', accessories: c.appearance.accessories.filter((x) => x !== 'glasses' && x !== 'badge') };
         } else if (uniform.has(c.appearance.clothing)) {
