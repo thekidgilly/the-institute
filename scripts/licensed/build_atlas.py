@@ -8,7 +8,8 @@ Usage: python3 build_atlas.py <packs dir> <out dir>
   <packs dir> holds: trees/ (craftpix top-down trees), crystals/ (craftpix crystals),
   guild/ (craftpix guild hall), hosp/ (Modern Hospital 2D Props Pack v1.0), lab/ (LandOfPixels
   laboratory tiles), cyber/ (dylestorm pixel cyberpunk interior), scifi/ (unchinth Sci-fi Facility
-  Builder Pack 1 v2.0) and LabNPCs.png (the orange hazmat staff sheet)
+  Builder Pack 1 v2.0), LabNPCs.png (the orange hazmat staff sheet), shelter/ (0-mem0ry Post Apoc
+  Shelter), mansion/ (0-mem0ry Fancy Mansion furniture) and basic/ (Cainos Pixel Art Top Down Basic)
 """
 import json, os, sys
 from PIL import Image
@@ -109,8 +110,36 @@ for r, (y0, y1) in enumerate([(13, 47), (61, 95), (109, 143), (158, 191)]):
     for c, x0 in enumerate([206, 239, 271]):
         imgs.append((f'hazmat_{r}_{c}', N.crop((x0 - 3, y0, x0 + 21, y1 + 1))))
 
+# ---- Pack 3 (2026-12-12): 0-mem0ry Post Apoc Shelter (16px grid), 0-mem0ry Fancy Mansion
+# furniture, Cainos Pixel Art Top Down Basic (stone ritual pieces).
+SH = Image.open(f'{src}/shelter/Post Apoc Shelter - Asset Pack/Post Apoc - Shelter 16x16 Grid/Shelter_Furniture_16x16.png').convert('RGBA')
+for k, box in {'sh_chairs': (64, 7, 112, 43), 'sh_supply_shelf': (193, 4, 239, 72), 'sh_water_shelf': (240, 1, 272, 88), 'sh_bunk': (482, 5, 510, 95),
+               'sh_firstaid_red': (34, 65, 46, 94), 'sh_firstaid_green': (50, 65, 62, 94), 'sh_metal_shelf': (161, 81, 207, 136), 'sh_bunk_double': (485, 101, 539, 174),
+               'sh_gas': (32, 151, 112, 191), 'sh_box': (295, 160, 313, 191), 'sh_locker_a': (150, 198, 170, 254), 'sh_locker_b': (182, 198, 202, 254),
+               'sh_locker_open': (276, 197, 304, 255), 'sh_cot_a': (418, 196, 446, 255), 'sh_cot_b': (450, 196, 478, 255), 'sh_ammo_a': (309, 201, 333, 223),
+               'sh_ammo_b': (340, 201, 364, 223), 'sh_trunk': (369, 205, 399, 223), 'sh_case': (337, 233, 367, 255), 'sh_footlocker': (369, 256, 399, 287),
+               'sh_army_cot': (421, 261, 475, 296), 'sh_mil_chest_a': (257, 264, 287, 287), 'sh_mil_chest_b': (289, 268, 319, 289), 'sh_generator': (64, 288, 96, 311),
+               'sh_toxic': (162, 308, 191, 334), 'sh_board': (40, 320, 72, 348), 'sh_sign_radiation': (226, 322, 253, 349), 'sh_sign_map': (354, 325, 382, 347),
+               'sh_barrel_rust': (7, 354, 25, 383), 'sh_barrel_green': (71, 354, 89, 383), 'sh_barrel_red': (199, 354, 217, 383), 'sh_barrel_grey': (295, 354, 313, 383),
+               'sh_sign_toxic': (417, 353, 447, 383), 'sh_sign_warning': (484, 326, 509, 348)}.items():
+    imgs.append((k, crop(SH.crop(box))))
+MA = Image.open(f'{src}/mansion/FancyMansion_Furniture/fancy_mansion_furnitureset.png').convert('RGBA')
+for k, box in {'mn_wingchair': (97, 22, 127, 64), 'mn_desk': (196, 20, 252, 62), 'mn_desk_b': (260, 20, 316, 62), 'mn_armchair': (129, 32, 159, 64),
+               'mn_portrait_a': (260, 65, 284, 96), 'mn_portrait_b': (292, 65, 316, 96), 'mn_painting': (225, 68, 255, 92), 'mn_candelabra': (70, 72, 90, 96),
+               'mn_sofa_red': (1, 181, 63, 224), 'mn_sofa_wood': (65, 192, 127, 224), 'mn_bookcase': (4, 252, 44, 320), 'mn_bookcase_glass': (164, 259, 204, 320),
+               'mn_chaise': (387, 266, 413, 319), 'mn_clock': (6, 327, 26, 383), 'mn_throne': (387, 335, 413, 383), 'mn_fireplace': (195, 343, 237, 383),
+               'mn_fireplace_lit': (259, 343, 301, 383), 'mn_globe': (35, 347, 61, 383), 'mn_side_a': (102, 359, 122, 383), 'mn_side_b': (134, 359, 154, 383),
+               'mn_canopy': (224, 388, 288, 441), 'mn_rug': (289, 391, 351, 473), 'mn_bed_double': (3, 403, 61, 480), 'mn_bed': (67, 405, 125, 480)}.items():
+    imgs.append((k, crop(MA.crop(box))))
+BA = Image.open(f'{src}/basic/Texture/TX Props.png').convert('RGBA')
+for k, box in {'st_runestone': (227, 9, 253, 61), 'st_crate': (160, 18, 192, 64), 'st_bench': (292, 19, 348, 60), 'st_statue': (445, 20, 482, 93),
+               'st_chest': (96, 30, 128, 61), 'st_sarcophagus': (288, 87, 352, 123), 'st_runestone_tall': (227, 91, 253, 157), 'st_barrel': (162, 153, 190, 189),
+               'st_pillar': (352, 174, 384, 251), 'st_runestone_small': (227, 183, 253, 221), 'st_pillar_broken': (416, 194, 448, 251), 'st_urn': (165, 217, 186, 251),
+               'st_circle': (353, 269, 447, 341), 'st_circle_ruin': (420, 359, 475, 408)}.items():
+    imgs.append((k, crop(BA.crop(box))))
+
 # Shelf-pack into one atlas.
-W = 512
+W = 640
 frames = {}
 x = y = rowh = 0
 for k, im in sorted(imgs, key=lambda t: -t[1].size[1]):

@@ -5,7 +5,7 @@
  * it and keeps it undoable. Renderer and interface only.
  */
 import Phaser from 'phaser';
-import { FLAT_OBJECT_TYPES, placementProblem, TILE, type Facility, type FacilityEdit, type FacilityObject, type FacilityObjectType } from '@institute/shared';
+import { isFlatObject, placementProblem, TILE, type Facility, type FacilityEdit, type FacilityObject, type FacilityObjectType } from '@institute/shared';
 import { useEditor } from '../store/editor';
 import { useStore } from '../store/store';
 import { T } from './front/front';
@@ -61,7 +61,7 @@ export class MapEditor {
       const inFoot = wx >= o.x * T && wx < (o.x + o.w) * T && wy >= o.y * T && wy < (o.y + o.h) * T;
       if (!a && !inFoot) continue;
       // Standing pieces win over flat ones (rugs, circles); then the one nearest the viewer.
-      const score = (FLAT_OBJECT_TYPES.has(o.type) ? 0 : 1000) + (a ? 100 : 0) + o.y + o.h;
+      const score = (isFlatObject(o) ? 0 : 1000) + (a ? 100 : 0) + o.y + o.h;
       if (!best || score > bestScore) {
         best = o;
         bestScore = score;

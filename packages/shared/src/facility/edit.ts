@@ -50,6 +50,12 @@ export class FacilityEditError extends Error {}
 
 /** Pieces that lie flat on the floor: walkable, and allowed under other furniture. */
 export const FLAT_OBJECT_TYPES = new Set<FacilityObjectType>(['rug', 'drain', 'ritual-circle', 'stage', 'light-panel']);
+/** Licensed sprites that lie flat (stone circles, spills, rugs). */
+export const FLAT_PROPS = new Set(['st_circle', 'st_circle_ruin', 'sh_toxic', 'mn_rug']);
+
+export function isFlatObject(o: { type: FacilityObjectType; sprite?: string }): boolean {
+  return FLAT_OBJECT_TYPES.has(o.type) || (o.type === 'prop' && FLAT_PROPS.has(o.sprite ?? ''));
+}
 
 const label = (t: string) => t.replace(/-/g, ' ');
 
@@ -179,7 +185,7 @@ function connected(open: Uint8Array, w: number): boolean {
 }
 
 /** Why an object cannot go here, or null when it can. */
-export function placementProblem(facility: Facility, o: { type: FacilityObjectType; x: number; y: number; w: number; h: number; blocking?: boolean }, ignoreId?: string): string | null {
+export function placementProblem(facility: Facility, o: { type: FacilityObjectType; x: number; y: number; w: number; h: number; blocking?: boolean; sprite?: string }, ignoreId?: string): string | null {
   const floor = facility.floors[0];
   if (!Number.isInteger(o.x) || !Number.isInteger(o.y) || o.w < 1 || o.h < 1 || o.w > 16 || o.h > 16) return 'Invalid position or size';
   if (o.x < 0 || o.y < 0 || o.x + o.w > floor.width || o.y + o.h > floor.height) return 'Outside the facility';
@@ -194,11 +200,11 @@ export function placementProblem(facility: Facility, o: { type: FacilityObjectTy
       if (t !== TILE.FLOOR && t !== TILE.HALL) return 'Furniture needs floor to stand on';
       if (floor.areas[i] !== area) return 'Keep it inside one room';
     }
-  const flat = FLAT_OBJECT_TYPES.has(o.type);
+  const flat = isFlatObject(o);
   const blocking = o.blocking ?? !flat;
   if (flat) return null;
   for (const other of facility.objects) {
-    if (other.id === ignoreId || FLAT_OBJECT_TYPES.has(other.type)) continue;
+    if (other.id === ignoreId || isFlatObject(other)) continue;
     if (o.x < other.x + other.w && o.x + o.w > other.x && o.y < other.y + other.h && o.y + o.h > other.y) return `Overlaps the ${other.label ?? label(other.type)}`;
   }
   if (!blocking) return null;
@@ -244,7 +250,7 @@ export function applyFacilityEdit(facility: Facility, e: FacilityEdit): EditResu
   switch (e.op) {
     case 'add': {
       const n = e.object;
-      const blocking = n.blocking ?? !FLAT_OBJECT_TYPES.has(n.type);
+      const blocking = n.blocking ?? !isFlatObject(n);
       const why = placementProblem(facility, { ...n, blocking });
       if (why) fail(why);
       const id = n.id && !facility.objects.some((o) => o.id === n.id) ? n.id : freshId();

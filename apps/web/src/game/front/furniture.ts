@@ -1186,12 +1186,21 @@ function licensedPick(o: FacilityObject): string[] | null {
   if (o.type === 'prop') return o.sprite ? [o.sprite] : null;
   switch (o.type) {
     case 'bookshelf':
+      if (r === 'quarters') return ['mn_bookcase'];
       if (!WOOD_ROOMS.has(r) || o.w < 3) return null;
       return Array.from({ length: Math.max(1, Math.round((o.w * T) / 46)) }, (_, i) => (i % 2 ? 'bookshelf_b' : 'bookshelf_a'));
     case 'table':
       return WOOD_ROOMS.has(r) ? [o.w >= 4 ? 'table_long' : pickBy(['table_a', 'table_b'], o)] : ['lab_table'];
     case 'desk':
-      return r === 'quarters' ? [pickBy(['desk_books_a', 'desk_books_b'], o)] : ['cyber_desk'];
+      return r === 'quarters' ? ['mn_desk'] : ['cyber_desk'];
+    case 'fireplace':
+      return ['mn_fireplace_lit'];
+    case 'side-table':
+      return WOOD_ROOMS.has(r) ? [pickBy(['mn_side_a', 'mn_side_b'], o)] : null;
+    case 'locker':
+      return o.h === 1 && o.w >= 2 ? Array.from({ length: Math.max(1, Math.round((o.w * T) / 20)) }, (_, i) => (i % 2 ? 'sh_locker_b' : 'sh_locker_a')) : null;
+    case 'crate':
+      return [pickBy(['sh_ammo_b', 'sh_mil_chest_b'], o)];
     case 'console':
       return LAB_ROOMS.has(r) && o.h === 1 && o.w >= 5 ? [pickBy(['lab_core_blue', 'lab_core_red', 'lab_core_blue2'], o)] : null;
     case 'crt-bank':
@@ -1205,9 +1214,11 @@ function licensedPick(o: FacilityObject): string[] | null {
     case 'shelf':
       return WOOD_ROOMS.has(r) ? null : o.w === 2 ? [pickBy(['sf_shelf_a', 'sf_shelf_b'], o)] : o.w >= 3 ? ['lab_shelf'] : null;
     case 'boxes':
-      return [pickBy(['sf_crates_a', 'sf_crates_b'], o)];
+      return [pickBy(['sf_crates_a', 'sf_crates_b', 'sh_box'], o)];
     case 'bed':
-      return ['cyber_bed'];
+      return r === 'quarters' ? ['mn_bed'] : ['cyber_bed'];
+    case 'armchair':
+      return WOOD_ROOMS.has(r) ? [pickBy(['mn_wingchair', 'mn_armchair'], o)] : null;
     case 'plant':
       return WOOD_ROOMS.has(r) || r === 'command' || r === 'lecture' ? [pickBy(['vase_a', 'vase_b', 'vase_c', 'vase_d'], o)] : null;
     case 'medical-cart':
@@ -1230,6 +1241,9 @@ function licensedPick(o: FacilityObject): string[] | null {
 }
 
 /** Compose the chosen licensed sprites over the object's footprint, standing on its floor line. */
+/** Types whose licensed art may be drawn at half size. */
+const HALVES = new Set<FacilityObject['type']>(['armchair', 'bed']);
+
 function licensedArt(o: FacilityObject, names: string[]): ObjectArt | null {
   const parts = names.map((n) => sprite(n));
   if (parts.some((p) => !p)) return null;
@@ -1238,8 +1252,11 @@ function licensedArt(o: FacilityObject, names: string[]): ObjectArt | null {
   const totalW = parts.reduce((a, p) => a + p!.width, 0);
   const maxH = Math.max(...parts.map((p) => p!.height));
   // Shrink a little to fit a footprint, never enlarge (keeps the pixels crisp).
-  const scale = totalW > FW + 6 ? FW / totalW : 1;
-  if (scale < 0.74) return null;
+  let scale = totalW > FW + 6 ? FW / totalW : 1;
+  // Furniture drawn on a 32 px grid (the mansion pack) halves cleanly onto our 16 px tiles.
+  const halve = scale < 0.74 && HALVES.has(o.type) && totalW / 2 <= FW + 6;
+  if (halve) scale = 0.5;
+  else if (scale < 0.74) return null;
   const crystal = o.type === 'specimen-tank' && names[0].startsWith('crystal');
   const plinth = crystal ? 5 : 0;
   const cw = Math.max(FW, Math.round(totalW * scale)) + 4;
@@ -1262,7 +1279,13 @@ function licensedArt(o: FacilityObject, names: string[]): ObjectArt | null {
   for (const p of parts) {
     const w = Math.round(p!.width * scale);
     const h = Math.round(p!.height * scale);
+    if (halve) {
+      // Average each 2x2 block rather than dropping pixels.
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+    }
     ctx.drawImage(p!, x, ch - h - 1 - plinth, w, h);
+    ctx.imageSmoothingEnabled = false;
     x += w;
   }
   let emissive: HTMLCanvasElement | null = null;

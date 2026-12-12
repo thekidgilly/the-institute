@@ -257,4 +257,6 @@ export interface Facility {
   rev?: number;
   /** Edited in the map editor: the automatic set dressing is never re-added. */
   edited?: boolean;
+  /** Version of the licensed-art pieces placed into the facility (facility/extras.ts). */
+  extras?: number;
 }

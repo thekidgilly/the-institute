@@ -49,6 +49,7 @@ import {
   type WorldState,
   type DecisionSource,
   withDecor,
+  withExtras,
 } from '@institute/shared';
 import { ACTIVITIES, CHOOSABLE_ACTIVITIES, NEED_DECAY, scheduleBlock } from './activities';
 import { applyDirectorCommand, startScenario } from './director';
@@ -168,6 +169,8 @@ export class Simulation {
   load(world: WorldState): void {
     // Worlds saved before the rooms were dressed get their set dressing now.
     world.facility = withDecor(world.facility, world.characters.map((c) => c.position));
+    // Pieces from the licensed art packs, placed once.
+    world.facility = withExtras(world.facility, world.characters.map((c) => c.position));
     this.world = world;
     const floor = world.facility.floors[0];
     if (!floor) throw new SimulationError('World has no facility floor');

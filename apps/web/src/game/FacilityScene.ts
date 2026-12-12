@@ -8,7 +8,7 @@
  * (x * T, y * T). Anything standing up rises up the screen from its floor line and sorts by it.
  */
 import Phaser from 'phaser';
-import { areaAt, SITE, TILE, type CharacterFrame, type Facility, type FacilityFloor, type RenderFrame, type WorldView } from '@institute/shared';
+import { areaAt, isFlatObject, SITE, TILE, type CharacterFrame, type Facility, type FacilityFloor, type RenderFrame, type WorldView } from '@institute/shared';
 import { castMember, frameBus, useStore } from '../store/store';
 import { CH as SPRITE_H, CW as SPRITE_W, drawIsoCharacterSheet as drawCharacterSheet, FOOT_Y, ISO_FACINGS as FACINGS, ISO_FRAMES as FRAMES_PER_FACING, POSE, SPRITE_SCALE } from './iso/isoCharacters';
 import { paintLight, paintMote } from './art/facilityArt';
@@ -304,7 +304,7 @@ export class FacilityScene extends Phaser.Scene {
       const key = objectKey(o);
       if (!this.textures.exists(key)) this.textures.addCanvas(key, art.base);
       const p = iso(o.x, o.y);
-      const flat = FLAT_TYPES.has(o.type) || (o.type === 'training-rig' && o.variant === 2);
+      const flat = FLAT_TYPES.has(o.type) || (o.type === 'training-rig' && o.variant === 2) || isFlatObject(o);
       const x = p.x - art.ox;
       const y = p.y - art.oy;
       if (!flat) {

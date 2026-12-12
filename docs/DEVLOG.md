@@ -2,6 +2,36 @@
 
 Newest entries at the top.
 
+## 2026-12-12 — Map editor, hazmat staff, three more art packs
+
+- **Build section (map editor).** Place pieces from a searchable library, select and drag furniture, nudge with
+  the arrow keys, remove, build or open walls, and undo. Placement follows the same rules as the simulation: floor
+  only, one room, doors kept clear, no overlaps, every room still reachable. Edits are Director commands
+  (`editFacility`) with undo; the engine rebuilds the walk grid and moves anyone standing in the way.
+- **Library: 211 pieces** in 12 groups (command and monitors, office, seating, lab, medical, secret base and
+  security, speeches and ceremony, rituals, storage, decor, lighting, outdoors). New painted pieces: altar,
+  candelabra, ritual circle, all-seeing-eye banner, obelisk, brazier, hooded statue, lectern, microphone, flag,
+  spotlight, light panel, weapon locker, sandbags, ammo crate, radar console, barrier, office chair, whiteboard,
+  monitor desk and fume hood.
+- **Doctor's staff in orange hazmat suits** (from Mike's NPC sheet): Ingrid and Frank, plus three new staff — a lab
+  technician, an observation monitor and a grounds security sergeant.
+- **Art packs added to the private atlas:** LandOfPixels laboratory, cyberpunk interior and sci-fi facility
+  (pass 2); Post Apoc Shelter, Fancy Mansion furniture and the Cainos top-down stone set (pass 3). The atlas has
+  160 frames and is still never committed.
+- **New pieces placed on the map** (once per facility, so existing saves get them too): praying statues,
+  candelabras and eye banners at the lecture hall stage; a grandfather clock, gold candelabra and glass bookcase in
+  the Director's quarters; a ruined stone circle and rune stones in the garden; military chests, ammo crates and a
+  generator in security; drums and a footlocker in training; first-aid kits in medical; footlockers in the dorms.
+- **Swapped in:** the quarters bed, desk, bookcase and fireplace and the library and quarters armchairs and side
+  tables now use the mansion furniture (the 32 px art is halved cleanly onto our 16 px tiles); security crates
+  use the military cases; storage boxes vary with the shelter boxes.
+
+Checks: 97 tests pass, typecheck clean, rooms and the Build library checked in the browser on desktop and phone
+with no page errors.
+
+Licences: the shelter and mansion packs allow commercial use in a game but forbid redistribution and use for AI
+training or generative AI, so their files stay in the private bucket. The NPC sheet's licence is unknown.
+
 ## 2026-12-12 — Licensed art pass and mini sprites
 
 - **Licensed art** (see `scripts/licensed/README.md`): craftpix trees for the whole forest, lawn, drive and courtyards (tinted darker); craftpix crystals as glowing lab specimens; craftpix guild hall bookshelves, tables, desks and vases in the library, archive and quarters; Modern Hospital props (reduced to map scale and outlined) for medical carts, oxygen, medicine cabinet, centrifuge/x-ray/lamp racks, vending and water. Files are never committed: atlas in the private Supabase bucket, fetched in CI with `LICENSED_ASSETS_TOKEN`; painted fallbacks without it. Gather tilesheets reviewed, not used (no license for use outside Gather).
