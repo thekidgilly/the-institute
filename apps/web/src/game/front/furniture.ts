@@ -13,6 +13,7 @@ import { artDensity, hasLicensed, sprite } from '../licensed';
 const OUT_DARK = '#11111a';
 import type { FacilityObject } from '@institute/shared';
 import { FACE_DROP, T } from './front';
+import { hires, withoutOutline } from './hires';
 import { dk, h2, INNER, lt, OUT, pick, Spr } from './paint';
 
 export interface ObjectArt {
@@ -1335,13 +1336,14 @@ export function paintFrontObject(o: FacilityObject): ObjectArt {
     return art;
   }
   if (o.type === 'grounds') {
-    const g = paintGroundPiece(o);
+    const g = hires(withoutOutline(() => paintGroundPiece(o)));
     cache.set(key, g);
     return g;
   }
   const lic = licensedPick(o);
   const painter = P[o.type];
-  const art = (lic && licensedArt(o, lic)) || (painter ? painter(o, seed % 9) : fallback(o));
+  // Painted pieces are brought up to the packs' 32 px per tile (hires.ts).
+  const art = (lic && licensedArt(o, lic)) || hires(withoutOutline(() => (painter ? painter(o, seed % 9) : fallback(o))));
   cache.set(key, art);
   return art;
 }

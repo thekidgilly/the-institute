@@ -634,7 +634,7 @@ export class FacilityScene extends Phaser.Scene {
       .text(sprite.x, sprite.y + 3, '', { fontFamily: FONT_UI, fontSize: '6px', color: '#e7e1cc', backgroundColor: 'rgba(10,10,8,0.6)', padding: { x: 1, y: 0 } })
       .setOrigin(0.5, 0)
       .setResolution(5);
-    const status = this.add.text(sprite.x, sprite.y - 26, '', { fontFamily: FONT_UI, fontSize: '7px', color: '#9fd0ff' }).setOrigin(0.5, 1).setResolution(5);
+    const status = this.add.text(sprite.x, sprite.y - 42, '', { fontFamily: FONT_UI, fontSize: '7px', color: '#9fd0ff' }).setOrigin(0.5, 1).setResolution(5);
     const bubbleBg = this.add.graphics();
     const bubbleText = this.add.text(0, 0, '', { fontFamily: 'Inter, sans-serif', fontSize: '7px', color: '#151510', wordWrap: { width: 110 } }).setResolution(5);
     const bubbleTag = this.add.text(0, 0, '', { fontFamily: FONT_UI, fontSize: '5px', color: '#8a6d1f' }).setResolution(5);
@@ -851,11 +851,11 @@ export class FacilityScene extends Phaser.Scene {
       v.sprite.setFrame(`f${row * FRAMES_PER_FACING + col}`);
       v.ring.setPosition(x, y).setDepth(9 + p.y);
       v.name.setPosition(x, y + 3).setDepth(DEPTH.NAMES).setScale(Phaser.Math.Clamp(1.6 / zoom, 0.5, 2));
-      v.status.setPosition(x, y - 34).setDepth(DEPTH.STATUS);
+      v.status.setPosition(x, y - 42).setDepth(DEPTH.STATUS);
       // Bubbles keep a readable size on screen whatever the zoom.
       const bs = Phaser.Math.Clamp(1.7 / zoom, 0.55, 2.4);
-      v.bubble.setPosition(x, y - 33).setScale(bs);
-      v.thought.setPosition(x - 3, y - 37).setScale(bs);
+      v.bubble.setPosition(x, y - 41).setScale(bs);
+      v.thought.setPosition(x - 3, y - 45).setScale(bs);
       v.name.setVisible(!cine && (zoom >= 1.6 || (st.selection?.kind === 'character' && st.selection.id === v.id)));
       v.status.setVisible(!cine);
       if (cine) v.ring.setVisible(false);
@@ -868,7 +868,7 @@ export class FacilityScene extends Phaser.Scene {
         // Keep them in the middle of the part of the map the panels leave visible.
         const free = this.freeRect();
         const tx = v.sprite.x - (free.x + free.w / 2 - cam.width / 2) / cam.zoom;
-        const ty = v.sprite.y - 16 - (free.y + free.h / 2 - cam.height / 2) / cam.zoom;
+        const ty = v.sprite.y - 18 - (free.y + free.h / 2 - cam.height / 2) / cam.zoom;
         cam.centerOn(cam.midPoint.x + (tx - cam.midPoint.x) * 0.15, cam.midPoint.y + (ty - cam.midPoint.y) * 0.15);
       }
     }
@@ -959,7 +959,7 @@ export class FacilityScene extends Phaser.Scene {
         const v = this.chars.get(sel.id);
         if (v) {
           fx = v.sprite.x;
-          fy = v.sprite.y - 12;
+          fy = v.sprite.y - 16;
           rx = Math.max(140, rx * 0.6);
         }
       }

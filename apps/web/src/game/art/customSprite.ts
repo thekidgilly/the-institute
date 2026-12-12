@@ -153,8 +153,8 @@ export async function makeCustomSprite(src: string, opts: { removeBg: boolean })
   const box = bbox(data);
   if (!box) throw new Error('The picture is empty after removing its background.');
 
-  // Fit the figure: 60 px tall at most, 38 wide, feet on the floor line.
-  const k = Math.min(60 / box.h, (CW - 2) / box.w);
+  // Fit the figure: two tiles tall at most (64 px), 38 wide, feet on the floor line.
+  const k = Math.min(64 / box.h, (CW - 2) / box.w);
   const fw = Math.max(1, Math.round(box.w * k));
   const fh = Math.max(1, Math.round(box.h * k));
   const [fc, fx] = canvas(fw, fh);

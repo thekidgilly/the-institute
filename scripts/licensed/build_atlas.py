@@ -11,6 +11,7 @@ Usage: python3 build_atlas.py <packs dir> <out dir> [<current atlas dir>]
 The map shows art-pack pieces at 32 px per tile. Packs drawn on a 16 px grid are doubled by the
 app; the high-resolution hospital and sci-fi props are reduced straight to 32 px per tile here.
 atlas.json records each frame's density (16 or 32 px per tile) so the app scales it right.
+Every frame gets the facility grade (grade.py) except characters and vehicles.
 
   <packs dir> holds: trees/ (craftpix top-down trees), crystals/ (craftpix crystals),
   guild/ (craftpix guild hall), hosp/ (Modern Hospital 2D Props Pack v1.0), lab/ (LandOfPixels
@@ -20,6 +21,8 @@ atlas.json records each frame's density (16 or 32 px per tile) so the app scales
 """
 import json, os, sys
 from PIL import Image
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from grade import grade, skip as no_grade
 
 src, out = sys.argv[1], sys.argv[2]
 old = sys.argv[3] if len(sys.argv) > 3 else None
@@ -226,6 +229,7 @@ if os.path.isdir(WB):
             density[k] = 32
 
 # Frames from packs not given this time: carried over from the current atlas.
+carried = set()
 if old:
     prev = json.load(open(f'{old}/atlas.json'))
     pimg = Image.open(f'{old}/atlas.png').convert('RGBA')
@@ -233,8 +237,13 @@ if old:
     for k, (x0, y0, w0, h0) in prev['frames'].items():
         if k not in have_k:
             imgs.append((k, pimg.crop((x0, y0, x0 + w0, y0 + h0))))
+            if prev.get('graded'):
+                carried.add(k)
             if k in prev.get('density', {}):
                 density[k] = prev['density'][k]
+
+# The facility grade (scripts/licensed/grade.py) on every frame not already graded.
+imgs = [(k, im if (no_grade(k) or k in carried) else grade(im)) for k, im in imgs]
 
 # Shelf-pack into one atlas.
 W = 768
@@ -253,5 +262,5 @@ for k, (x, y, w, h) in frames.items():
     atlas.paste(d[k], (x, y))
 os.makedirs(out, exist_ok=True)
 atlas.save(f'{out}/atlas.png')
-json.dump({'version': 2, 'frames': frames, 'density': density}, open(f'{out}/atlas.json', 'w'))
+json.dump({'version': 2, 'frames': frames, 'density': density, 'graded': True}, open(f'{out}/atlas.json', 'w'))
 print(atlas.size, len(frames))

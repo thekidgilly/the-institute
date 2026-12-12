@@ -407,8 +407,9 @@ export function drawPortrait(a: CharacterAppearance, kind: CharacterKind, scale 
   b.fillStyle = 'rgba(255,240,200,0.06)';
   for (let y = 1; y < S; y += 3) b.fillRect(0, y, S, 1);
   const sheet = drawIsoCharacterSheet(a, kind);
-  // Front stand frame, head and shoulders.
-  b.drawImage(sheet, 0, 0, ISO_CW, 40, 0, 3, ISO_CW, 40);
+  // Front stand frame: the head and collar, doubled (the figure is drawn at map detail).
+  b.imageSmoothingEnabled = false;
+  b.drawImage(sheet, ISO_CW / 2 - 10, 6, 20, 19, 0, 2, 40, 38);
   b.fillStyle = kind === 'director' ? '#c9a23a' : kind === 'staff' ? '#5d6a3f' : '#7a2e24';
   b.fillRect(0, S - 3, S, 3);
   const out = document.createElement('canvas');

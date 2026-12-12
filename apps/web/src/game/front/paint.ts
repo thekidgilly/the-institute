@@ -23,6 +23,8 @@ export const dk = (c: string, k = 0.18) => shade(c, -k);
 
 /** A sprite being painted, with an optional emissive (glowing) twin of the same size. */
 export class Spr {
+  /** While set, outline() does nothing (hires.ts draws the outline after doubling the piece). */
+  static deferOutline = false;
   readonly c: HTMLCanvasElement;
   readonly g: CanvasRenderingContext2D;
   private emC: HTMLCanvasElement | null = null;
@@ -115,6 +117,7 @@ export class Spr {
    * becomes the outline colour. Pass 2 for a thicker line.
    */
   outline(passes = 1, col: string = OUT): this {
+    if (Spr.deferOutline) return this;
     const [r, g, b] = col === OUT ? OUT_RGB : hexToRgb(col);
     for (let n = 0; n < passes; n++) {
       const img = this.g.getImageData(0, 0, this.w, this.h);
