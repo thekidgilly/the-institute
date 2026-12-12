@@ -54,9 +54,9 @@ export function TopBar() {
       </div>
       <div className="title">
         <h1>
-          <img className="brand-wordmark" src={BRAND.wordmark} alt="AK-Ultra" />
+          <img className="brand-wordmark" src={BRAND.wordmark} alt="Artificial Kontrol" />
         </h1>
-        <small>Level B-3 · Director Console</small>
+        <small>Behavioral Research System</small>
       </div>
       <div className="spacer" />
       {events.map((e) => (

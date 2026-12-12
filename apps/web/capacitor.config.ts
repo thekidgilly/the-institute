@@ -7,7 +7,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
  */
 const config: CapacitorConfig = {
   appId: 'com.thekidgilly.institute',
-  appName: 'AK-Ultra',
+  appName: 'Artificial Kontrol',
   webDir: 'dist-standalone',
   backgroundColor: '#141414',
   android: { allowMixedContent: false },

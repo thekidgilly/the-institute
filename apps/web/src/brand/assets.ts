@@ -1,8 +1,9 @@
-/** AK-Ultra brand images (in public/brand), resolved against the app's base path. */
+/** Artificial Kontrol brand images (in public/brand), resolved against the app's base path. */
 const base = import.meta.env.BASE_URL;
-export const BRAND_NAME = 'AK-Ultra';
+export const BRAND_NAME = 'Artificial Kontrol';
+export const BRAND_SUB = 'Behavioral Research System';
 export const BRAND = {
-  symbol: `${base}brand/ak-symbol.png`,
-  logo: `${base}brand/ak-ultra-logo.png`,
-  wordmark: `${base}brand/ak-ultra-wordmark.png`,
+  symbol: `${base}brand/symbol.png`,
+  logo: `${base}brand/logo.png`,
+  wordmark: `${base}brand/wordmark.png`,
 };

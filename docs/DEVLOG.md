@@ -2,6 +2,13 @@
 
 Newest entries at the top.
 
+## 2026-12-12 — Renamed to Artificial Kontrol
+
+The app is now **Artificial Kontrol — Behavioral Research System** (the earlier name is gone from the app, the
+site, the Android app name and splash, and the docs). Mike supplied the logo: the AK symbol over a blue rule with
+the ARTIFICIAL KONTROL wordmark. Brand files in `apps/web/public/brand`: `logo.png` (full lockup, transparent),
+`wordmark.png` (top bar), `symbol.png`. The Android app name and splash change with the next full app install.
+
 ## 2026-12-12 — Kitchen and vehicles
 
 - **Professional Kitchen pack (0-mem0ry):** 47 pieces in a new Kitchen group (ranges, grills, fryers, ovens,
@@ -59,9 +66,9 @@ training or generative AI, so their files stay in the private bucket. The NPC sh
 - **Kimi brain:** `packages/ai/src/providers/tiers.ts` picks Kimi K3.1 Pro when the Director is working with a character (selected, filmed, ordered, in an experiment, talking with the Head Doctor, directed or controlled) and K3.1 Pro Highspeed otherwise, for characters on the "auto" model. Server: `KIMI_API_KEY` / `MOONSHOT_API_KEY`, `KIMI_FOCUS_MODEL`, `KIMI_AMBIENT_MODEL`. Phone app: `RelayAdapter` → Supabase function `supabase/functions/kimi-chat` (deployed, verify_jwt on, model allow-list, key in the `MOONSHOT_API_KEY` secret). Characters still on local behaviour move to Kimi "auto" once per device. Prices are unknown, so costs show $0 until `KIMI_PRICES` / `AI_PRICING` are filled in.
 - Checks: 92 tests pass, typecheck clean; screenshots at desktop and 390×844, interior, exterior and dynamic, day and night.
 
-## 2026-12-12 — AK-Ultra brand
+## 2026-12-12 — Artificial Kontrol brand
 
-The app is now called AK-Ultra. Mike approved a logo: a sleek AK symbol (lightly pixelated, faint scanlines, soft glow) over a blue rule, the AK-ULTRA pixel wordmark and the tagline. The symbol alone is the app, desktop and browser icon; the full logo is the boot screen (matte black, shown while the facility starts), the sign-in screen and the Android splash; the top bar shows the symbol and wordmark. Brand images live in `apps/web/public/brand`, with a web manifest so the desktop site installs as an app with the icon. The facility inside the game is still the Institute.
+The app is now called Artificial Kontrol. Mike approved a logo: a sleek AK symbol (lightly pixelated, faint scanlines, soft glow) over a blue rule, the ARTIFICIAL KONTROL pixel wordmark and the tagline. The symbol alone is the app, desktop and browser icon; the full logo is the boot screen (matte black, shown while the facility starts), the sign-in screen and the Android splash; the top bar shows the symbol and wordmark. Brand images live in `apps/web/public/brand`, with a web manifest so the desktop site installs as an app with the icon. The facility inside the game is still the Institute.
 
 ## 2026-12-12 — Phone fit, a sheet you can put away, updates that install themselves
 

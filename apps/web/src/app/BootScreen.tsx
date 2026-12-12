@@ -1,5 +1,5 @@
 /**
- * The boot screen: the full AK-Ultra logo on matte black with a short loading bar, shown while
+ * The boot screen: the full Artificial Kontrol logo on matte black with a short loading bar, shown while
  * the facility starts up (and for at least a moment, so it never just flickers), then fading out.
  * The logo is sharp from the first frame (no blur-in): index.html paints the same splash before
  * any script loads, and this screen replaces it.
@@ -28,8 +28,8 @@ export function BootScreen() {
   }, [leaving]);
   if (gone) return null;
   return (
-    <div className={`boot ${leaving ? 'out' : ''}`} role="status" aria-label="AK-Ultra is starting">
-      <img src={BRAND.logo} alt="AK-Ultra" className="boot-logo" />
+    <div className={`boot ${leaving ? 'out' : ''}`} role="status" aria-label="Artificial Kontrol is starting">
+      <img src={BRAND.logo} alt="Artificial Kontrol" className="boot-logo" />
       <div className="boot-bar">
         <i />
       </div>

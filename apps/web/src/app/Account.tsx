@@ -32,7 +32,7 @@ export function SignInScreen() {
   return (
     <div className="signin" role="dialog" aria-label="Sign in">
       <form className="signin-card" onSubmit={(e) => void submit(e)}>
-        <img className="signin-logo" src={BRAND.logo} alt="AK-Ultra" />
+        <img className="signin-logo" src={BRAND.logo} alt="Artificial Kontrol" />
         <p className="muted small mono">LEVEL B-3 · DIRECTOR ACCESS</p>
         <p className="signin-lead">Sign in to keep your facility in sync between your phone and your computer.</p>
         <div className="seg signin-tabs" role="tablist">

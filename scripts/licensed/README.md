@@ -1,6 +1,6 @@
 # Licensed art
 
-Some art in AK-Ultra comes from packs whose licenses allow use inside the app but forbid sharing the
+Some art in Artificial Kontrol comes from packs whose licenses allow use inside the app but forbid sharing the
 files themselves, and this repository is public. So the files are never committed.
 
 | Pack | Used for |

@@ -1,4 +1,4 @@
-// Relay between the AK-Ultra app and the Kimi API (platform.kimi.ai). The Kimi key lives only
+// Relay between the Artificial Kontrol app and the Kimi API (platform.kimi.ai). The Kimi key lives only
 // here, as the function secret MOONSHOT_API_KEY; the app sends a signed-in user's token and gets
 // the model's reply back. Supabase checks the token before this code runs (verify_jwt).
 //
