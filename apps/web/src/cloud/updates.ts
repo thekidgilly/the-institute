@@ -47,8 +47,31 @@ export function openApk(): void {
 const STALL_MS = 45_000;
 
 /** Download a bundle with progress, failing if it stalls (some phones never finish otherwise). */
-async function downloadBundle(latest: Latest): Promise<{ id: string }> {
+let inflight: { version: string; job: Promise<{ id: string }> } | null = null;
+
+/** One download per version: the background stage and the Update button share it. */
+function downloadBundle(latest: Latest): Promise<{ id: string }> {
+  if (inflight?.version === latest.version) return inflight.job;
+  const job = fetchBundle(latest).finally(() => {
+    if (inflight?.job === job) inflight = null;
+  });
+  inflight = { version: latest.version, job };
+  return job;
+}
+
+async function fetchBundle(latest: Latest): Promise<{ id: string }> {
   const u = await updater();
+  // Already downloaded (an earlier try that finished, or a half-finished one): use it, or clear it out.
+  try {
+    const { bundles } = await u.list();
+    for (const b of bundles as { id: string; version: string; status: string }[]) {
+      if (b.version !== latest.version) continue;
+      if (b.status === 'success' || b.status === 'pending') return { id: b.id };
+      await u.delete({ id: b.id }).catch(() => undefined);
+    }
+  } catch {
+    /* older plugin: just download */
+  }
   let last = Date.now();
   const sub = await u.addListener('download', (e: { percent: number }) => {
     last = Date.now();
@@ -116,7 +139,7 @@ export async function init(): Promise<void> {
 
 export async function check(): Promise<void> {
   const st = useUpdates.getState();
-  if (st.status === 'downloading') return;
+  if (st.status === 'downloading' || inflight) return;
   useUpdates.setState({ status: 'checking', message: '' });
   try {
     const r = await fetch(new URL('updates/latest.json', UPDATE_BASE).toString() + `?t=${Date.now()}`, { cache: 'no-store' });
