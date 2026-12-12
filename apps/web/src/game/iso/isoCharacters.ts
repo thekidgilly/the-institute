@@ -1871,9 +1871,9 @@ function hazmatSheet(): HTMLCanvasElement | null {
   ctx.imageSmoothingEnabled = false;
   const S = 1.5;
   const frameFor = [1, 0, 2, 1, 1, 1]; // stand, step A, step B, breathe, sit, lie
-  // The source sheet's first row is the back of the suit and its last row the front (the clear
-  // face shield), the reverse of our down/left/right/up order, so the two are swapped here.
-  const SOURCE_ROW: Record<string, number> = { down: 3, left: 1, right: 2, up: 0 };
+  // The source sheet's rows, checked against the art: 0 the front (clear face shield, walking
+  // toward the camera), 1 facing right, 2 facing left, 3 the back (hood vents, walking away).
+  const SOURCE_ROW: Record<string, number> = { down: 0, right: 1, left: 2, up: 3 };
   ISO_FACINGS.forEach((facing, row) => {
     const src = SOURCE_ROW[facing];
     for (let p = 0; p < ISO_FRAMES; p++) {
