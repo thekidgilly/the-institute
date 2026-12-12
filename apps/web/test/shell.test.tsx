@@ -48,7 +48,7 @@ afterAll(() => {
 });
 
 describe('director interface (browser mode)', () => {
-  it('renders the shell with all six sections and their tabs', async () => {
+  it('renders the shell with all seven sections and their tabs', async () => {
     connectHost(host);
     await act(async () => {
       root.render(<App />);
@@ -56,8 +56,8 @@ describe('director interface (browser mode)', () => {
     });
     expect(useStore.getState().world).toBeTruthy();
     const nav = el.querySelectorAll('nav button');
-    expect(nav.length).toBe(6);
-    expect([...nav].map((b) => b.textContent)).toEqual(['Facility', 'People', 'Experiments', 'Cameras', 'Log', 'Settings']);
+    expect(nav.length).toBe(7);
+    expect([...nav].map((b) => b.textContent)).toEqual(['Facility', 'People', 'Experiments', 'Cameras', 'Log', 'Build', 'Settings']);
     for (const b of nav) {
       click(b);
       expect(el.textContent!.length).toBeGreaterThan(50);

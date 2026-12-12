@@ -16,3 +16,4 @@ export * from './protocol';
 export * from './util';
 export * from './archive';
 export * from './seed/presets';
+export * from './facility/edit';

@@ -1449,6 +1449,26 @@ export function objectLights(o: FacilityObject): LightDef[] {
   const cy = o.y + o.h / 2;
   const r = Math.max(o.w, o.h);
   switch (o.type) {
+    // Map editor library: candles and fire flicker warm, stage and ceiling lights are bright.
+    case 'candelabra':
+      return [{ x: cx, y: cy - 0.6, radius: 2.4, color: 0xffb35a, intensity: 0.55, flicker: 0.08 }];
+    case 'altar':
+      return [{ x: cx, y: o.y + 0.2, radius: 2.2 + r * 0.3, color: 0xffa04a, intensity: 0.45, flicker: 0.07 }];
+    case 'brazier':
+      return [{ x: cx, y: cy - 0.4, radius: 3.2, color: 0xff7a2a, intensity: 0.7, flicker: 0.12 }];
+    case 'obelisk':
+      return [{ x: cx, y: cy - 1.5, radius: 1.8, color: 0xffd870, intensity: 0.3, flicker: 0.02 }];
+    case 'ritual-circle':
+      return [{ x: cx, y: cy, radius: 1.5 + r * 0.25, color: 0xff6a3a, intensity: 0.25, flicker: 0.04 }];
+    case 'spotlight':
+      return [{ x: cx, y: cy + 1.2, radius: 4, color: 0xfff4d0, intensity: 0.75 }];
+    case 'light-panel':
+      return [{ x: cx, y: cy, radius: 4.5, color: 0xe8f4ff, intensity: 0.7 }];
+    case 'radar-console':
+      return [{ x: cx, y: o.y + 0.4, radius: 2.2, color: 0x7dffb0, intensity: 0.4, flicker: 0.02 }];
+    case 'monitor-desk':
+    case 'fume-hood':
+      return [{ x: cx, y: o.y + 0.6, radius: 2, color: 0x6fe3ff, intensity: 0.3 }];
     case 'crt-bank':
       return [{ x: cx, y: o.y + 1.2, radius: 1.6 + r * 0.5, color: o.variant === 2 ? 0x6fe3ff : 0x7dffb0, intensity: 0.4, flicker: 0.02 }];
     case 'console':

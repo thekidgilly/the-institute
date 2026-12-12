@@ -20,6 +20,9 @@ import {
   type DirectorAction,
   type DirectorCommand,
   type ScenarioEventState,
+  applyFacilityEdit,
+  FacilityEditError,
+  type EditResult,
 } from '@institute/shared';
 import { CHOOSABLE_ACTIVITIES } from './activities';
 import type { Simulation } from './engine';
@@ -65,7 +68,7 @@ export function applyDirectorCommand(sim: Simulation, cmd: DirectorCommand, log:
     sim.world.directorLog.push(action);
     if (sim.world.directorLog.length > MAX_LOG) sim.world.directorLog.splice(0, sim.world.directorLog.length - MAX_LOG);
     actionId = action.id;
-    if (cmd.type !== 'setPaused' && cmd.type !== 'setSpeed') {
+    if (cmd.type !== 'setPaused' && cmd.type !== 'setSpeed' && cmd.type !== 'editFacility') {
       sim.recordIncident('director', out.summary, { participants: participantsOf(cmd), source: 'director', severity: 1 });
     }
   }
@@ -417,6 +420,22 @@ function handle(sim: Simulation, cmd: DirectorCommand): Outcome {
       if (cmd.roomId && !sim.room(cmd.roomId)) fail('Unknown room');
       startScenario(sim, cmd.kind, cmd.roomId, cmd.message, cmd.durationMin ?? def.defaultMinutes);
       return { summary: `Triggered: ${def.label}${cmd.roomId ? ` in ${sim.room(cmd.roomId)!.name}` : ''}` };
+    }
+    case 'editFacility': {
+      let res: EditResult;
+      try {
+        res = applyFacilityEdit(w.facility, cmd.edit);
+      } catch (err) {
+        if (err instanceof FacilityEditError) fail(err.message);
+        throw err;
+      }
+      // Solid furniture or a new wall never lands on someone.
+      const covered: { x: number; y: number }[] = [...res.tiles];
+      if (res.object?.blocking) for (let y = res.object.y; y < res.object.y + res.object.h; y++) for (let x = res.object.x; x < res.object.x + res.object.w; x++) covered.push({ x, y });
+      if (cmd.edit.op === 'setTile' && cmd.edit.tile === 'floor') covered.length = 0;
+      for (const t of covered) if (sim.occupancy.has(sim.grid.idx(t.x, t.y))) fail('Someone is standing there');
+      sim.applyFacilityChange(res.facility);
+      return { summary: res.summary, inverse: { type: 'editFacility', edit: res.inverse }, createdId: res.object?.id };
     }
     case 'clearEvents': {
       for (const ev of [...w.activeEvents]) sim.endScenarioEvent(ev);

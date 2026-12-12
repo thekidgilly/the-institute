@@ -19,6 +19,8 @@ import { ASSET_KEYS, ASSET_OVERRIDES } from './assets/manifest';
 import { CINEMATIC_KEY, CinematicPipeline } from './CinematicPipeline';
 import { PERSPECTIVE_KEY, PerspectivePipeline } from './PerspectivePipeline';
 import { buildPresets, clamp, evalPreset, lerpPose, SPAN_MAX, SPAN_MIN, trackPose, type CameraPreset, type CamPose } from './camera/shots';
+import { MapEditor } from './MapEditor';
+import { useEditor } from '../store/editor';
 import { liveCamera, presetTime, useCamera } from '../store/camera';
 import { SurveillanceRig } from './SurveillanceRig';
 import { useStudio } from '../store/studio';
@@ -108,6 +110,8 @@ export class FacilityScene extends Phaser.Scene {
   private facility?: Facility;
   private floor?: FacilityFloor;
   private epoch = -1;
+  private facilityRev = -1;
+  private siteCache: ReturnType<typeof paintSiteLayers> | null = null;
   private chars = new Map<string, CharView>();
   private doors = new Map<string, DoorView>();
   private staticLayer: Phaser.GameObjects.GameObject[] = [];
@@ -148,6 +152,10 @@ export class FacilityScene extends Phaser.Scene {
   private lastFrame: RenderFrame | null = null;
   private lastFrameAt = 0;
   private drag = { down: false, moved: false, x: 0, y: 0, sx: 0, sy: 0 };
+  /** The map editor (ghosts, picking, dragging furniture, painting walls). */
+  mapEditor!: MapEditor;
+  /** The editor owns the current gesture (dragging a piece or painting walls): no panning. */
+  private editing = false;
   /** Two-finger pinch on touch screens: zoom about the midpoint and pan with it. */
   private pinch: { d: number; zoom: number; mx: number; my: number; span: number } | null = null;
   private unsub: (() => void)[] = [];
@@ -178,6 +186,7 @@ export class FacilityScene extends Phaser.Scene {
     });
 
     this.setupInput();
+    this.mapEditor = new MapEditor({ scene: this, facility: () => this.facility ?? null });
     const st = useStore.getState();
     if (st.world) this.syncWorld(st.world);
     this.unsub.push(
@@ -203,7 +212,9 @@ export class FacilityScene extends Phaser.Scene {
 
   private syncWorld(world: WorldView): void {
     const epoch = useStore.getState().epoch;
-    if (!this.facility || epoch !== this.epoch) {
+    if (!this.facility || epoch !== this.epoch || (world.facility.rev ?? 0) !== this.facilityRev) {
+      // A new world, or the map editor changed the facility: repaint (the grounds are reused).
+      if (epoch !== this.epoch) this.siteCache = null;
       this.epoch = epoch;
       this.buildStatic(world.facility);
     }
@@ -269,7 +280,8 @@ export class FacilityScene extends Phaser.Scene {
 
     // The campus around the building (cut into chunks: GPU textures have size limits), and its
     // lamps and lit windows after dark.
-    const site = paintSiteLayers(facility, floor);
+    const site = (this.siteCache ??= paintSiteLayers(facility, floor));
+    this.facilityRev = facility.rev ?? 0;
     const sx = site.x * T;
     const sy = site.y * T;
     this.chunked(site.base, sx, sy, 'front-site', (img) => img.setDepth(DEPTH.SITE));
@@ -617,6 +629,7 @@ export class FacilityScene extends Phaser.Scene {
   // ---------------------------------------------------------------- per-frame update
 
   override update(time: number): void {
+    this.mapEditor?.update();
     if (!this.floor) return;
     const alpha = Phaser.Math.Clamp((performance.now() - this.lastFrameAt) / FRAME_MS, 0, 1);
     const st = useStore.getState();
@@ -730,7 +743,7 @@ export class FacilityScene extends Phaser.Scene {
     const span = Math.min(cam.width, cam.height) / (cam.zoom * SPAN_PX);
     const mode = this.wall?.active ? (vis.building === 'exterior' ? 'exterior' : 'interior') : vis.building;
     let target: number;
-    if (mode === 'interior') target = 0;
+    if (mode === 'interior' || useEditor.getState().active) target = 0;
     else if (mode === 'exterior' || mode === 'dynamic') target = 1;
     else if (this.rig.on && this.rig.presetId) target = EXTERIOR_PRESETS.has(this.rig.presetId) ? 1 : 0;
     else target = Phaser.Math.Clamp((span - 100) / 30, 0, 1);
@@ -980,6 +993,10 @@ export class FacilityScene extends Phaser.Scene {
       // A second finger means a pinch, never a tap.
       const multi = !!(this.input.pointer1?.isDown && this.input.pointer2?.isDown);
       this.drag = { down: true, moved: multi, x: p.x, y: p.y, sx: cam().scrollX, sy: cam().scrollY };
+      if (!multi && !this.rig.on) {
+        const wp = cam().getWorldPoint(p.x, p.y);
+        this.editing = this.mapEditor.down(wp.x, wp.y);
+      }
     });
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
       const p1 = this.input.pointer1;
@@ -1016,8 +1033,14 @@ export class FacilityScene extends Phaser.Scene {
         this.drag = { down: p.isDown, moved: true, x: p.x, y: p.y, sx: cam().scrollX, sy: cam().scrollY };
         return;
       }
+      if (this.mapEditor.active) {
+        const wp = cam().getWorldPoint(p.x, p.y);
+        const owned = this.mapEditor.move(wp.x, wp.y);
+        this.hoverTile?.setVisible(false);
+        if (owned && this.editing) return;
+      }
       const t = this.tileAt(p.x, p.y);
-      if (this.hoverTile && this.floor) {
+      if (this.hoverTile && this.floor && !this.mapEditor.active) {
         const k = this.floor.tiles[t.y * this.floor.width + t.x];
         const ok = t.x >= 0 && t.y >= 0 && t.x < this.floor.width && t.y < this.floor.height && (k === TILE.FLOOR || k === TILE.HALL || k === TILE.DOOR);
         this.hoverTile.setVisible(ok && !this.drag.moved && !this.rig.on && this.roofAlpha < 0.5).setPosition(t.x * T, t.y * T);
@@ -1045,6 +1068,18 @@ export class FacilityScene extends Phaser.Scene {
       if (this.pinch && !(this.input.pointer1?.isDown && this.input.pointer2?.isDown)) this.pinch = null;
       const wasDrag = this.drag.moved;
       this.drag.down = false;
+      if (this.editing) {
+        // Finish dragging a piece or painting walls.
+        this.editing = false;
+        const wp = cam().getWorldPoint(p.x, p.y);
+        this.mapEditor.up(wp.x, wp.y);
+        this.time.delayedCall(0, () => (this.drag.moved = false));
+        return;
+      }
+      if (this.mapEditor.active && !wasDrag && !this.rig.on) {
+        const wp = cam().getWorldPoint(p.x, p.y);
+        if (this.mapEditor.up(wp.x, wp.y)) return;
+      }
       if (wasDrag) {
         this.time.delayedCall(0, () => (this.drag.moved = false));
         return;

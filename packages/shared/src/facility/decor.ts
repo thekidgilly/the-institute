@@ -303,7 +303,7 @@ export function decorate(facility: Facility): FacilityObject[] {
  * Returns the facility unchanged if it already has dressing.
  */
 export function withDecor<F extends Facility>(facility: F, occupied: { x: number; y: number }[] = []): F {
-  if (facility.objects.some((o) => o.id.startsWith('decor-'))) return facility;
+  if (facility.edited || facility.objects.some((o) => o.id.startsWith('decor-'))) return facility;
   const busy = new Set(occupied.map((t) => `${Math.floor(t.x)},${Math.floor(t.y)}`));
   const extra = decorate(facility).filter((o) => {
     for (let y = o.y; y < o.y + o.h; y++) for (let x = o.x; x < o.x + o.w; x++) if (busy.has(`${x},${y}`)) return false;

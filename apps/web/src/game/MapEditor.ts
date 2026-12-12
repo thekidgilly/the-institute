@@ -1,0 +1,241 @@
+/**
+ * The map editor's hands on the map: a ghost of the piece being placed (green when it fits, red
+ * with the reason when it does not), picking and dragging furniture, and painting walls. Every
+ * change is sent as an `editFacility` Director command; the simulation validates it again, saves
+ * it and keeps it undoable. Renderer and interface only.
+ */
+import Phaser from 'phaser';
+import { FLAT_OBJECT_TYPES, placementProblem, TILE, type Facility, type FacilityEdit, type FacilityObject, type FacilityObjectType } from '@institute/shared';
+import { useEditor } from '../store/editor';
+import { useStore } from '../store/store';
+import { T } from './front/front';
+import { objectKey, paintFrontObject } from './front/furniture';
+
+const OK = 0x7dffb0;
+const BAD = 0xff5a4a;
+
+export interface EditorHost {
+  scene: Phaser.Scene;
+  facility(): Facility | null;
+}
+
+export class MapEditor {
+  private ghost?: Phaser.GameObjects.Image;
+  private box: Phaser.GameObjects.Graphics;
+  private dragging: { id: string; dx: number; dy: number; x: number; y: number } | null = null;
+  private painting = false;
+  private painted = new Set<string>();
+  private last = { x: -1, y: -1 };
+
+  constructor(private host: EditorHost) {
+    this.box = host.scene.add.graphics().setDepth(4150);
+  }
+
+  get active(): boolean {
+    return useEditor.getState().active;
+  }
+
+  private art(o: Pick<FacilityObject, 'type' | 'x' | 'y' | 'w' | 'h' | 'variant' | 'sprite' | 'roomId' | 'id'>) {
+    const obj = { floorId: '', blocking: true, spots: [], ...o } as FacilityObject;
+    const art = paintFrontObject(obj);
+    const key = `editor-${objectKey(obj)}`;
+    const tex = this.host.scene.textures;
+    if (!tex.exists(key)) tex.addCanvas(key, art.base);
+    return { art, key };
+  }
+
+  /** The front-most piece whose picture is under this world point (by its painted pixels). */
+  objectAt(wx: number, wy: number): FacilityObject | null {
+    const f = this.host.facility();
+    if (!f) return null;
+    let best: FacilityObject | null = null;
+    let bestScore = -1;
+    for (const o of f.objects) {
+      const art = paintFrontObject(o);
+      const x0 = o.x * T - art.ox;
+      const y0 = o.y * T - art.oy;
+      const lx = Math.floor(wx - x0);
+      const ly = Math.floor(wy - y0);
+      if (lx < 0 || ly < 0 || lx >= art.base.width || ly >= art.base.height) continue;
+      const a = art.base.getContext('2d', { willReadFrequently: true })!.getImageData(lx, ly, 1, 1).data[3];
+      const inFoot = wx >= o.x * T && wx < (o.x + o.w) * T && wy >= o.y * T && wy < (o.y + o.h) * T;
+      if (!a && !inFoot) continue;
+      // Standing pieces win over flat ones (rugs, circles); then the one nearest the viewer.
+      const score = (FLAT_OBJECT_TYPES.has(o.type) ? 0 : 1000) + (a ? 100 : 0) + o.y + o.h;
+      if (!best || score > bestScore) {
+        best = o;
+        bestScore = score;
+      }
+    }
+    return best;
+  }
+
+  private placeAt(tx: number, ty: number, w: number, h: number) {
+    // The pointer holds the piece by the middle of its front edge.
+    return { x: tx - Math.floor((w - 1) / 2), y: ty - (h - 1) };
+  }
+
+  private send(edit: FacilityEdit, quietOk = true): Promise<boolean> {
+    return useStore
+      .getState()
+      .run({ type: 'editFacility', edit }, quietOk ? undefined : 'Done')
+      .then((r) => r.ok);
+  }
+
+  /** Pointer pressed on the map. Returns true when the editor takes the gesture (no panning). */
+  down(wx: number, wy: number): boolean {
+    if (!this.active) return false;
+    const st = useEditor.getState();
+    const tx = Math.floor(wx / T);
+    const ty = Math.floor(wy / T);
+    if (st.tool === 'wall' || st.tool === 'floor') {
+      this.painting = true;
+      this.painted.clear();
+      this.paint(tx, ty, st.tool);
+      return true;
+    }
+    if (st.tool === 'select') {
+      const o = this.objectAt(wx, wy);
+      if (o && o.id === st.selectedId) {
+        this.dragging = { id: o.id, dx: tx - o.x, dy: ty - o.y, x: o.x, y: o.y };
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Pointer moved. Returns true while the editor owns the gesture. */
+  move(wx: number, wy: number): boolean {
+    if (!this.active) return false;
+    const tx = Math.floor(wx / T);
+    const ty = Math.floor(wy / T);
+    this.last = { x: tx, y: ty };
+    const st = useEditor.getState();
+    if (this.painting && (st.tool === 'wall' || st.tool === 'floor')) {
+      this.paint(tx, ty, st.tool);
+      return true;
+    }
+    if (this.dragging) {
+      this.dragging.x = tx - this.dragging.dx;
+      this.dragging.y = ty - this.dragging.dy;
+      return true;
+    }
+    return false;
+  }
+
+  /** Pointer released without a pan. Returns true when the editor handled it as a click. */
+  up(wx: number, wy: number): boolean {
+    if (!this.active) return false;
+    const st = useEditor.getState();
+    const tx = Math.floor(wx / T);
+    const ty = Math.floor(wy / T);
+    if (this.painting) {
+      this.painting = false;
+      return true;
+    }
+    if (this.dragging) {
+      const d = this.dragging;
+      this.dragging = null;
+      const o = this.host.facility()?.objects.find((x) => x.id === d.id);
+      if (o && (o.x !== d.x || o.y !== d.y)) void this.send({ op: 'move', id: d.id, x: d.x, y: d.y });
+      return true;
+    }
+    if (st.tool === 'place' && st.item) {
+      const it = st.item;
+      const p = this.placeAt(tx, ty, it.w, it.h);
+      void this.send({ op: 'add', object: { type: it.type, x: p.x, y: p.y, w: it.w, h: it.h, variant: it.variant, sprite: it.sprite, label: it.licensed ? it.name : undefined } });
+      return true;
+    }
+    if (st.tool === 'erase') {
+      const o = this.objectAt(wx, wy);
+      if (o) void this.send({ op: 'remove', id: o.id });
+      return true;
+    }
+    if (st.tool === 'select') {
+      const o = this.objectAt(wx, wy);
+      st.select(o?.id ?? null);
+      return true;
+    }
+    return true;
+  }
+
+  private paint(tx: number, ty: number, tool: 'wall' | 'floor'): void {
+    const k = `${tx},${ty}`;
+    if (this.painted.has(k)) return;
+    this.painted.add(k);
+    void this.send({ op: 'setTile', x: tx, y: ty, tile: tool });
+  }
+
+  /** Remove, nudge or duplicate the selected piece (keyboard and panel buttons). */
+  removeSelected(): void {
+    const id = useEditor.getState().selectedId;
+    if (id) void this.send({ op: 'remove', id }).then((ok) => ok && useEditor.getState().select(null));
+  }
+
+  nudge(dx: number, dy: number): void {
+    const id = useEditor.getState().selectedId;
+    const o = id ? this.host.facility()?.objects.find((x) => x.id === id) : null;
+    if (o) void this.send({ op: 'move', id: o.id, x: o.x + dx, y: o.y + dy });
+  }
+
+  /** Draw the ghost, the selection box and the wall brush. Called every frame. */
+  update(): void {
+    const st = useEditor.getState();
+    const g = this.box;
+    g.clear();
+    const f = this.host.facility();
+    if (!this.active || !f) {
+      this.ghost?.setVisible(false);
+      return;
+    }
+    let ghost: { type: FacilityObjectType; x: number; y: number; w: number; h: number; variant?: number; sprite?: string; id?: string } | null = null;
+    let ignore: string | undefined;
+    if (st.tool === 'place' && st.item) {
+      const p = this.placeAt(this.last.x, this.last.y, st.item.w, st.item.h);
+      ghost = { ...st.item, ...p };
+    } else if (this.dragging) {
+      const o = f.objects.find((x) => x.id === this.dragging!.id);
+      if (o) {
+        ghost = { ...o, x: this.dragging.x, y: this.dragging.y };
+        ignore = o.id;
+      }
+    }
+    if (ghost) {
+      const why = placementProblem(f, ghost, ignore);
+      if (st.hint !== (why ?? '')) st.setHint(why ?? '');
+      const { art, key } = this.art({ ...ghost, id: 'ghost', roomId: '' });
+      if (!this.ghost) this.ghost = this.host.scene.add.image(0, 0, key).setOrigin(0, 0).setDepth(4140);
+      this.ghost
+        .setTexture(key)
+        .setPosition(ghost.x * T - art.ox, ghost.y * T - art.oy)
+        .setAlpha(0.72)
+        .setTint(why ? BAD : 0xffffff)
+        .setVisible(true);
+      g.lineStyle(1, why ? BAD : OK, 0.95).strokeRect(ghost.x * T + 0.5, ghost.y * T + 0.5, ghost.w * T - 1, ghost.h * T - 1);
+      g.fillStyle(why ? BAD : OK, 0.16).fillRect(ghost.x * T, ghost.y * T, ghost.w * T, ghost.h * T);
+    } else {
+      this.ghost?.setVisible(false);
+      if (st.hint) st.setHint('');
+    }
+    const sel = st.selectedId ? f.objects.find((o) => o.id === st.selectedId) : null;
+    if (sel && !this.dragging) {
+      const art = paintFrontObject(sel);
+      g.lineStyle(1, 0xe8b838, 1).strokeRect(sel.x * T - art.ox + 0.5, sel.y * T - art.oy + 0.5, art.base.width - 1, art.base.height - 1);
+      g.lineStyle(1, 0xe8b838, 0.5).strokeRect(sel.x * T + 0.5, sel.y * T + 0.5, sel.w * T - 1, sel.h * T - 1);
+    }
+    if (st.tool === 'wall' || st.tool === 'floor' || st.tool === 'erase') {
+      const fl = f.floors[0];
+      const t = this.last;
+      if (t.x >= 0 && t.y >= 0 && t.x < fl.width && t.y < fl.height) {
+        const code = fl.tiles[t.y * fl.width + t.x];
+        const can = st.tool === 'erase' ? true : st.tool === 'wall' ? code === TILE.FLOOR || code === TILE.HALL : code === TILE.WALL;
+        g.lineStyle(1, can ? (st.tool === 'erase' ? BAD : OK) : 0x8a8a94, 1).strokeRect(t.x * T + 0.5, t.y * T + 0.5, T - 1, T - 1);
+      }
+    }
+  }
+
+  destroy(): void {
+    this.ghost?.destroy();
+    this.box.destroy();
+  }
+}

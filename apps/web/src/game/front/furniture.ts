@@ -21,7 +21,7 @@ export interface ObjectArt {
 }
 
 /** Flat pieces lie on the floor under everyone. */
-export const FLAT_TYPES = new Set(['rug', 'drain', 'stage']);
+export const FLAT_TYPES = new Set(['rug', 'drain', 'stage', 'ritual-circle', 'light-panel']);
 
 // Palette.
 // Mike's reference sets one palette for the whole facility: cream tops, navy fronts, grey steel,
@@ -52,6 +52,30 @@ interface Frame {
   bot: number;
   ox: number;
   oy: number;
+}
+
+
+const GOLD = '#d8b44a';
+const GOLD_DK = '#8a6a2a';
+
+/** A lit candle standing on y (its base), flame glowing. */
+function candle(s: Spr, x: number, y: number, h: number): void {
+  s.r(x, y - h, 2, h, '#ece4d0').vl(x + 1, y - h, y - 1, '#c8c0aa');
+  s.glow(x, y - h - 2, 2, 2, '#ffb84a');
+  s.glow(x, y - h - 3, 1, 1, '#fff0a0');
+}
+
+function ring(s: Spr, cx: number, cy: number, r: number, col: string): void {
+  const n = Math.max(24, Math.round(r * 7));
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    s.p(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r), col);
+  }
+}
+
+function line(s: Spr, x0: number, y0: number, x1: number, y1: number, col: string): void {
+  const n = Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)));
+  for (let i = 0; i <= n; i++) s.p(Math.round(x0 + ((x1 - x0) * i) / n), Math.round(y0 + ((y1 - y0) * i) / n), col);
 }
 
 function frame(o: { w: number; h: number }, rise: number, pad = 2): Frame {
@@ -896,6 +920,230 @@ const P: Partial<Record<string, Painter>> = {
     }
     return done(f);
   },
+  // ------------------------------------------------ ceremony and ritual (map editor library)
+  altar(o) {
+    const f = frame(o, 14);
+    // Black stone block with gold trim, a red runner, the gold eye, and candles.
+    const { top, front } = solid(f, f.x + 1, f.w - 2, f.h - 10, 12, '#3a3442', '#221e2a');
+    f.s.hl(f.x + 1, f.x + f.w - 2, front + 1, GOLD);
+    f.s.hl(f.x + 1, f.x + f.w - 2, f.bot - 3, GOLD_DK);
+    const cx = f.x + Math.floor(f.w / 2);
+    f.s.r(cx - 5, top, 10, front - top + 12, '#7a1a22').r(cx - 5, top, 10, 1, '#a02a30').vl(cx - 5, top, front + 11, '#5a1018');
+    // The eye in a triangle on the runner.
+    f.s.hl(cx - 3, cx + 2, front + 8, GOLD).p(cx - 2, front + 7, GOLD).p(cx + 1, front + 7, GOLD).r(cx - 1, front + 5, 2, 2, GOLD);
+    f.s.p(cx - 1, front + 6, '#f4f0e6').p(cx, front + 6, '#1c1922');
+    for (const x of [f.x + 4, f.x + f.w - 6]) candle(f.s, x, top + 3, 6);
+    f.s.r(cx - 3, top + 2, 6, 3, '#c8c0b0').hl(cx - 3, cx + 2, top + 2, '#e8e2d4'); // an open book
+    return done(f);
+  },
+  candelabra(o) {
+    const f = frame(o, 22);
+    const cx = f.x + 8;
+    f.s.r(cx - 4, f.bot - 2, 8, 2, GOLD_DK).r(cx - 1, f.bot - 18, 2, 16, GOLD).vl(cx - 1, f.bot - 18, f.bot - 3, '#f6e08a');
+    f.s.hl(cx - 5, cx + 4, f.bot - 18, GOLD).r(cx - 5, f.bot - 21, 1, 3, GOLD).r(cx + 4, f.bot - 21, 1, 3, GOLD);
+    for (const x of [cx - 6, cx - 1, cx + 3]) candle(f.s, x, f.bot - (x === cx - 1 ? 26 : 23), x === cx - 1 ? 5 : 4);
+    return done(f);
+  },
+  'ritual-circle'(o) {
+    const f = frame(o, 0);
+    const cx = f.x + f.w / 2;
+    const cy = f.y + f.h / 2;
+    const R = Math.min(f.w, f.h) / 2 - 1;
+    // Dark red floor cloth, two gold rings, runes between them, the triangle and the eye.
+    f.s.ell(cx, cy, R, R, '#3a1218');
+    f.s.ell(cx, cy, R - 1, R - 1, '#5a1a22');
+    ring(f.s, cx, cy, R - 2, GOLD);
+    ring(f.s, cx, cy, R - 6, GOLD_DK);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      f.s.r(Math.round(cx + Math.cos(a) * (R - 4)) - 1, Math.round(cy + Math.sin(a) * (R - 4)) - 1, 2, 2, i % 3 ? '#c89a3a' : '#e8c86a');
+    }
+    const t = R - 8;
+    for (let k = 0; k < 3; k++) {
+      const a1 = -Math.PI / 2 + (k * 2 * Math.PI) / 3;
+      const a2 = -Math.PI / 2 + ((k + 1) * 2 * Math.PI) / 3;
+      line(f.s, cx + Math.cos(a1) * t, cy + Math.sin(a1) * t, cx + Math.cos(a2) * t, cy + Math.sin(a2) * t, GOLD);
+    }
+    f.s.ell(cx, cy + 1, 3, 2, '#f0e8d8');
+    f.s.r(Math.round(cx) - 1, Math.round(cy), 2, 2, '#1c1922');
+    f.s.glow(Math.round(cx), Math.round(cy), 1, 1, '#ffd870');
+    return done(f, false);
+  },
+  'eye-banner'(o) {
+    const f = frame(o, 26);
+    const cx = f.x + 8;
+    f.s.r(cx - 1, f.bot - 32, 2, 31, '#2a2a30').r(cx - 4, f.bot - 2, 8, 2, '#2a2a30');
+    f.s.r(cx - 7, f.bot - 33, 14, 2, GOLD).p(cx - 8, f.bot - 33, GOLD).p(cx + 7, f.bot - 33, GOLD);
+    f.s.r(cx - 6, f.bot - 31, 12, 18, '#16141c').vl(cx - 6, f.bot - 31, f.bot - 14, '#2a2632');
+    for (let i = 0; i < 6; i++) f.s.p(cx - 6 + i * 2, f.bot - 13, GOLD).p(cx - 5 + i * 2, f.bot - 12, '#16141c');
+    f.s.hl(cx - 4, cx + 3, f.bot - 18, GOLD).hl(cx - 3, cx + 2, f.bot - 20, GOLD).hl(cx - 2, cx + 1, f.bot - 22, GOLD).r(cx - 1, f.bot - 25, 2, 3, GOLD);
+    f.s.r(cx - 2, f.bot - 20, 4, 2, '#f0e8d8').r(cx - 1, f.bot - 20, 2, 2, '#1c1922');
+    return done(f);
+  },
+  obelisk(o) {
+    const f = frame(o, 30);
+    const cx = f.x + 8;
+    f.s.r(cx - 6, f.bot - 4, 12, 4, '#2a2630').hl(cx - 6, cx + 5, f.bot - 4, '#4a4452');
+    for (let y = f.bot - 36; y < f.bot - 4; y++) {
+      const half = 3 + Math.floor((y - (f.bot - 36)) / 12);
+      f.s.hl(cx - half, cx + half - 1, y, '#1c1a22').p(cx - half, y, '#3a3644').p(cx + half - 1, y, '#121016');
+    }
+    f.s.r(cx - 2, f.bot - 40, 4, 4, GOLD).p(cx - 1, f.bot - 41, GOLD).p(cx, f.bot - 41, '#f6e08a');
+    f.s.glow(cx - 1, f.bot - 38, 2, 1, '#ffe08a');
+    for (let y = f.bot - 30; y < f.bot - 8; y += 4) f.s.hl(cx - 1, cx, y, '#4a4252');
+    return done(f);
+  },
+  brazier(o) {
+    const f = frame(o, 14);
+    const cx = f.x + 8;
+    f.s.r(cx - 1, f.bot - 8, 2, 7, '#2a2a30').r(cx - 5, f.bot - 2, 10, 2, '#2a2a30').p(cx - 4, f.bot - 3, '#2a2a30').p(cx + 3, f.bot - 3, '#2a2a30');
+    f.s.r(cx - 7, f.bot - 12, 14, 4, '#3a3a42').hl(cx - 7, cx + 6, f.bot - 12, '#6a6a74').hl(cx - 6, cx + 5, f.bot - 9, '#22222a');
+    f.s.glow(cx - 5, f.bot - 15, 10, 3, '#ff7a2a');
+    f.s.glow(cx - 3, f.bot - 18, 6, 3, '#ffb84a');
+    f.s.glow(cx - 1, f.bot - 20, 2, 2, '#fff0a0');
+    return done(f);
+  },
+  'hooded-statue'(o) {
+    const f = frame(o, 24);
+    const cx = f.x + 8;
+    f.s.r(cx - 7, f.bot - 4, 14, 4, '#4a4650').hl(cx - 7, cx + 6, f.bot - 4, '#6a6670');
+    for (let y = f.bot - 24; y < f.bot - 4; y++) {
+      const half = 3 + Math.floor((y - (f.bot - 24)) / 4);
+      f.s.hl(cx - half, cx + half - 1, y, '#8a8690').p(cx + half - 1, y, '#5a5662').p(cx - half, y, '#a8a4ae');
+    }
+    f.s.ell(cx, f.bot - 27, 4, 4, '#8a8690').r(cx - 2, f.bot - 27, 4, 3, '#1c1a22');
+    f.s.vl(cx, f.bot - 18, f.bot - 6, '#6a6672').r(cx - 2, f.bot - 14, 4, 2, '#a8a4ae');
+    return done(f);
+  },
+  lectern(o) {
+    const f = frame(o, 16);
+    const cx = f.x + 8;
+    f.s.r(cx - 5, f.bot - 3, 10, 3, '#1e1a22');
+    f.s.r(cx - 4, f.bot - 16, 8, 13, '#2a2430').vl(cx - 4, f.bot - 16, f.bot - 4, '#3a3442').vl(cx + 3, f.bot - 16, f.bot - 4, '#181418');
+    f.s.r(cx - 6, f.bot - 19, 12, 3, '#3a3442').hl(cx - 6, cx + 5, f.bot - 19, '#5a5262');
+    f.s.hl(cx - 2, cx + 1, f.bot - 11, GOLD).p(cx - 1, f.bot - 12, GOLD).p(cx, f.bot - 12, GOLD).p(cx - 1, f.bot - 10, '#f0e8d8');
+    // A microphone on a gooseneck.
+    f.s.vl(cx + 4, f.bot - 25, f.bot - 19, '#2a2a30').r(cx + 3, f.bot - 27, 3, 3, '#3a3a42').p(cx + 3, f.bot - 27, '#6a6a74');
+    return done(f);
+  },
+  'mic-stand'(o) {
+    const f = frame(o, 20);
+    const cx = f.x + 8;
+    f.s.r(cx - 4, f.bot - 2, 8, 2, '#2a2a30').p(cx - 5, f.bot - 1, '#2a2a30').p(cx + 4, f.bot - 1, '#2a2a30');
+    f.s.vl(cx, f.bot - 22, f.bot - 2, '#3a3a42').vl(cx - 1, f.bot - 22, f.bot - 2, '#5a5a64');
+    f.s.r(cx - 2, f.bot - 26, 4, 4, '#2a2a30').hl(cx - 2, cx + 1, f.bot - 26, '#8a8a94').p(cx - 1, f.bot - 25, '#6a6a74');
+    f.s.glow(cx + 1, f.bot - 20, 1, 1, '#ff4a3a');
+    return done(f);
+  },
+  'flag-stand'(o) {
+    const f = frame(o, 28);
+    const cx = f.x + 6;
+    f.s.r(cx - 3, f.bot - 2, 7, 2, GOLD_DK).vl(cx, f.bot - 34, f.bot - 2, GOLD).p(cx, f.bot - 35, '#f6e08a');
+    // A deep red flag with the gold triangle, hanging in folds.
+    for (let y = f.bot - 32; y < f.bot - 16; y++) for (let x = cx + 1; x < cx + 11; x++) f.s.p(x, y + ((x - cx) % 4 === 0 ? 1 : 0), (x - cx) % 4 === 3 ? '#5a1018' : '#7a1a22');
+    f.s.hl(cx + 3, cx + 8, f.bot - 20, GOLD).hl(cx + 4, cx + 7, f.bot - 22, GOLD).r(cx + 5, f.bot - 25, 2, 3, GOLD);
+    return done(f);
+  },
+  spotlight(o) {
+    const f = frame(o, 18);
+    const cx = f.x + 8;
+    f.s.r(cx - 5, f.bot - 2, 10, 2, '#2a2a30').vl(cx - 4, f.bot - 12, f.bot - 2, '#3a3a42').vl(cx + 3, f.bot - 12, f.bot - 2, '#3a3a42');
+    f.s.r(cx - 5, f.bot - 20, 10, 8, '#22222a').hl(cx - 5, cx + 4, f.bot - 20, '#5a5a64');
+    f.s.glow(cx - 3, f.bot - 18, 6, 4, '#fff4d0');
+    return done(f);
+  },
+  'light-panel'(o) {
+    // A floor-standing marker for a ceiling light: a soft lit tile; the light does the work.
+    const f = frame(o, 0);
+    f.s.glow(f.x + 5, f.y + 5, f.w - 10, f.h - 10, '#e8f4ff');
+    return done(f, false);
+  },
+  // ------------------------------------------------ secret base and security
+  'weapon-locker'(o) {
+    const f = frame(o, 22);
+    const { front } = solid(f, f.x + 1, f.w - 2, 4, 26, '#5a6250', '#3e4636');
+    f.s.r(f.x + 3, front + 2, f.w - 6, 20, '#1c2018');
+    for (let x = f.x + 5; x < f.x + f.w - 4; x += 4) {
+      f.s.vl(x, front + 4, front + 19, '#4a4a50').r(x - 1, front + 12, 3, 3, '#2a2a30').p(x, front + 4, '#7a7a84');
+    }
+    f.s.r(f.x + f.w / 2 - 6, front - 1, 12, 2, '#e8b838');
+    return done(f);
+  },
+  sandbags(o) {
+    const f = frame(o, 6);
+    for (let row = 0; row < 3; row++)
+      for (let x = f.x + (row % 2) * 4; x < f.x + f.w - 4; x += 8) {
+        const y = f.bot - 5 - row * 4;
+        f.s.r(x, y, 8, 5, '#8a7a56').hl(x, x + 7, y, '#b0a070').hl(x, x + 7, y + 4, '#5e5238').p(x + 3, y + 2, '#6e6244');
+      }
+    return done(f);
+  },
+  'ammo-crate'(o) {
+    const f = frame(o, 6);
+    const { top, front } = solid(f, f.x + 1, f.w - 2, 5, 8, '#5e6a44', '#46502f');
+    f.s.r(f.x + 3, front + 2, f.w - 6, 3, '#e8d8a0').hl(f.x + 4, f.x + f.w - 5, front + 3, '#3a3a2a');
+    f.s.vl(f.x + 2, top, front - 1, '#3a4428').vl(f.x + f.w - 3, top, front - 1, '#3a4428');
+    return done(f);
+  },
+  'radar-console'(o) {
+    const f = frame(o, 16);
+    const { top, front } = solid(f, f.x, f.w, f.h - 10, 10, '#4a5248', '#30362e');
+    const cx = f.x + Math.floor(f.w / 2);
+    f.s.r(cx - 9, top - 14, 18, 15, '#14181a');
+    f.s.ell(cx, top - 7, 7, 6, '#0e2a18');
+    f.s.glow(cx - 6, top - 7, 13, 1, '#2a6a3a');
+    f.s.glow(cx, top - 12, 1, 11, '#2a6a3a');
+    f.s.glow(cx, top - 7, 6, 1, '#7dffb0');
+    f.s.glow(cx + 3, top - 10, 1, 1, '#c8ffd8').glow(cx - 4, top - 5, 1, 1, '#c8ffd8');
+    for (let i = 0; i < 4; i++) f.s.glow(f.x + 3 + i * 3, front + 3, 2, 1, i % 2 ? '#ffd04a' : '#7dffb0');
+    return done(f);
+  },
+  barrier(o) {
+    const f = frame(o, 10);
+    for (const x of [f.x + 2, f.x + f.w - 4]) f.s.r(x, f.bot - 12, 2, 12, '#3a3a42');
+    for (let x = f.x; x < f.x + f.w; x++) {
+      const c = Math.floor((x - f.x) / 4) % 2 ? '#e8b838' : '#1c1c22';
+      f.s.vl(x, f.bot - 11, f.bot - 8, c);
+    }
+    f.s.hl(f.x, f.x + f.w - 1, f.bot - 12, '#f6d070');
+    return done(f);
+  },
+  // ------------------------------------------------ office and lab
+  'office-chair'(o) {
+    const f = frame(o, 12);
+    chairBack(f.s, f.x + 8, f.bot - 1);
+    return done(f);
+  },
+  whiteboard(o) {
+    const f = frame(o, 22);
+    f.s.r(f.x + 2, f.bot - 28, f.w - 4, 20, '#c8ccd2');
+    f.s.r(f.x + 3, f.bot - 27, f.w - 6, 18, '#f4f6f8');
+    // Diagrams and redacted notes.
+    f.s.hl(f.x + 5, f.x + 14, f.bot - 24, '#3a6ab0').hl(f.x + 5, f.x + 11, f.bot - 22, '#3a6ab0');
+    f.s.r(f.x + 5, f.bot - 19, 8, 2, '#1c1c22').r(f.x + 16, f.bot - 24, 8, 7, '#e8e4da');
+    f.s.ell(f.x + f.w - 8, f.bot - 20, 3, 3, '#c8463a');
+    f.s.r(f.x + 2, f.bot - 9, f.w - 4, 1, '#8a9098');
+    for (const x of [f.x + 4, f.x + f.w - 6]) f.s.vl(x, f.bot - 8, f.bot - 1, '#6a7078');
+    return done(f);
+  },
+  'monitor-desk'(o) {
+    const f = frame(o, 14);
+    const { top } = solid(f, f.x + 1, f.w - 2, f.h - 9, 9, SCI.t, SCI.f);
+    monitor(f.s, f.x + 3, top - 10, 12, 9, SCREEN);
+    monitor(f.s, f.x + f.w - 15, top - 10, 12, 9, GREEN_SCREEN);
+    keyboard(f.s, f.x + 8, top + 1, 12);
+    return done(f);
+  },
+  'fume-hood'(o) {
+    const f = frame(o, 22);
+    const { front } = solid(f, f.x + 1, f.w - 2, 4, 28, '#d8dce2', '#9aa2ac');
+    f.s.r(f.x + 3, front + 2, f.w - 6, 13, '#2a3440');
+    f.s.glow(f.x + 4, front + 3, f.w - 8, 1, '#bfe6f6');
+    f.s.r(f.x + 3, front + 16, f.w - 6, 2, '#5e6670');
+    f.s.r(f.x + 6, front + 9, 3, 5, '#5fd6ff').r(f.x + 11, front + 10, 2, 4, '#7dffb0');
+    f.s.glow(f.x + f.w - 6, front + 20, 2, 1, '#7dffb0');
+    return done(f);
+  },
   'floor-lamp'(o) {
     const f = frame(o, 24);
     const cx = f.x + 8;
@@ -935,6 +1183,7 @@ const LAB_ROOMS = new Set(['memory-lab', 'sim-lab', 'exp-a', 'exp-b']);
 function licensedPick(o: FacilityObject): string[] | null {
   if (!hasLicensed()) return null;
   const r = o.roomId;
+  if (o.type === 'prop') return o.sprite ? [o.sprite] : null;
   switch (o.type) {
     case 'bookshelf':
       if (!WOOD_ROOMS.has(r) || o.w < 3) return null;

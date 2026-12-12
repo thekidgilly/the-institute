@@ -35,6 +35,7 @@ import {
   type DialogueLine,
   type DirectorCommand,
   type Emotion,
+  type Facility,
   type Facing,
   type Incident,
   type IncidentCategory,
@@ -186,6 +187,43 @@ export class Simulation {
       if (c.activity?.kind === 'converse') c.activity = null;
       if (c.activity) c.activity = null;
       this.spawnRuntime(c);
+    }
+    this.version++;
+  }
+
+  /**
+   * Swap in an edited facility (map editor): rebuild navigation, release spots on furniture that
+   * is gone, move anyone left on a blocked tile, and make walkers re-plan their routes.
+   */
+  applyFacilityChange(next: Facility): void {
+    this.world.facility = next;
+    this.grid = new NavGrid(next.floors[0], next);
+    const ids = new Set(next.objects.map((o) => o.id));
+    for (const [key, holder] of [...this.spots]) {
+      if (ids.has(key.split(':')[0])) continue;
+      this.spots.delete(key);
+      const rt = this.runtime.get(holder);
+      const c = this.world.characters.find((x) => x.id === holder);
+      if (rt && c) {
+        rt.spotKey = null;
+        this.endActivity(c, rt);
+      }
+    }
+    for (const rt of this.runtime.values()) {
+      const c = this.world.characters.find((x) => x.id === rt.id);
+      if (!c) continue;
+      if (this.grid.cost[this.grid.idx(rt.tile.x, rt.tile.y)] === 0) {
+        const to = this.findFreeTileNear(rt.tile, 6, rt.id);
+        if (to) {
+          const oi = this.grid.idx(rt.tile.x, rt.tile.y);
+          if (this.occupancy.get(oi) === rt.id) this.occupancy.delete(oi);
+          rt.tile = { ...to };
+          rt.prev = { ...to };
+          c.position = { ...to };
+          this.occupancy.set(this.grid.idx(to.x, to.y), rt.id);
+        }
+      }
+      if (rt.path.length || rt.next) this.clearMovement(rt);
     }
     this.version++;
   }

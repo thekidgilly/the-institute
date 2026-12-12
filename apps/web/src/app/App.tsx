@@ -10,6 +10,7 @@ import { CharactersSection } from './sections/CharactersSection';
 import { FacilitySection } from './sections/FacilitySection';
 import { ExperimentsSection } from './sections/ExperimentsSection';
 import { StudioSection } from './sections/StudioSection';
+import { EditorSection } from './sections/EditorSection';
 import { StudioFrame } from './StudioFrame';
 import { useStudio } from '../store/studio';
 import { SurveillanceWall } from './SurveillanceWall';
@@ -29,6 +30,7 @@ const TITLES: Record<SectionId, string> = {
   experiments: 'Experiments',
   cameras: 'Cameras',
   log: 'Log',
+  editor: 'Build · map editor',
   settings: 'Settings',
 };
 
@@ -44,6 +46,8 @@ function SectionBody({ id }: { id: SectionId }) {
       return <StudioSection />;
     case 'log':
       return <LogSection />;
+    case 'editor':
+      return <EditorSection />;
     case 'settings':
       return <SettingsSection />;
   }

@@ -1,0 +1,327 @@
+/**
+ * Map editing: placing, moving and removing furniture, and turning floor into wall or back. Pure
+ * functions shared by the simulation (which validates and applies edits as Director commands) and
+ * the editor interface (which previews whether a placement is allowed before it is sent).
+ *
+ * Rules that keep the simulation healthy:
+ * - furniture stands on floor or corridor tiles, inside one room or corridor, never on a doorway
+ * - solid pieces never overlap each other, never block the tile in front of a door, and never cut
+ *   one part of the facility off from the rest
+ * - flat pieces (rugs, ritual circles, drains) can lie under anything and never block
+ * - walls go only on empty floor and never cut the facility in two; floor goes only on wall inside
+ *   the building, and joins the room next to it
+ */
+import type { ActivityKind } from '../types/character';
+import type { Facing, ID } from '../types/core';
+import { TILE, type Facility, type FacilityFloor, type FacilityObject, type FacilityObjectType, type InteractionSpot } from '../types/facility';
+
+export interface NewObject {
+  id?: ID;
+  type: FacilityObjectType;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  variant?: number;
+  sprite?: string;
+  label?: string;
+  blocking?: boolean;
+}
+
+export type FacilityEdit =
+  | { op: 'add'; object: NewObject }
+  | { op: 'move'; id: ID; x: number; y: number }
+  | { op: 'remove'; id: ID }
+  /** Put back an exact object (the undo of a remove). */
+  | { op: 'restore'; object: FacilityObject }
+  | { op: 'setTile'; x: number; y: number; tile: 'wall' | 'floor' };
+
+export interface EditResult {
+  facility: Facility;
+  inverse: FacilityEdit;
+  summary: string;
+  /** The object added, moved or restored. */
+  object?: FacilityObject;
+  /** Tiles whose walkability changed (for the engine to move anyone standing there). */
+  tiles: { x: number; y: number }[];
+}
+
+export class FacilityEditError extends Error {}
+
+/** Pieces that lie flat on the floor: walkable, and allowed under other furniture. */
+export const FLAT_OBJECT_TYPES = new Set<FacilityObjectType>(['rug', 'drain', 'ritual-circle', 'stage', 'light-panel']);
+
+const label = (t: string) => t.replace(/-/g, ' ');
+
+/** What people do at a kind of furniture, and where they stand to do it. */
+const USE: Partial<Record<FacilityObjectType, ActivityKind[]>> = {
+  desk: ['work'],
+  workstation: ['work'],
+  console: ['work', 'observe'],
+  'crt-bank': ['work', 'observe', 'patrol'],
+  'monitor-desk': ['work'],
+  'radar-console': ['work', 'patrol'],
+  'security-desk': ['work', 'patrol'],
+  'lab-bench': ['work', 'experiment'],
+  'fume-hood': ['work', 'experiment'],
+  'map-table': ['work', 'observe'],
+  whiteboard: ['work', 'observe'],
+  lectern: ['work', 'observe'],
+  podium: ['work', 'observe'],
+  'mic-stand': ['work'],
+  altar: ['work', 'observe'],
+  chair: ['rest', 'socialize'],
+  'office-chair': ['rest', 'work'],
+  armchair: ['rest', 'read'],
+  sofa: ['rest', 'socialize'],
+  bench: ['rest', 'socialize'],
+  'seat-row': ['observe', 'rest'],
+  bed: ['sleep', 'rest'],
+  bunk: ['sleep', 'rest'],
+  cot: ['sleep', 'rest'],
+  bookshelf: ['read'],
+  shelf: ['read'],
+  'cafeteria-table': ['eat', 'socialize'],
+  table: ['eat', 'socialize', 'work'],
+  'picnic-table': ['eat', 'socialize'],
+  'interview-table': ['work', 'socialize'],
+  'medical-bed': ['treatment'],
+  'medical-cart': ['treatment'],
+  'sim-pod': ['experiment'],
+  'memory-chair': ['experiment', 'treatment'],
+  'specimen-tank': ['experiment', 'observe'],
+  'ritual-circle': ['observe', 'socialize'],
+  obelisk: ['observe'],
+  'eye-banner': ['observe'],
+  'hooded-statue': ['observe'],
+  screen: ['observe'],
+  'monitor-wall': ['observe', 'work'],
+  barrier: ['patrol'],
+  sandbags: ['patrol'],
+  'weapon-locker': ['patrol'],
+  'metal-detector': ['patrol'],
+  vending: ['eat'],
+  'water-cooler': ['socialize'],
+  'mini-bar': ['eat', 'socialize'],
+};
+
+export function isWalkableTile(t: number): boolean {
+  return t === TILE.FLOOR || t === TILE.HALL || t === TILE.DOOR;
+}
+
+function tileAt(floor: FacilityFloor, x: number, y: number): number {
+  return x < 0 || y < 0 || x >= floor.width || y >= floor.height ? TILE.ROCK : floor.tiles[y * floor.width + x];
+}
+
+/** Default interaction spots: in front of the piece (below it on the map), facing it. */
+export function defaultSpots(o: { type: FacilityObjectType; x: number; y: number; w: number; h: number }): InteractionSpot[] {
+  const acts = USE[o.type];
+  if (!acts) return [];
+  if (o.type === 'ritual-circle') {
+    // Stand around the circle.
+    const cx = o.x + Math.floor(o.w / 2);
+    const cy = o.y + Math.floor(o.h / 2);
+    return [
+      { tile: { x: cx, y: o.y }, facing: 'down', activities: acts },
+      { tile: { x: cx, y: o.y + o.h - 1 }, facing: 'up', activities: acts },
+      { tile: { x: o.x, y: cy }, facing: 'right', activities: acts },
+      { tile: { x: o.x + o.w - 1, y: cy }, facing: 'left', activities: acts },
+    ];
+  }
+  const n = Math.max(1, Math.min(4, Math.floor(o.w / 2)));
+  const out: InteractionSpot[] = [];
+  for (let i = 0; i < n; i++) {
+    const x = o.w === 1 ? o.x : o.x + Math.round(((i + 0.5) * o.w) / n - 0.5);
+    out.push({ tile: { x, y: o.y + o.h }, facing: 'up' as Facing, activities: acts });
+  }
+  if (o.type === 'cafeteria-table' || o.type === 'picnic-table' || o.type === 'interview-table') {
+    for (let i = 0; i < n; i++) out.push({ tile: { x: out[i].tile.x, y: o.y - 1 }, facing: 'down', activities: acts });
+  }
+  return out;
+}
+
+function solidAt(facility: Facility, floor: FacilityFloor, ignoreId?: string): Uint8Array {
+  const grid = new Uint8Array(floor.width * floor.height);
+  for (let i = 0; i < grid.length; i++) grid[i] = isWalkableTile(floor.tiles[i]) ? 1 : 0;
+  for (const o of facility.objects) {
+    if (o.id === ignoreId || !o.blocking || o.floorId !== floor.id) continue;
+    for (let y = o.y; y < o.y + o.h; y++) for (let x = o.x; x < o.x + o.w; x++) if (x >= 0 && y >= 0 && x < floor.width && y < floor.height) grid[y * floor.width + x] = 0;
+  }
+  return grid;
+}
+
+/** Are all open tiles still reachable from each other? */
+function connected(open: Uint8Array, w: number): boolean {
+  let start = -1;
+  let total = 0;
+  for (let i = 0; i < open.length; i++)
+    if (open[i]) {
+      total++;
+      if (start < 0) start = i;
+    }
+  if (start < 0) return true;
+  const seen = new Uint8Array(open.length);
+  const stack = [start];
+  seen[start] = 1;
+  let count = 0;
+  while (stack.length) {
+    const i = stack.pop()!;
+    count++;
+    const x = i % w;
+    for (const j of [i - 1, i + 1, i - w, i + w]) {
+      if (j < 0 || j >= open.length || seen[j] || !open[j]) continue;
+      if ((j === i - 1 && x === 0) || (j === i + 1 && x === w - 1)) continue;
+      seen[j] = 1;
+      stack.push(j);
+    }
+  }
+  return count === total;
+}
+
+/** Why an object cannot go here, or null when it can. */
+export function placementProblem(facility: Facility, o: { type: FacilityObjectType; x: number; y: number; w: number; h: number; blocking?: boolean }, ignoreId?: string): string | null {
+  const floor = facility.floors[0];
+  if (!Number.isInteger(o.x) || !Number.isInteger(o.y) || o.w < 1 || o.h < 1 || o.w > 16 || o.h > 16) return 'Invalid position or size';
+  if (o.x < 0 || o.y < 0 || o.x + o.w > floor.width || o.y + o.h > floor.height) return 'Outside the facility';
+  const area = floor.areas[o.y * floor.width + o.x];
+  const doorTiles = new Set<number>();
+  for (const d of facility.doors) for (const t of d.tiles) doorTiles.add(t.y * floor.width + t.x);
+  for (let y = o.y; y < o.y + o.h; y++)
+    for (let x = o.x; x < o.x + o.w; x++) {
+      const i = y * floor.width + x;
+      const t = floor.tiles[i];
+      if (t === TILE.DOOR || doorTiles.has(i)) return 'Doorways must stay clear';
+      if (t !== TILE.FLOOR && t !== TILE.HALL) return 'Furniture needs floor to stand on';
+      if (floor.areas[i] !== area) return 'Keep it inside one room';
+    }
+  const flat = FLAT_OBJECT_TYPES.has(o.type);
+  const blocking = o.blocking ?? !flat;
+  if (flat) return null;
+  for (const other of facility.objects) {
+    if (other.id === ignoreId || FLAT_OBJECT_TYPES.has(other.type)) continue;
+    if (o.x < other.x + other.w && o.x + o.w > other.x && o.y < other.y + other.h && o.y + o.h > other.y) return `Overlaps the ${other.label ?? label(other.type)}`;
+  }
+  if (!blocking) return null;
+  // Keep the tile on each side of every door free, so doors stay usable.
+  for (const d of facility.doors)
+    for (const t of d.tiles)
+      for (const [dx, dy] of [
+        [0, 1],
+        [0, -1],
+        [1, 0],
+        [-1, 0],
+      ])
+        if (t.x + dx >= o.x && t.x + dx < o.x + o.w && t.y + dy >= o.y && t.y + dy < o.y + o.h) return 'Too close to a door';
+  const open = solidAt(facility, floor, ignoreId);
+  for (let y = o.y; y < o.y + o.h; y++) for (let x = o.x; x < o.x + o.w; x++) open[y * floor.width + x] = 0;
+  if (!connected(open, floor.width)) return 'That would cut part of the facility off';
+  return null;
+}
+
+function finishObject(facility: Facility, base: Omit<FacilityObject, 'spots' | 'roomId'> & { spots?: InteractionSpot[] }): FacilityObject {
+  const floor = facility.floors[0];
+  const roomId = floor.areas[base.y * floor.width + base.x];
+  const open = solidAt(facility, floor, base.id);
+  for (let y = base.y; y < base.y + base.h; y++) for (let x = base.x; x < base.x + base.w; x++) if (base.blocking) open[y * floor.width + x] = 0;
+  const spots = (base.spots ?? defaultSpots(base)).filter((s) => {
+    const { x, y } = s.tile;
+    const inside = x >= base.x && x < base.x + base.w && y >= base.y && y < base.y + base.h;
+    return x >= 0 && y >= 0 && x < floor.width && y < floor.height && (inside ? !base.blocking : open[y * floor.width + x] === 1) && tileAt(floor, x, y) !== TILE.DOOR;
+  });
+  return { ...base, roomId, spots };
+}
+
+let counter = 0;
+const freshId = () => `obj-${Date.now().toString(36)}-${(counter++).toString(36)}`;
+
+/** Apply one edit. Throws FacilityEditError with a reason a person can read. */
+export function applyFacilityEdit(facility: Facility, e: FacilityEdit): EditResult {
+  const floor = facility.floors[0];
+  const next = (objects: FacilityObject[], fl: FacilityFloor = floor): Facility => ({ ...facility, floors: [fl, ...facility.floors.slice(1)], objects, rev: (facility.rev ?? 0) + 1, edited: true });
+  const fail = (m: string): never => {
+    throw new FacilityEditError(m);
+  };
+  switch (e.op) {
+    case 'add': {
+      const n = e.object;
+      const blocking = n.blocking ?? !FLAT_OBJECT_TYPES.has(n.type);
+      const why = placementProblem(facility, { ...n, blocking });
+      if (why) fail(why);
+      const id = n.id && !facility.objects.some((o) => o.id === n.id) ? n.id : freshId();
+      const obj = finishObject(facility, { id, floorId: floor.id, type: n.type, x: n.x, y: n.y, w: n.w, h: n.h, blocking, variant: n.variant, sprite: n.sprite, label: n.label });
+      return { facility: next([...facility.objects, obj]), inverse: { op: 'remove', id }, summary: `Placed ${obj.label ?? label(obj.type)}`, object: obj, tiles: [] };
+    }
+    case 'restore': {
+      const o = e.object;
+      if (facility.objects.some((x) => x.id === o.id)) fail('That piece is already there');
+      const why = placementProblem(facility, o);
+      if (why) fail(why);
+      return { facility: next([...facility.objects, o]), inverse: { op: 'remove', id: o.id }, summary: `Put back ${o.label ?? label(o.type)}`, object: o, tiles: [] };
+    }
+    case 'remove': {
+      const o = facility.objects.find((x) => x.id === e.id) ?? fail('No such piece');
+      if (o.type === 'elevator' || o.type === 'stream-desk') fail('That piece is part of the building');
+      return { facility: next(facility.objects.filter((x) => x.id !== e.id)), inverse: { op: 'restore', object: o }, summary: `Removed ${o.label ?? label(o.type)}`, tiles: [] };
+    }
+    case 'move': {
+      const o = facility.objects.find((x) => x.id === e.id) ?? fail('No such piece');
+      if (o.x === e.x && o.y === e.y) fail('It is already there');
+      const why = placementProblem(facility, { ...o, x: e.x, y: e.y }, o.id);
+      if (why) fail(why);
+      const dx = e.x - o.x;
+      const dy = e.y - o.y;
+      const moved = finishObject(
+        { ...facility, objects: facility.objects.filter((x) => x.id !== o.id) },
+        { ...o, x: e.x, y: e.y, spots: o.spots.map((s) => ({ ...s, tile: { x: s.tile.x + dx, y: s.tile.y + dy } })) },
+      );
+      return { facility: next(facility.objects.map((x) => (x.id === o.id ? moved : x))), inverse: { op: 'move', id: o.id, x: o.x, y: o.y }, summary: `Moved ${o.label ?? label(o.type)}`, object: moved, tiles: [] };
+    }
+    case 'setTile': {
+      const { x, y } = e;
+      if (x < 1 || y < 1 || x >= floor.width - 1 || y >= floor.height - 1) fail('Outside the building');
+      const i = y * floor.width + x;
+      const t = floor.tiles[i];
+      const tiles = [...floor.tiles];
+      const areas = [...floor.areas];
+      if (e.tile === 'wall') {
+        if (t !== TILE.FLOOR && t !== TILE.HALL) fail('Walls go on open floor');
+        if (facility.doors.some((d) => d.tiles.some((p) => Math.abs(p.x - x) + Math.abs(p.y - y) <= 1))) fail('Too close to a door');
+        if (facility.objects.some((o) => x >= o.x && x < o.x + o.w && y >= o.y && y < o.y + o.h)) fail('Move the furniture off that tile first');
+        const open = solidAt(facility, floor);
+        open[i] = 0;
+        if (!connected(open, floor.width)) fail('That wall would cut part of the facility off');
+        tiles[i] = TILE.WALL;
+        areas[i] = '';
+      } else {
+        if (t !== TILE.WALL) fail('Only walls can be opened up');
+        // Join the room or corridor next to it (the most common neighbour).
+        const count = new Map<string, { n: number; tile: number }>();
+        for (const [nx, ny] of [
+          [x - 1, y],
+          [x + 1, y],
+          [x, y - 1],
+          [x, y + 1],
+        ]) {
+          const j = ny * floor.width + nx;
+          const nt = floor.tiles[j];
+          if (nt !== TILE.FLOOR && nt !== TILE.HALL) continue;
+          const a = floor.areas[j];
+          const c = count.get(a) ?? { n: 0, tile: nt };
+          c.n++;
+          count.set(a, c);
+        }
+        const best = [...count.entries()].sort((a, b) => b[1].n - a[1].n)[0];
+        if (!best) fail('Open floor must touch a room or corridor');
+        if (count.size > 1) fail('That would join two rooms: use a door instead');
+        tiles[i] = best[1].tile;
+        areas[i] = best[0];
+      }
+      return {
+        facility: next(facility.objects, { ...floor, tiles, areas }),
+        inverse: { op: 'setTile', x, y, tile: e.tile === 'wall' ? 'floor' : 'wall' },
+        summary: e.tile === 'wall' ? 'Built a wall' : 'Opened up a wall',
+        tiles: [{ x, y }],
+      };
+    }
+  }
+}

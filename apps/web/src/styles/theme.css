@@ -568,3 +568,14 @@ html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%
 @keyframes bootIn { from { opacity: 0; filter: blur(4px) brightness(1.6); } to { opacity: 1; filter: none; } }
 @keyframes bootBar { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
 @media (max-width: 760px) and (orientation: portrait) { .brand-wordmark { height: 12px; } .brand-symbol { width: 26px; height: 26px; } }
+
+/* ------------------------------------------------------------------ Map editor (Build) */
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.chip { font-family: var(--font-mono); font-size: 10px; letter-spacing: 1px; text-transform: uppercase; padding: 4px 7px; background: #0c0d0b; color: var(--text-2); border: 1px solid var(--line-2); cursor: pointer; }
+.chip.on { color: var(--amber-2); border-color: var(--amber-2); }
+.lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
+.lib-item { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 4px; background: #101410; border: 1px solid var(--line-2); color: var(--text-2); cursor: pointer; min-width: 0; }
+.lib-item img { width: 64px; height: 64px; image-rendering: pixelated; }
+.lib-item span { font-size: 10.5px; line-height: 1.2; text-align: center; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.lib-item.on { border-color: var(--amber-2); box-shadow: 0 0 0 1px var(--amber-2) inset; color: var(--amber-2); }
+.lib-item:hover { border-color: var(--text-2); }

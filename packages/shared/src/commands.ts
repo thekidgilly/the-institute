@@ -14,6 +14,7 @@ import type {
 } from './types/character';
 import type { Clearance, ID, Vec2 } from './types/core';
 import type { Experiment, ExperimentTemplate, ScenarioEventKind, SimulationSettings } from './types/records';
+import type { FacilityEdit } from './facility/edit';
 
 /** Fields the Director may set when creating or editing a character. */
 export type CharacterDraft = Partial<
@@ -72,6 +73,7 @@ export type DirectorCommand =
   | { type: 'setRoomAccess'; roomId: ID; accessLevel: Clearance }
   | { type: 'triggerEvent'; kind: ScenarioEventKind; roomId?: ID; message?: string; durationMin?: number }
   | { type: 'clearEvents' }
+  | { type: 'editFacility'; edit: FacilityEdit }
   // Experiments
   | { type: 'saveExperiment'; experiment: ExperimentDraft }
   | { type: 'deleteExperiment'; id: ID }

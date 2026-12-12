@@ -185,7 +185,31 @@ export type FacilityObjectType =
   | 'specimen-tank'
   | 'side-table'
   | 'wardrobe'
-  | 'workstation';
+  | 'workstation'
+  // Map editor library (2026-12-12): ceremony, ritual, military, office, lab and lighting pieces.
+  | 'altar'
+  | 'candelabra'
+  | 'ritual-circle'
+  | 'eye-banner'
+  | 'obelisk'
+  | 'brazier'
+  | 'hooded-statue'
+  | 'lectern'
+  | 'mic-stand'
+  | 'flag-stand'
+  | 'weapon-locker'
+  | 'sandbags'
+  | 'ammo-crate'
+  | 'radar-console'
+  | 'barrier'
+  | 'office-chair'
+  | 'whiteboard'
+  | 'monitor-desk'
+  | 'fume-hood'
+  | 'light-panel'
+  | 'spotlight'
+  // A piece of licensed art (FacilityObject.sprite names the atlas frame).
+  | 'prop';
 
 export interface InteractionSpot {
   /** Tile the character stands on (must be walkable). */
@@ -208,6 +232,8 @@ export interface FacilityObject {
   variant?: number;
   spots: InteractionSpot[];
   label?: string;
+  /** For 'prop' objects: the licensed atlas frame to draw. */
+  sprite?: string;
 }
 
 export interface SurveillanceCamera {
@@ -227,4 +253,8 @@ export interface Facility {
   doors: Door[];
   objects: FacilityObject[];
   cameras: SurveillanceCamera[];
+  /** Bumped by every map edit, so renderers know to repaint. */
+  rev?: number;
+  /** Edited in the map editor: the automatic set dressing is never re-added. */
+  edited?: boolean;
 }

@@ -1,0 +1,228 @@
+/**
+ * The map editor's library: every piece that can be placed, grouped the way the Director thinks
+ * about the facility (command and monitors, office, seating, lab, medical, secret base, speeches
+ * and ceremony, rituals, storage, decor, lighting, outdoors). Painted pieces work everywhere; the
+ * licensed pieces (atlas sprites) appear when this build has the licensed art.
+ *
+ * Sizes are in map tiles (16 px). A 32x32 asset covers 2x2 tiles.
+ */
+import type { FacilityObjectType } from '@institute/shared';
+import { hasLicensed, sprite } from '../game/licensed';
+
+export type CatalogCategory =
+  | 'Command & monitors'
+  | 'Office'
+  | 'Seating'
+  | 'Lab equipment'
+  | 'Medical'
+  | 'Secret base & security'
+  | 'Speeches & ceremony'
+  | 'Rituals'
+  | 'Storage'
+  | 'Decor & plants'
+  | 'Lighting'
+  | 'Outdoors';
+
+export const CATEGORIES: CatalogCategory[] = [
+  'Command & monitors',
+  'Office',
+  'Seating',
+  'Lab equipment',
+  'Medical',
+  'Secret base & security',
+  'Speeches & ceremony',
+  'Rituals',
+  'Storage',
+  'Decor & plants',
+  'Lighting',
+  'Outdoors',
+];
+
+export interface CatalogItem {
+  id: string;
+  name: string;
+  category: CatalogCategory;
+  type: FacilityObjectType;
+  w: number;
+  h: number;
+  variant?: number;
+  /** Licensed atlas frame ('prop' items). */
+  sprite?: string;
+  /** Licensed art (only in builds that have the atlas). */
+  licensed?: boolean;
+  tags?: string;
+}
+
+const P = (id: string, name: string, category: CatalogCategory, type: FacilityObjectType, w: number, h: number, variant?: number, tags?: string): CatalogItem => ({ id, name, category, type, w, h, variant, tags });
+const L = (frame: string, name: string, category: CatalogCategory, w: number, h: number, tags?: string): CatalogItem => ({ id: `lic-${frame}`, name, category, type: 'prop', w, h, sprite: frame, licensed: true, tags });
+
+const PAINTED: CatalogItem[] = [
+  // Command and monitors
+  P('monitor-wall', 'Monitor wall', 'Command & monitors', 'monitor-wall', 9, 1),
+  P('crt-bank', 'CRT surveillance bank', 'Command & monitors', 'crt-bank', 4, 1),
+  P('crt-bank-s', 'CRT bank (small)', 'Command & monitors', 'crt-bank', 3, 1),
+  P('console', 'Control console', 'Command & monitors', 'console', 4, 1),
+  P('command-dais', 'Command dais', 'Command & monitors', 'command-dais', 6, 3),
+  P('map-table', 'Tactical map table', 'Command & monitors', 'map-table', 4, 2),
+  P('security-desk', 'Security desk', 'Command & monitors', 'security-desk', 5, 2),
+  P('reel-computer', 'Reel-to-reel computer', 'Command & monitors', 'reel-computer', 1, 4),
+  P('server-rack', 'Server rack', 'Command & monitors', 'server-rack', 2, 1),
+  P('radar-console', 'Radar console', 'Command & monitors', 'radar-console', 2, 1),
+  P('screen', 'Projection screen', 'Command & monitors', 'screen', 8, 1),
+  // Office
+  P('desk', 'Desk', 'Office', 'desk', 3, 1),
+  P('monitor-desk', 'Desk with two monitors', 'Office', 'monitor-desk', 2, 1),
+  P('workstation', 'Workstation', 'Office', 'workstation', 2, 1),
+  P('filing-cabinet', 'Filing cabinets', 'Office', 'filing-cabinet', 3, 1),
+  P('printer', 'Printer', 'Office', 'printer', 1, 1),
+  P('whiteboard', 'Whiteboard', 'Office', 'whiteboard', 2, 1),
+  P('table', 'Meeting table', 'Office', 'table', 3, 2),
+  P('interview-table', 'Interview table', 'Office', 'interview-table', 4, 2),
+  P('water-cooler', 'Water cooler', 'Office', 'water-cooler', 1, 1),
+  P('globe', 'Globe', 'Office', 'globe', 1, 1),
+  // Seating
+  P('office-chair', 'Office chair', 'Seating', 'office-chair', 1, 1),
+  P('chair', 'Chair', 'Seating', 'chair', 1, 1),
+  P('gaming-chair', 'Director chair', 'Seating', 'gaming-chair', 1, 1),
+  P('armchair', 'Armchair', 'Seating', 'armchair', 1, 1),
+  P('sofa', 'Sofa', 'Seating', 'sofa', 3, 1),
+  P('sectional', 'Sectional sofa', 'Seating', 'sectional', 5, 3),
+  P('seat-row', 'Row of seats', 'Seating', 'seat-row', 8, 1),
+  P('bench', 'Bench', 'Seating', 'bench', 3, 1),
+  // Lab
+  P('lab-bench', 'Lab bench', 'Lab equipment', 'lab-bench', 3, 1),
+  P('fume-hood', 'Fume hood', 'Lab equipment', 'fume-hood', 2, 1),
+  P('specimen-tank', 'Specimen tank', 'Lab equipment', 'specimen-tank', 1, 1),
+  P('sim-pod', 'Simulation pod', 'Lab equipment', 'sim-pod', 2, 2),
+  P('memory-chair', 'Memory chair', 'Lab equipment', 'memory-chair', 1, 2),
+  P('equipment-rack', 'Equipment rack', 'Lab equipment', 'equipment-rack', 1, 1),
+  // Medical
+  P('medical-bed', 'Medical bed', 'Medical', 'medical-bed', 1, 2),
+  P('medical-cart', 'Medical cart', 'Medical', 'medical-cart', 1, 1),
+  P('cot', 'Cot', 'Medical', 'cot', 1, 2),
+  // Secret base
+  P('weapon-locker', 'Weapon locker', 'Secret base & security', 'weapon-locker', 2, 1),
+  P('ammo-crate', 'Ammo crate', 'Secret base & security', 'ammo-crate', 1, 1),
+  P('sandbags', 'Sandbags', 'Secret base & security', 'sandbags', 2, 1),
+  P('barrier', 'Hazard barrier', 'Secret base & security', 'barrier', 2, 1),
+  P('metal-detector', 'Metal detector', 'Secret base & security', 'metal-detector', 3, 1),
+  P('crate', 'Supply crate', 'Secret base & security', 'crate', 2, 2),
+  P('radio', 'Field radio', 'Secret base & security', 'radio', 1, 1),
+  P('locker', 'Lockers', 'Secret base & security', 'locker', 3, 1),
+  // Speeches and ceremony
+  P('lectern', 'Lectern with microphone', 'Speeches & ceremony', 'lectern', 1, 1),
+  P('podium', 'Podium', 'Speeches & ceremony', 'podium', 2, 1),
+  P('mic-stand', 'Microphone stand', 'Speeches & ceremony', 'mic-stand', 1, 1),
+  P('flag-stand', 'Institute flag', 'Speeches & ceremony', 'flag-stand', 1, 1),
+  P('stage', 'Stage', 'Speeches & ceremony', 'stage', 8, 3),
+  P('spotlight', 'Stage spotlight', 'Speeches & ceremony', 'spotlight', 1, 1),
+  // Rituals
+  P('altar', 'Altar', 'Rituals', 'altar', 3, 2),
+  P('ritual-circle', 'Ritual circle', 'Rituals', 'ritual-circle', 5, 5),
+  P('candelabra', 'Candelabra', 'Rituals', 'candelabra', 1, 1),
+  P('eye-banner', 'All-seeing eye banner', 'Rituals', 'eye-banner', 1, 1),
+  P('obelisk', 'Obelisk', 'Rituals', 'obelisk', 1, 1),
+  P('brazier', 'Brazier', 'Rituals', 'brazier', 1, 1),
+  P('hooded-statue', 'Hooded statue', 'Rituals', 'hooded-statue', 1, 1),
+  // Storage
+  P('shelf', 'Shelf', 'Storage', 'shelf', 2, 1),
+  P('cabinet', 'Cabinet', 'Storage', 'cabinet', 1, 1),
+  P('boxes', 'Boxes', 'Storage', 'boxes', 1, 1),
+  P('wardrobe', 'Wardrobe', 'Storage', 'wardrobe', 2, 1),
+  P('bookshelf', 'Bookshelf', 'Storage', 'bookshelf', 3, 1),
+  P('bin', 'Bin', 'Storage', 'bin', 1, 1),
+  // Decor
+  P('plant', 'Plant', 'Decor & plants', 'plant', 1, 1),
+  P('rug', 'Rug', 'Decor & plants', 'rug', 4, 3),
+  P('fireplace', 'Fireplace', 'Decor & plants', 'fireplace', 3, 1),
+  P('side-table', 'Side table', 'Decor & plants', 'side-table', 1, 1),
+  P('coffee-table', 'Coffee table', 'Decor & plants', 'coffee-table', 3, 2),
+  P('mini-bar', 'Mini bar', 'Decor & plants', 'mini-bar', 3, 1),
+  P('vending', 'Vending machine', 'Decor & plants', 'vending', 2, 1),
+  P('bed', 'Bed', 'Decor & plants', 'bed', 2, 3),
+  P('bunk', 'Bunk', 'Decor & plants', 'bunk', 1, 2),
+  // Lighting
+  P('light-panel', 'Ceiling light', 'Lighting', 'light-panel', 1, 1),
+  P('floor-lamp', 'Floor lamp', 'Lighting', 'floor-lamp', 1, 1),
+  P('spotlight-l', 'Spotlight', 'Lighting', 'spotlight', 1, 1),
+  P('candelabra-l', 'Candelabra', 'Lighting', 'candelabra', 1, 1),
+  P('brazier-l', 'Brazier', 'Lighting', 'brazier', 1, 1),
+  P('lamp-post', 'Lamp post', 'Lighting', 'lamp-post', 1, 1),
+  // Outdoors
+  P('tree', 'Tree', 'Outdoors', 'tree', 2, 2),
+  P('planter', 'Planter', 'Outdoors', 'planter', 1, 1),
+  P('picnic-table', 'Picnic table', 'Outdoors', 'picnic-table', 3, 2),
+  P('fountain', 'Fountain', 'Outdoors', 'fountain', 2, 2),
+];
+
+/** Licensed sprites: footprints sized so the art sits on its tiles. */
+const LICENSED: CatalogItem[] = [
+  L('lab_core_blue', 'Reactor core panel (blue)', 'Lab equipment', 5, 1),
+  L('lab_core_red', 'Reactor core panel (red)', 'Lab equipment', 5, 1),
+  L('lab_core_blue2', 'Containment panel', 'Lab equipment', 5, 1),
+  L('lab_tank', 'Green specimen tank', 'Lab equipment', 1, 1),
+  L('lab_bench', 'Steel lab bench', 'Lab equipment', 3, 1),
+  L('lab_table', 'Steel lab table', 'Lab equipment', 3, 2),
+  L('lab_shelf', 'Steel shelving', 'Lab equipment', 3, 1),
+  L('lab_machine', 'Analysis machine', 'Lab equipment', 2, 1),
+  L('lab_terminal', 'Wall terminal', 'Lab equipment', 1, 1),
+  L('crystal_blue_3', 'Blue crystal specimen', 'Lab equipment', 1, 1),
+  L('crystal_white_3', 'White crystal specimen', 'Lab equipment', 1, 1),
+  L('crystal_violet_3', 'Violet crystal specimen', 'Lab equipment', 1, 1),
+  L('crystal_blue_2', 'Large blue crystal', 'Rituals', 2, 1),
+  L('crystal_violet_2', 'Large violet crystal', 'Rituals', 2, 1),
+  L('hosp_centrifuge', 'Centrifuge', 'Lab equipment', 1, 1),
+  L('lab_screen_a', 'Data screen (graph)', 'Command & monitors', 3, 1),
+  L('lab_screen_b', 'Data screen (chart)', 'Command & monitors', 3, 1),
+  L('lab_screen_c', 'Data screen (blank)', 'Command & monitors', 3, 1),
+  L('lab_server', 'Blue server cabinet', 'Command & monitors', 2, 1),
+  L('cyber_terminal_cyan', 'Triple-screen terminal (cyan)', 'Command & monitors', 4, 2),
+  L('cyber_terminal_orange', 'Triple-screen terminal (amber)', 'Command & monitors', 4, 2),
+  L('cyber_desk', 'White office desk', 'Office', 4, 1),
+  L('desk_books_a', 'Scholar desk', 'Office', 4, 1),
+  L('table_long', 'Long wooden table', 'Office', 4, 1),
+  L('table_a', 'Wooden table', 'Office', 3, 1),
+  L('hosp_ventilator', 'Ventilator', 'Medical', 1, 1),
+  L('hosp_ecg', 'ECG monitor', 'Medical', 1, 1),
+  L('hosp_ultrasound', 'Ultrasound cart', 'Medical', 1, 1),
+  L('hosp_iv', 'IV stand', 'Medical', 1, 1),
+  L('hosp_bp', 'Blood pressure stand', 'Medical', 1, 1),
+  L('hosp_oxygen', 'Oxygen tanks', 'Medical', 1, 1),
+  L('hosp_xray', 'X-ray machine', 'Medical', 2, 1),
+  L('hosp_lamp', 'Surgical lamp', 'Medical', 1, 1),
+  L('hosp_cabinet', 'Medicine cabinet', 'Medical', 1, 1),
+  L('hosp_cart', 'Instrument cart', 'Medical', 1, 1),
+  L('hosp_curtain', 'Privacy screen', 'Medical', 1, 1),
+  L('hosp_uv', 'UV sterilizer', 'Medical', 1, 1),
+  L('cyber_bed', 'Bunk bed (white)', 'Decor & plants', 2, 3),
+  L('cyber_fridge_a', 'Supply fridge', 'Storage', 2, 1),
+  L('cyber_fridge_b', 'Drinks fridge', 'Decor & plants', 2, 1),
+  L('hosp_vending', 'Snack machine', 'Decor & plants', 2, 1),
+  L('hosp_water', 'Water dispenser', 'Office', 1, 1),
+  L('hosp_locker', 'Staff locker', 'Storage', 1, 1),
+  L('sf_shelf_a', 'Lab shelf (stocked)', 'Storage', 2, 1),
+  L('sf_shelf_b', 'Lab shelf', 'Storage', 2, 1),
+  L('sf_crates_a', 'Plastic crates', 'Storage', 1, 1),
+  L('sf_crates_b', 'Crate stack', 'Storage', 1, 1),
+  L('sf_ebox', 'Electrical box', 'Secret base & security', 1, 1),
+  L('bookshelf_a', 'Dark wood bookshelf', 'Storage', 3, 1),
+  L('cabinet_drawers', 'Drawer cabinet', 'Storage', 3, 1),
+  L('vase_a', 'Vase with blue flowers', 'Decor & plants', 1, 1),
+  L('vase_c', 'Vase with violet flowers', 'Decor & plants', 1, 1),
+  L('tree_leaf_m', 'Broadleaf tree', 'Outdoors', 3, 2),
+  L('tree_moss_m', 'Mossy tree', 'Outdoors', 3, 2),
+  L('tree_pine_m', 'Pine tree', 'Outdoors', 3, 2),
+  L('tree_leaf_s', 'Young tree', 'Outdoors', 2, 2),
+  L('deadwood_3', 'Fallen log', 'Outdoors', 2, 1),
+  L('deadwood_5', 'Tree stump', 'Outdoors', 2, 1),
+];
+
+/** Everything placeable in this build (licensed pieces only when the atlas is present). */
+export function catalog(): CatalogItem[] {
+  return [...PAINTED, ...(hasLicensed() ? LICENSED.filter((i) => sprite(i.sprite!)) : [])];
+}
+
+export function searchCatalog(items: CatalogItem[], q: string, category: CatalogCategory | 'All'): CatalogItem[] {
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return items.filter((i) => (category === 'All' || i.category === category) && words.every((w) => `${i.name} ${i.category} ${i.type} ${i.tags ?? ''}`.toLowerCase().includes(w)));
+}
