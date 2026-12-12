@@ -138,8 +138,48 @@ for k, box in {'st_runestone': (227, 9, 253, 61), 'st_crate': (160, 18, 192, 64)
                'st_circle': (353, 269, 447, 341), 'st_circle_ruin': (420, 359, 475, 408)}.items():
     imgs.append((k, crop(BA.crop(box))))
 
+# ---- Pack 4 (2026-12-12): 0-mem0ry Professional Kitchen (16px, native size) and MinZiin
+# TopDown Vehicles (CC BY 4.0: credit "@MinZiin_" in the game's credits). Vehicles keep two views:
+# the side (facing right, flip for left) and the front.
+KI = Image.open(f'{src}/kitchen/professional_kitchen/professional_kitchen.png').convert('RGBA')
+for k, box in {'kt_espresso': (288, 1, 320, 30), 'kt_microwave': (322, 1, 350, 27), 'kt_microwave_dark': (354, 1, 382, 27),
+               'kt_toaster_oven': (386, 1, 414, 30), 'kt_oven_small': (418, 1, 446, 27), 'kt_utensils': (257, 34, 288, 55),
+               'kt_pan_rack': (289, 34, 336, 57), 'kt_hood': (337, 32, 384, 64), 'kt_knife_rack': (449, 96, 480, 112),
+               'kt_fryer': (1, 68, 32, 112), 'kt_fryer_b': (33, 69, 64, 112), 'kt_blender': (145, 65, 160, 96), 'kt_mixer': (165, 72, 187, 96),
+               'kt_dishwasher': (225, 82, 256, 160), 'kt_oven_tall': (289, 92, 320, 160), 'kt_combi': (166, 101, 191, 159),
+               'kt_sink_double': (1, 115, 48, 160), 'kt_sink': (49, 115, 80, 160), 'kt_handsink': (198, 114, 223, 159), 'kt_sink_counter': (81, 120, 128, 160),
+               'kt_flattop': (257, 164, 304, 208), 'kt_charbroiler': (305, 164, 336, 208), 'kt_stove': (66, 168, 95, 208), 'kt_stove_gas': (98, 168, 127, 208),
+               'kt_range': (130, 168, 159, 208), 'kt_range_gas': (162, 168, 191, 208), 'kt_counter': (1, 232, 48, 272), 'kt_counter_b': (161, 232, 208, 272),
+               'kt_counter_short': (49, 232, 80, 272), 'kt_fridge_tall': (300, 277, 319, 350), 'kt_fridge_double': (3, 288, 46, 349),
+               'kt_fridge_glass': (99, 288, 142, 352), 'kt_fridge_stocked': (196, 288, 239, 352), 'kt_freezer': (243, 288, 286, 349),
+               'kt_shelf': (2, 368, 47, 429), 'kt_shelf_b': (49, 368, 80, 429), 'kt_pantry': (208, 443, 255, 509), 'kt_prep_veg': (1, 466, 48, 512),
+               'kt_prep_tomato': (81, 468, 112, 512), 'kt_prep_dishes': (145, 465, 176, 512), 'kt_condiments': (273, 464, 320, 511),
+               'kt_grill_burger': (321, 468, 368, 512), 'kt_grill_sausage': (369, 470, 416, 512), 'kt_bakery': (273, 520, 320, 576),
+               'kt_plates': (1, 529, 32, 576), 'kt_salad': (353, 531, 400, 576), 'kt_pots': (209, 538, 256, 576)}.items():
+    imgs.append((k, crop(KI.crop(box))))
+V = f'{src}/vehicles'
+def car_views(path):
+    im = Image.open(path).convert('RGBA')
+    c = im.width // 3
+    return crop(im.crop((0, 0, c, c))), crop(im.crop((2 * c, 0, 3 * c, c)))
+for k, f in {'van_black': 'VAN TOP DOWN/Black/Black_VAN_CLEAN_8D_000-sheet.png', 'suv_black': 'SUV TOPDOWN/Black/Black_SUV_CLEAN_8D_000-sheet.png',
+             'limo_black': 'LIMO TOPDOWN/Black/LIMO_CLEAN_8D0000-sheet.png', 'sedan_black': 'SEDAN TOPDOWN/Black/Black_SEDAN_CLEAN_8D_000-sheet.png',
+             'luxury_black': 'LUXURY TOPDOWN/Black/Black_LUXURY_CLEAN_8D_000-sheet.png', 'jeep_green': 'JEEP TOP DOWN/Green/Green_JEEP_CLEAN_8D_000-sheet.png',
+             'jeep_black': 'JEEP TOP DOWN/Black/Black_JEEP_CLEAN_8D_000-sheet.png', 'ambulance': 'AMBULANCE TOPDOWN/ALL DIRECTION/AMBULANCE_CLEAN_8D0000-sheet.png',
+             'police': 'POLICE TOPDOWN/ALL DIRECTION/POLICE_CLEAN_8D0000-sheet.png', 'boxtruck_white': 'BOX TRUCK TOPDOWN/White/White_BOXTRUCK_CLEAN_8D_000-sheet.png',
+             'truck_green': 'MEDIUM TRUCK TOPDOWN/Green/Green_MEDIUMTRUCK_CLEAN_8D_000-sheet.png', 'bus_white': 'BUS TOPDOWN/White/White_BUS_CLEAN_8D_000-sheet.png',
+             'pickup_white': 'PICKUP TOPDOWN/White/White_PICKUP_CLEAN_8D_000-sheet.png', 'minivan_white': 'MINIVAN TOPDOWN/White/White_MINIVAN_CLEAN_8D_000-sheet.png',
+             'sedan_white': 'SEDAN TOPDOWN/White/White_SEDAN_CLEAN_8D_000-sheet.png', 'sedan_brown': 'SEDAN TOPDOWN/Brown/Brown_SEDAN_CLEAN_8D_000-sheet.png',
+             'civic_blue': 'CIVIC TOPDOWN/Blue/Blue_CIVIC_CLEAN_8D_000-sheet.png', 'hatch_green': 'HATCHBACK TOPDOWN/Green/Green_HatchBack_CLEAN_8D_000-sheet.png',
+             'wagon_red': 'WAGON TOPDOWN/Red/Red_WAGON_CLEAN_8D_000-sheet.png'}.items():
+    side, front = car_views(f'{V}/{f}')
+    imgs.append((f'veh_{k}', side))
+    imgs.append((f'veh_{k}_front', front))
+for k, f in {'wreck_jeep': 'Wreckage/Abandoned/Jeep/Black/Black_JEEP_Wreck_000.png', 'wreck_suv': 'Wreckage/Abandoned/SUV/Black/Black_SUV_Wreck_000.png'}.items():
+    imgs.append((f'veh_{k}', crop(Image.open(f'{V}/{f}').convert('RGBA'))))
+
 # Shelf-pack into one atlas.
-W = 640
+W = 768
 frames = {}
 x = y = rowh = 0
 for k, im in sorted(imgs, key=lambda t: -t[1].size[1]):

@@ -150,7 +150,7 @@ export function EditorSection() {
       <SectionTitle>Library · {shown.length} pieces</SectionTitle>
       <input className="text" style={{ width: '100%', marginBottom: 6 }} placeholder="Search: monitor, altar, ventilator, chair…" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="chips">
-        {(['All', ...CATEGORIES] as const).map((c) => (
+        {(['All', ...CATEGORIES.filter((k) => items.some((i) => i.category === k))] as const).map((c) => (
           <button key={c} className={`chip ${cat === c ? 'on' : ''}`} onClick={() => setCat(c)}>
             {c}
           </button>

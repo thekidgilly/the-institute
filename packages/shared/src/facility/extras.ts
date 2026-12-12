@@ -9,9 +9,13 @@
 import type { Facility } from '../types/facility';
 import { applyFacilityEdit, placementProblem, type NewObject } from './edit';
 
-const EXTRAS_VERSION = 1;
+const EXTRAS_VERSION = 2;
 
 interface Wish {
+  /** Extras version that added this piece. */
+  v?: number;
+  /** Only along the wall row given by near.y. */
+  wall?: boolean;
   room: string;
   near: { x: number; y: number };
   piece: Omit<NewObject, 'x' | 'y'>;
@@ -48,14 +52,20 @@ const WISHES: Wish[] = [
   // Dormitories: footlockers.
   { room: 'res-a', near: { x: 10, y: 30 }, piece: prop('sh_footlocker', 2, 1, 'Footlocker') },
   { room: 'res-b', near: { x: 15, y: 46 }, piece: prop('sh_footlocker', 2, 1, 'Footlocker') },
+  // Version 2: kitchen and vehicles.
+  { v: 2, wall: true, room: 'cafeteria', near: { x: 37, y: 28 }, piece: prop('kt_fridge_stocked', 3, 1, 'Stocked fridge') },
+  { v: 2, wall: true, room: 'cafeteria', near: { x: 40, y: 28 }, piece: prop('kt_sink_double', 3, 1, 'Double sink') },
+  { v: 2, wall: true, room: 'cafeteria', near: { x: 43, y: 28 }, piece: prop('kt_espresso', 2, 1, 'Espresso machines') },
 ];
 
 export function withExtras<F extends Facility>(facility: F, occupied: { x: number; y: number }[] = []): F {
-  if ((facility as Facility & { extras?: number }).extras === EXTRAS_VERSION) return facility;
+  const done = facility.extras ?? 0;
+  if (done >= EXTRAS_VERSION) return facility;
   let f: Facility = facility;
   const busy = new Set(occupied.map((t) => `${Math.floor(t.x)},${Math.floor(t.y)}`));
   const floor = facility.floors[0];
   for (const wish of WISHES) {
+    if ((wish.v ?? 1) <= done) continue;
     const room = f.rooms.find((r) => r.id === wish.room);
     if (!room) continue;
     let placed = false;
@@ -65,6 +75,7 @@ export function withExtras<F extends Facility>(facility: F, occupied: { x: numbe
           if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
           const x = wish.near.x + dx;
           const y = wish.near.y + dy;
+          if (wish.wall && y !== wish.near.y) continue;
           if (floor.areas[y * floor.width + x] !== room.id) continue;
           const o = { ...wish.piece, x, y };
           let clash = false;

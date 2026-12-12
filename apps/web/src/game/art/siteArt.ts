@@ -309,6 +309,24 @@ function makeBush(seed: number, flowers: boolean): HTMLCanvasElement {
   return c;
 }
 
+/** A licensed vehicle (side view, facing right), smoothly scaled to a length in pixels. */
+function licensedCar(name: string, len: number): HTMLCanvasElement | null {
+  const s = sprite(name);
+  if (!s) return null;
+  const k = len / s.width;
+  const c = document.createElement('canvas');
+  c.width = Math.round(s.width * k);
+  c.height = Math.round(s.height * k);
+  const x = c.getContext('2d')!;
+  x.imageSmoothingEnabled = true;
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(s, 0, 0, c.width, c.height);
+  return c;
+}
+
+/** Staff cars in the lot: mostly dark, a few civilian colours. */
+const LOT_CARS = ['veh_sedan_black', 'veh_suv_black', 'veh_van_black', 'veh_sedan_white', 'veh_jeep_green', 'veh_luxury_black', 'veh_sedan_brown', 'veh_pickup_white', 'veh_civic_blue', 'veh_minivan_white', 'veh_hatch_green', 'veh_wagon_red'];
+
 function makeCar(color: string, len: number, seed: number): HTMLCanvasElement {
   // Horizontal car, nose to the right.
   const c = canvas(len, 13);
@@ -748,7 +766,9 @@ export function paintSiteLayers(facility: Facility, floor: FacilityFloor, site: 
         const seed = Math.round(y * 7 + col * 13);
         const color = carCols[Math.floor(hash(seed, 3) * carCols.length)];
         const len = hash(seed, 9) > 0.85 ? 34 : 26;
-        cars.push({ x: col + 0.2, y: y + 0.2, flip, c: makeCar(color, len, seed), color });
+        const lic = licensedCar(LOT_CARS[Math.floor(hash(seed, 11) * LOT_CARS.length)], 50);
+        // Licensed cars are taller; lift them so the wheels sit in the stall.
+        cars.push({ x: col + 0.2, y: lic ? y + 0.9 - lic.height / T : y + 0.2, flip, c: lic ?? makeCar(color, len, seed), color });
       }
     }
   }
@@ -765,6 +785,16 @@ export function paintSiteLayers(facility: Facility, floor: FacilityFloor, site: 
   }
   // A black sedan waiting at the entrance.
   const endP = site.road[site.road.length - 1];
+  const limo = sprite('veh_limo_black_front');
+  if (limo) {
+    // The Director's black limousine, facing down the drive.
+    const k = 34 / limo.width;
+    shadow(X(endP.x + 1.2), Y(endP.y + 2.6) + 8, 16, 5, 0.4);
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(limo, X(endP.x + 1.2) - 17, Y(endP.y + 1.8) - 20, 34, Math.round(limo.height * k));
+    ctx.restore();
+  } else {
   const sedan = makeCar('#101214', 30, 99);
   shadow(X(endP.x) + 18, Y(endP.y + 2.6) + 10, 15, 4, 0.4);
   ctx.save();
@@ -772,6 +802,7 @@ export function paintSiteLayers(facility: Facility, floor: FacilityFloor, site: 
   ctx.rotate(-Math.PI / 2);
   ctx.drawImage(sedan, -15, -6);
   ctx.restore();
+  }
 
   }
 

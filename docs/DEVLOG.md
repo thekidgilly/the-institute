@@ -2,6 +2,17 @@
 
 Newest entries at the top.
 
+## 2026-12-12 — Kitchen and vehicles
+
+- **Professional Kitchen pack (0-mem0ry):** 47 pieces in a new Kitchen group (ranges, grills, fryers, ovens,
+  sinks, steel counters, prep tables, fridges and freezers, shelving, espresso machines, microwaves, mixers, pan
+  and knife racks). The cafeteria serving line is now a gas range, a grill and a prep table, its tall cabinets are
+  steel fridges, and a stocked fridge stands on the back wall.
+- **TopDown Vehicles pack (@MinZiin_, CC BY 4.0, credit required):** 40 pieces in a new Vehicles group (19
+  vehicles in side and front views, plus two wrecks). The parking lot now holds these cars, mostly black staff
+  cars, vans and SUVs, and the Director's black limousine waits at the end of the drive.
+- Library groups with no pieces (Kitchen and Vehicles without the private atlas) are hidden.
+
 ## 2026-12-12 — Map editor, hazmat staff, three more art packs
 
 - **Build section (map editor).** Place pieces from a searchable library, select and drag furniture, nudge with

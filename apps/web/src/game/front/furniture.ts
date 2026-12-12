@@ -1184,6 +1184,11 @@ function licensedPick(o: FacilityObject): string[] | null {
   if (!hasLicensed()) return null;
   const r = o.roomId;
   if (o.type === 'prop') return o.sprite ? [o.sprite] : null;
+  if (r === 'cafeteria') {
+    // The serving line and back wall are a working kitchen.
+    if (o.type === 'counter') return o.w >= 8 ? ['kt_range_gas', 'kt_grill_sausage', 'kt_prep_veg'] : o.w >= 3 ? ['kt_counter'] : ['kt_counter_short'];
+    if (o.type === 'shelf' || o.type === 'cabinet') return ['kt_fridge_tall'];
+  }
   switch (o.type) {
     case 'bookshelf':
       if (r === 'quarters') return ['mn_bookcase'];
@@ -1254,9 +1259,10 @@ function licensedArt(o: FacilityObject, names: string[]): ObjectArt | null {
   // Shrink a little to fit a footprint, never enlarge (keeps the pixels crisp).
   let scale = totalW > FW + 6 ? FW / totalW : 1;
   // Furniture drawn on a 32 px grid (the mansion pack) halves cleanly onto our 16 px tiles.
-  const halve = scale < 0.74 && HALVES.has(o.type) && totalW / 2 <= FW + 6;
-  if (halve) scale = 0.5;
-  else if (scale < 0.74) return null;
+  const vehicle = names[0].startsWith('veh_');
+  const halve = (scale < 0.74 && HALVES.has(o.type) && totalW / 2 <= FW + 6) || (vehicle && scale < 1);
+  if (halve && !vehicle) scale = 0.5;
+  else if (scale < 0.74 && !vehicle) return null;
   const crystal = o.type === 'specimen-tank' && names[0].startsWith('crystal');
   const plinth = crystal ? 5 : 0;
   const cw = Math.max(FW, Math.round(totalW * scale)) + 4;
