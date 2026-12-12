@@ -38,6 +38,22 @@ jobs:
       - run: npm test
       - run: npm run typecheck
 
+      # Licensed art (craftpix, Modern Hospital props) may ship inside the app but not as files in
+      # this public repo: fetch the atlas from the private Supabase store. Without the secret the
+      # app falls back to its own painted art.
+      - name: Licensed art
+        env:
+          LICENSED_ASSETS_TOKEN: ${{ secrets.LICENSED_ASSETS_TOKEN }}
+        run: |
+          if [ -n "$LICENSED_ASSETS_TOKEN" ]; then
+            mkdir -p apps/web/public/licensed
+            for f in atlas.png atlas.json; do
+              curl -fsS -H "x-assets-token: $LICENSED_ASSETS_TOKEN" -o "apps/web/public/licensed/$f" "https://opmgtmdscajscfuewrbf.supabase.co/functions/v1/licensed-assets?file=$f"
+            done
+          else
+            echo "LICENSED_ASSETS_TOKEN not set: building without the licensed art"
+          fi
+
       - name: Browser build
         run: npm run build:standalone
 

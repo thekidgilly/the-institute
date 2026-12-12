@@ -8,6 +8,7 @@
  * comes from SITE in @institute/shared; lamp and searchlight positions computed here are shared
  * with the lighting so light always comes from something visible.
  */
+import { hasLicensed, sprite, tinted } from '../licensed';
 import { crossingX, SITE, TILE, type Facility, type FacilityFloor, type LightDef, type Rect, type SitePlan, type Vec2 } from '@institute/shared';
 import { indoorAreas, isBuildingWall, outdoorAreas, T } from './facilityArt';
 import { hash, PAL, px, shade, vnoise, type Ctx } from './palette';
@@ -955,8 +956,16 @@ export function paintSiteLayers(facility: Facility, floor: FacilityFloor, site: 
   broad.forEach((c, i) => kindOf.set(c, `broad:${i}`));
   bushSprites.forEach((c) => kindOf.set(c, 'bush'));
   rockSprites.forEach((c) => kindOf.set(c, 'rock'));
-  // Dense, mixed forest: tight spacing so the canopy closes over the forest floor.
-  const step = 0.92;
+  // Dense, mixed forest: tight spacing so the canopy closes over the forest floor. With the
+  // licensed tree art (big, detailed crowns) the trees stand further apart.
+  const lic = hasLicensed();
+  const step = lic ? 1.75 : 0.92;
+  /** A licensed tree, darkened by a random amount so the forest has depth (null without the atlas). */
+  const licTree = (kind: 'pine' | 'leaf' | 'moss', r: number, size: 'l' | 'm' | 's'): HTMLCanvasElement | null => {
+    // Always a little darker than the source art, to sit in the facility's night-leaning palette.
+    const shade = r < 0.3 ? 0.14 : r < 0.65 ? 0.26 : 0.38;
+    return tinted(`tree_${kind}_${size}`, '#0a1a14', shade);
+  };
   const gridRect: Rect = { x: -2, y: -2, w: floor.width + 4, h: floor.height + 4 };
   for (let gy = B.y; gy < B.y + B.h; gy += step)
     for (let gx = B.x; gx < B.x + B.w; gx += step) {
@@ -972,7 +981,10 @@ export function paintSiteLayers(facility: Facility, floor: FacilityFloor, site: 
         if (m !== M.LAWN || inRect(gridRect, x, y, 2) || distToOutline(iz, x, y) < 3) continue;
         if (inRect(site.parking, x, y, 3) || inRect(site.plaza, x, y, 3) || Math.hypot(x - hp.x, y - hp.y) < hp.r + 4) continue;
         if (site.outbuildings.some((b) => inRect(b.rect, x, y, 3))) continue;
-        if (vnoise(x, y, 7, 44) > 0.6 && r3 < 0.42) sprites.push({ x, y, img: broad[[0, 1, 4, 5, 0, 5][Math.floor(r1 * 6)]], shadowW: 10 });
+        if (vnoise(x, y, 7, 44) > 0.6 && r3 < (lic ? 0.25 : 0.42)) {
+          const t = lic ? licTree(r2 < 0.85 ? 'leaf' : 'moss', r1, r1 < 0.3 ? 's' : 'm') : null;
+          sprites.push(t ? { x, y, img: t, shadowW: 0 } : { x, y, img: broad[[0, 1, 4, 5, 0, 5][Math.floor(r1 * 6)]], shadowW: 10 });
+        }
         continue;
       }
       if (m !== M.FOREST && m !== M.MEADOW) continue;
@@ -984,11 +996,25 @@ export function paintSiteLayers(facility: Facility, floor: FacilityFloor, site: 
       const p = m === M.MEADOW ? 0.1 : dens;
       if (r3 > p) {
         // Undergrowth fills the gaps: shrubs and ferns under the canopy.
-        if (r3 < p + 0.22) sprites.push({ x, y, img: bushSprites[[1, 2, 4, 5][Math.floor(r1 * 4)]], shadowW: 4 });
+        if (lic && r3 > 0.97) {
+          const dw = sprite(`deadwood_${1 + Math.floor(r1 * 7)}`);
+          if (dw) sprites.push({ x, y, img: dw, shadowW: 0 });
+        } else if (r3 < p + 0.22) sprites.push({ x, y, img: bushSprites[[1, 2, 4, 5][Math.floor(r1 * 4)]], shadowW: 4 });
         else if (r3 > 0.985) sprites.push({ x, y, img: rockSprites[Math.floor(r2 * rockSprites.length)], shadowW: 4 });
         continue;
       }
       const big = insideOuter ? 0.15 + r1 * 0.85 : 0.35 + r1 * 0.65;
+      if (lic) {
+        // Licensed art: pines with stands of broadleaf and mossy old trees, big ones further out.
+        const v = vnoise(x, y, 11, 31);
+        const kind = v > 0.62 ? (r2 < 0.6 ? 'leaf' : 'moss') : v > 0.5 && r2 < 0.3 ? 'moss' : 'pine';
+        const size = big > 0.7 ? 'l' : big > 0.35 ? 'm' : 's';
+        const t = licTree(kind, hash(Math.round(x * 7), Math.round(y * 7), 5), size);
+        if (t) {
+          sprites.push({ x, y, img: t, shadowW: 0 });
+          continue;
+        }
+      }
       // Stands of broadleaf trees break up the pines, so the forest reads lush rather than planted.
       if (vnoise(x, y, 11, 31) > 0.58 && r2 < 0.75) {
         sprites.push({ x, y, img: broad[[0, 1, 4, 5, 1, 5, 0, 4, 1, 5][Math.floor(r1 * 10)]], shadowW: 12 });
@@ -1004,7 +1030,8 @@ export function paintSiteLayers(facility: Facility, floor: FacilityFloor, site: 
       const x = p.x + 0.5 + n.x * side * (site.roadWidth / 2 + 2.4);
       const y = p.y + 0.5 + n.y * side * (site.roadWidth / 2 + 2.4);
       if (!inRect(iz, x, y, -5) || inRect(gridRect, x, y, 1) || inRect(site.parking, x, y, 2) || inRect(site.plaza, x, y, 2) || matAt(x, y) !== M.LAWN) continue;
-      sprites.push({ x, y, img: broad[4 + (i % 2)], shadowW: 10 });
+      const t = lic ? licTree('leaf', hash(i, 3), 'm') : null;
+      sprites.push(t ? { x, y, img: t, shadowW: 0 } : { x, y, img: broad[4 + (i % 2)], shadowW: 10 });
     }
   });
 
@@ -1027,7 +1054,7 @@ export function paintSiteLayers(facility: Facility, floor: FacilityFloor, site: 
   for (let i = 0; i < 4; i++) P(ctx, X(pond.x - pond.rx - 1) + i * 6, Y(pond.y) - 6, 5, 12, i % 2 ? '#6a4a2e' : '#5a3e26');
 
   sprites.sort((a, b) => a.y - b.y);
-  if (!groundOnly) for (const s of sprites) shadow(X(s.x) + s.shadowW * 0.6, Y(s.y) + 2, s.shadowW, s.shadowW * 0.42, 0.34);
+  if (!groundOnly) for (const s of sprites) if (s.shadowW > 0) shadow(X(s.x) + s.shadowW * 0.6, Y(s.y) + 2, s.shadowW, s.shadowW * 0.42, 0.34);
   if (!groundOnly) for (const s of sprites) ctx.drawImage(s.img, X(s.x) - (s.img.width >> 1), Y(s.y) - s.img.height + 3);
 
   if (!groundOnly) {

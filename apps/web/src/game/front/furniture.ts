@@ -7,6 +7,8 @@
  * the screen over whatever stands behind them. The scene places the image at
  * (o.x * T - ox, o.y * T - oy) and sorts it by its footprint's bottom edge.
  */
+import { hasLicensed, sprite } from '../licensed';
+const OUT_DARK = '#11111a';
 import type { FacilityObject } from '@institute/shared';
 import { FACE_DROP, T } from './front';
 import { dk, h2, INNER, lt, OUT, pick, Spr } from './paint';
@@ -915,7 +917,100 @@ const cache = new Map<string, ObjectArt>();
 /** Texture key for a piece: pieces that look the same share one. */
 export function objectKey(o: FacilityObject): string {
   const seed = Math.round(o.x * 31 + o.y * 17);
-  return `front-${o.type}-${o.w}x${o.h}-${o.variant ?? 0}-${seed % 9}-${isSci(o) ? 's' : 'w'}`;
+  const lic = licensedPick(o);
+  return lic ? `front-lic-${o.type}-${o.w}x${o.h}-${lic.join('+')}` : `front-${o.type}-${o.w}x${o.h}-${o.variant ?? 0}-${seed % 9}-${isSci(o) ? 's' : 'w'}`;
+}
+
+// ---------------------------------------------------------------- licensed art
+
+const pickBy = <T,>(list: T[], o: FacilityObject): T => list[Math.abs(Math.round(o.x * 7 + o.y * 13)) % list.length];
+const WOOD_ROOMS = new Set(['library', 'archive', 'quarters']);
+const LAB_ROOMS = new Set(['memory-lab', 'sim-lab', 'exp-a', 'exp-b']);
+
+/**
+ * Which licensed sprites replace this object, if any (and if this build has the atlas). Chosen so
+ * the art keeps the facility's dark, clinical look: dark wood only in the library, archive and the
+ * Director's quarters; hospital equipment in medical and the labs; crystals as lab specimens.
+ */
+function licensedPick(o: FacilityObject): string[] | null {
+  if (!hasLicensed()) return null;
+  const r = o.roomId;
+  switch (o.type) {
+    case 'bookshelf':
+      if (!WOOD_ROOMS.has(r) || o.w < 3) return null;
+      return Array.from({ length: Math.max(1, Math.round((o.w * T) / 46)) }, (_, i) => (i % 2 ? 'bookshelf_b' : 'bookshelf_a'));
+    case 'table':
+      return WOOD_ROOMS.has(r) ? [o.w >= 4 ? 'table_long' : pickBy(['table_a', 'table_b'], o)] : null;
+    case 'desk':
+      return r === 'quarters' ? [pickBy(['desk_books_a', 'desk_books_b'], o)] : null;
+    case 'plant':
+      return WOOD_ROOMS.has(r) || r === 'command' || r === 'lecture' ? [pickBy(['vase_a', 'vase_b', 'vase_c', 'vase_d'], o)] : null;
+    case 'medical-cart':
+      return [pickBy(['hosp_ventilator', 'hosp_ecg', 'hosp_ultrasound', 'hosp_iv', 'hosp_bp', 'hosp_cart', 'hosp_uv'], o)];
+    case 'specimen-tank':
+      return r === 'medical' ? ['hosp_oxygen'] : LAB_ROOMS.has(r) ? [pickBy(['crystal_blue_3', 'crystal_white_3', 'crystal_violet_3'], o)] : null;
+    case 'cabinet':
+      return r === 'medical' ? ['hosp_cabinet'] : null;
+    case 'vending':
+      return ['hosp_vending'];
+    case 'water-cooler':
+      return ['hosp_water'];
+    case 'equipment-rack':
+      return r === 'medical' || r === 'memory-lab' ? [pickBy(['hosp_centrifuge', 'hosp_xray', 'hosp_lamp'], o)] : null;
+    case 'tree':
+      return [pickBy(['tree_leaf_m', 'tree_moss_m', 'tree_leaf_s'], o)];
+    default:
+      return null;
+  }
+}
+
+/** Compose the chosen licensed sprites over the object's footprint, standing on its floor line. */
+function licensedArt(o: FacilityObject, names: string[]): ObjectArt | null {
+  const parts = names.map((n) => sprite(n));
+  if (parts.some((p) => !p)) return null;
+  const FW = o.w * T;
+  const FH = o.h * T;
+  const totalW = parts.reduce((a, p) => a + p!.width, 0);
+  const maxH = Math.max(...parts.map((p) => p!.height));
+  // Shrink a little to fit a footprint, never enlarge (keeps the pixels crisp).
+  const scale = totalW > FW + 6 ? FW / totalW : 1;
+  if (scale < 0.8) return null;
+  const crystal = o.type === 'specimen-tank' && names[0].startsWith('crystal');
+  const plinth = crystal ? 5 : 0;
+  const cw = Math.max(FW, Math.round(totalW * scale)) + 4;
+  const ch = Math.max(FH, Math.round(maxH * scale) + plinth) + 2;
+  const base = document.createElement('canvas');
+  base.width = cw;
+  base.height = ch;
+  const ctx = base.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
+  if (crystal) {
+    // A specimen plinth: navy base with a lit steel top.
+    ctx.fillStyle = OUT_DARK;
+    ctx.fillRect(Math.round(cw / 2) - 8, ch - 8, 16, 7);
+    ctx.fillStyle = '#33405a';
+    ctx.fillRect(Math.round(cw / 2) - 7, ch - 7, 14, 5);
+    ctx.fillStyle = '#9aa6b6';
+    ctx.fillRect(Math.round(cw / 2) - 7, ch - 7, 14, 1);
+  }
+  let x = Math.round((cw - totalW * scale) / 2);
+  for (const p of parts) {
+    const w = Math.round(p!.width * scale);
+    const h = Math.round(p!.height * scale);
+    ctx.drawImage(p!, x, ch - h - 1 - plinth, w, h);
+    x += w;
+  }
+  let emissive: HTMLCanvasElement | null = null;
+  if (crystal) {
+    // Specimens glow faintly in the dark.
+    emissive = document.createElement('canvas');
+    emissive.width = cw;
+    emissive.height = ch;
+    const e = emissive.getContext('2d')!;
+    e.globalAlpha = 0.35;
+    e.drawImage(base, 0, 0);
+  }
+  return { base, emissive, ox: Math.round((cw - FW) / 2), oy: ch - FH };
 }
 
 /** Paint one piece of furniture. */
@@ -924,8 +1019,9 @@ export function paintFrontObject(o: FacilityObject): ObjectArt {
   const key = objectKey(o);
   const hit = cache.get(key);
   if (hit) return hit;
+  const lic = licensedPick(o);
   const painter = P[o.type];
-  const art = painter ? painter(o, seed % 9) : fallback(o);
+  const art = (lic && licensedArt(o, lic)) || (painter ? painter(o, seed % 9) : fallback(o));
   cache.set(key, art);
   return art;
 }
