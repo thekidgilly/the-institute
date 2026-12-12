@@ -972,7 +972,7 @@ export function paintSiteLayers(facility: Facility, floor: FacilityFloor, site: 
         if (m !== M.LAWN || inRect(gridRect, x, y, 2) || distToOutline(iz, x, y) < 3) continue;
         if (inRect(site.parking, x, y, 3) || inRect(site.plaza, x, y, 3) || Math.hypot(x - hp.x, y - hp.y) < hp.r + 4) continue;
         if (site.outbuildings.some((b) => inRect(b.rect, x, y, 3))) continue;
-        if (vnoise(x, y, 7, 44) > 0.6 && r3 < 0.42) sprites.push({ x, y, img: broad[[0, 1, 4, 5, 0, 5, 2][Math.floor(r1 * 7)]], shadowW: 10 });
+        if (vnoise(x, y, 7, 44) > 0.6 && r3 < 0.42) sprites.push({ x, y, img: broad[[0, 1, 4, 5, 0, 5][Math.floor(r1 * 6)]], shadowW: 10 });
         continue;
       }
       if (m !== M.FOREST && m !== M.MEADOW) continue;
@@ -991,7 +991,7 @@ export function paintSiteLayers(facility: Facility, floor: FacilityFloor, site: 
       const big = insideOuter ? 0.15 + r1 * 0.85 : 0.35 + r1 * 0.65;
       // Stands of broadleaf trees break up the pines, so the forest reads lush rather than planted.
       if (vnoise(x, y, 11, 31) > 0.58 && r2 < 0.75) {
-        sprites.push({ x, y, img: broad[[0, 1, 4, 5, 1, 5, 0, 4, 1, 5, 3][Math.floor(r1 * 11)]], shadowW: 12 });
+        sprites.push({ x, y, img: broad[[0, 1, 4, 5, 1, 5, 0, 4, 1, 5][Math.floor(r1 * 10)]], shadowW: 12 });
         continue;
       }
       const sizeIdx = Math.min(4, Math.floor(big * 5));

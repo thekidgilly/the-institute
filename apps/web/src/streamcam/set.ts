@@ -324,6 +324,24 @@ export function paintSet(ctx: CanvasRenderingContext2D, facility: Facility, view
       case 'console':
         box(x0 + 0.1, x1 - 0.1, y0 + 0.1, y1 - 0.1, 0, 0.8, { top: '#5a6460', front: '#3e4846' });
         return;
+      // Set dressing added along the walls (decor.ts): tall storage, low clutter, desks.
+      case 'shelf':
+      case 'cabinet':
+      case 'wardrobe':
+      case 'equipment-rack':
+      case 'specimen-tank':
+        box(x0 + 0.08, x1 - 0.08, y0 + 0.1, y1 - 0.1, 0, 1.6, { top: '#cfd3d8', front: o.type === 'equipment-rack' ? '#2a3244' : '#8e96a0' });
+        return;
+      case 'boxes':
+      case 'bin':
+        box(x0 + 0.2, x1 - 0.2, y0 + 0.2, y1 - 0.2, 0, 0.4, { top: '#b89a6a', front: '#8a7048' });
+        return;
+      case 'printer':
+      case 'side-table':
+      case 'lab-bench':
+      case 'workstation':
+        box(x0 + 0.1, x1 - 0.1, y0 + 0.1, y1 - 0.1, 0, 0.75, { top: '#e4dfcf', front: '#33405a' });
+        return;
       default:
         box(x0 + 0.1, x1 - 0.1, y0 + 0.1, y1 - 0.1, 0, 0.6, { top: '#5a6260', front: '#3e4644' });
     }

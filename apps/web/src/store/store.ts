@@ -12,14 +12,13 @@ export interface Toast {
   tone: 'info' | 'error' | 'ok';
 }
 
-export type BuildingView = 'auto' | 'exterior' | 'dynamic' | 'cutaway' | 'interior';
+export type BuildingView = 'auto' | 'exterior' | 'dynamic' | 'interior';
 
 export const BUILDING_VIEWS: { id: BuildingView; label: string; sub: string }[] = [
-  { id: 'auto', label: 'Automatic', sub: 'Cut away up close; the exterior when you zoom far out or film the campus.' },
+  { id: 'auto', label: 'Automatic', sub: 'Inside the rooms up close; the exterior when you zoom far out or film the campus.' },
   { id: 'exterior', label: 'Full exterior', sub: 'The whole building closed up: facades, roof and rooftop systems.' },
   { id: 'dynamic', label: 'Dynamic', sub: 'Exterior everywhere except an x-ray opening around your focus: the selected room or person, or the middle of the view.' },
-  { id: 'cutaway', label: 'Cutaway', sub: 'Partial view: back walls up, front walls cut low. No exterior.' },
-  { id: 'interior', label: 'Interior only', sub: 'Every wall cut low and scenery in front see-through, like a floor plan.' },
+  { id: 'interior', label: 'Interior', sub: 'Inside every room, no roof: the full working facility.' },
 ];
 
 /** Display options for the facility view (renderer only; never part of the simulation). */
@@ -41,7 +40,10 @@ function loadVisuals(): Visuals {
   const d: Visuals = { cinematic: true, motes: true, labels: true, building: 'auto', thoughts: 'experiments' };
   try {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(VISUALS_KEY) : null;
-    return raw ? { ...d, ...(JSON.parse(raw) as Partial<Visuals>) } : d;
+    const v = raw ? { ...d, ...(JSON.parse(raw) as Partial<Visuals>) } : d;
+    // "Cutaway" was removed with the front-facing camera: show those players the interior.
+    if ((v.building as string) === 'cutaway') v.building = 'interior';
+    return v;
   } catch {
     return d;
   }

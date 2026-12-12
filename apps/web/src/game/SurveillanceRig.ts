@@ -88,10 +88,11 @@ export class SurveillanceRig {
         m.fx.seed = i * 0.137;
       }
       if (!cam) continue;
-      // Isometric art has one angle: monitors pan and zoom, the CCTV pass adds the lens.
+      // The front-facing art has one angle: monitors pan, zoom and lean back slightly; the CCTV
+      // pass adds the tilt, the lens and the security-feed look.
       const pose = wallPose(cam, facility!, time / 1000, s.zoom[i] ?? 1);
       if (m.fx) {
-        m.fx.pitch = 0;
+        m.fx.pitch = pose.pitch;
         m.fx.depthK = 1;
       }
       m.cam.setZoom(Math.min(r.w, r.h) / (pose.span * ISO_SPAN_PX));

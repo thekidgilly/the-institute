@@ -23,13 +23,11 @@ export const ASSET_KEYS = {
   doorPanel: (kind: string, vertical: boolean) => `door-${kind}-${vertical ? 'v' : 'h'}`,
   object: (type: string, w: number, h: number, variant = 0) => `obj-${type}-${w}x${h}-${variant}`,
   /** Isometric layers (the renderer since the art-direction change). */
-  isoObject: (type: string, w: number, h: number, variant = 0, seed = 0) => `iso-${type}-${w}x${h}-${variant}-${seed}`,
-  isoBuilding: 'iso-building-cutaway',
-  isoBuildingEmissive: 'iso-building-cutaway-emissive',
-  isoExterior: 'iso-building-exterior',
-  isoExteriorNight: 'iso-building-exterior-night',
-  isoSite: (layer: string, i: number) => `iso-site-${layer}-${i}`,
-  isoDoor: (kind: string, along: string, len: number, h: number) => `iso-door-${kind}-${along}-${len}-${h}`,
+  building: 'front-building',
+  buildingEmissive: 'front-building-emissive',
+  exterior: 'front-building-exterior',
+  exteriorNight: 'front-building-exterior-night',
+  frontDoor: (kind: string, along: string, len: number, h: number) => `front-door-${kind}-${along}-${len}-${h}`,
   character: (appearanceKey: string) => `char-${appearanceKey}`,
 } as const;
 

@@ -2,16 +2,16 @@
  * Surveillance wall camera logic (pure, tile units). Each installed camera gets a fixed CCTV
  * position with a slow sweep; tracking picks the camera that can see a character.
  *
- * Wall feeds keep their roll small because character sprites are shared between every camera
- * on the wall: they can be stood up for one shared pitch, but not turned upright per camera.
+ * The art is drawn for one front-facing angle, so feeds never roll: they pan, zoom and take a
+ * gentle tilt from the CCTV pass (the same lean-back warp the cinematic camera uses).
  */
 import { areaAt, hashString, type Facility, type FacilityFloor, type SurveillanceCamera, type Vec2 } from '@institute/shared';
 import { clamp, type CamPose } from './shots';
 
 /** Every wall feed uses the same tilt, so sprites can be stretched upright once for all of them. */
-export const WALL_PITCH = 0.45;
+export const WALL_PITCH = 0.22;
 /** Largest roll a wall feed reaches during its sweep (radians). */
-export const WALL_ROLL = 0.1;
+export const WALL_ROLL = 0;
 export const WALL_ZOOM_MIN = 0.5;
 export const WALL_ZOOM_MAX = 4;
 
@@ -28,8 +28,9 @@ export function wallPose(cam: SurveillanceCamera, facility: Facility, t: number,
     const b = room.bounds;
     // Mounted high on the near wall, looking across the room: the frame sits a little toward
     // the far side so the whole floor reads.
-    const span = Math.max(b.h + 2, (b.w + 2) / 1.45);
-    base = { x: b.x + b.w / 2 + sweep * b.w * 0.05, y: b.y + b.h / 2 - b.h * 0.04, span, pitch: WALL_PITCH, roll: sweep * WALL_ROLL };
+    // The room and its walls: the back wall's face stands above the first row of floor.
+    const span = Math.max(b.h + 3, (b.w + 2) / 1.45);
+    base = { x: b.x + b.w / 2 + sweep * b.w * 0.05, y: b.y + b.h / 2 - 0.4, span, pitch: WALL_PITCH, roll: sweep * WALL_ROLL };
   } else {
     base = { x: cam.center.x + sweep * 1.2, y: cam.center.y, span: 30 / Math.max(0.3, cam.zoom), pitch: WALL_PITCH, roll: sweep * WALL_ROLL };
   }

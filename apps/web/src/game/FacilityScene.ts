@@ -314,14 +314,14 @@ export class FacilityScene extends Phaser.Scene {
         this.staticLayer.push(e);
       }
     }
-    this.cutawayImg = this.add.image(0, 0, this.addTexture(ASSET_KEYS.isoBuilding, b.base)).setOrigin(0, 0).setDepth(DEPTH.BUILDING);
-    this.cutawayEm = this.add.image(0, 0, this.addTexture(ASSET_KEYS.isoBuildingEmissive, b.emissive)).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.9);
+    this.cutawayImg = this.add.image(0, 0, this.addTexture(ASSET_KEYS.building, b.base)).setOrigin(0, 0).setDepth(DEPTH.BUILDING);
+    this.cutawayEm = this.add.image(0, 0, this.addTexture(ASSET_KEYS.buildingEmissive, b.emissive)).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.9);
     this.staticLayer.push(this.cutawayImg, this.cutawayEm);
-    const roofGlow = this.add.image(0, -ROOF_H, this.addTexture(`${ASSET_KEYS.isoExterior}-glow`, b.roofGlow)).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
+    const roofGlow = this.add.image(0, -ROOF_H, this.addTexture(`${ASSET_KEYS.exterior}-glow`, b.roofGlow)).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
     this.roofGlow.push(roofGlow);
     this.staticLayer.push(roofGlow);
-    const roof = this.add.image(0, -ROOF_H, this.addTexture(ASSET_KEYS.isoExterior, b.roof)).setOrigin(0, 0).setDepth(DEPTH.ROOF).setAlpha(0);
-    const roofNight = this.add.image(0, -ROOF_H, this.addTexture(ASSET_KEYS.isoExteriorNight, b.roofNight)).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
+    const roof = this.add.image(0, -ROOF_H, this.addTexture(ASSET_KEYS.exterior, b.roof)).setOrigin(0, 0).setDepth(DEPTH.ROOF).setAlpha(0);
+    const roofNight = this.add.image(0, -ROOF_H, this.addTexture(ASSET_KEYS.exteriorNight, b.roofNight)).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
     this.roof.push(roof);
     this.roofNight.push(roofNight);
     this.staticLayer.push(roof, roofNight);
@@ -353,7 +353,7 @@ export class FacilityScene extends Phaser.Scene {
       const y0 = Math.min(...ys);
       const len = d.tiles.length;
       const horizontal = d.orientation === 'horizontal';
-      const key = ASSET_KEYS.isoDoor(d.kind, d.orientation, len, DOOR_TOP);
+      const key = ASSET_KEYS.frontDoor(d.kind, d.orientation, len, DOOR_TOP);
       const art = paintFrontDoor(d.kind, d.orientation, len, DOOR_TOP);
       if (!this.textures.exists(key)) this.textures.addCanvas(key, art.base);
       const p = iso(x0, y0);
@@ -717,21 +717,20 @@ export class FacilityScene extends Phaser.Scene {
   }
 
   /**
-   * The five building views (Settings → Display, or V on the map):
-   * - auto: cut away up close, closed up into the exterior when zoomed far out or filming outside
+   * The four building views (Settings → Display, or V on the map):
+   * - auto: inside the rooms up close, closed up into the exterior when zoomed far out or filming outside
    * - exterior: the full exterior, roof and facades
    * - dynamic: the exterior with an x-ray opening into the interior around the focus (the selected
    *   room or person, otherwise the middle of the view)
-   * - cutaway: back walls up, front walls cut low (no exterior)
-   * - interior: every wall cut low, scenery in front made see-through
+   * - interior: inside every room, no roof (the boxed rooms of the front-facing camera)
    */
   private updateRoof(): void {
     const vis = useStore.getState().visuals;
     const cam = this.cameras.main;
     const span = Math.min(cam.width, cam.height) / (cam.zoom * SPAN_PX);
-    const mode = this.wall?.active ? (vis.building === 'exterior' ? 'exterior' : 'cutaway') : vis.building;
+    const mode = this.wall?.active ? (vis.building === 'exterior' ? 'exterior' : 'interior') : vis.building;
     let target: number;
-    if (mode === 'cutaway' || mode === 'interior') target = 0;
+    if (mode === 'interior') target = 0;
     else if (mode === 'exterior' || mode === 'dynamic') target = 1;
     else if (this.rig.on && this.rig.presetId) target = EXTERIOR_PRESETS.has(this.rig.presetId) ? 1 : 0;
     else target = Phaser.Math.Clamp((span - 100) / 30, 0, 1);

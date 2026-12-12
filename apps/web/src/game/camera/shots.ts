@@ -347,7 +347,8 @@ function brollPresets(facility: Facility, site: SitePlan, grid: { w: number; h: 
     end: 'hold',
     keys: [
       { x: b.x + b.w / 2, y: b.y + b.h / 2, span: Math.min(b.h, b.w / 1.78) * 0.94, pitch: 0, roll: 0, t: 0 },
-      { ...bc, span: grid.h * 1.6, pitch: 0.12, roll: 0.06, t: 26 },
+      // Crane down: from straight overhead, descending and leaning back toward the building.
+      { ...bc, y: bc.y + grid.h * 0.35, span: grid.h * 1.5, pitch: 0.45, roll: 0, t: 26 },
     ],
   });
 
@@ -382,8 +383,9 @@ function brollPresets(facility: Facility, site: SitePlan, grid: { w: number; h: 
     kind: 'low',
     end: 'pingpong',
     keys: [
-      { x: -3, y: 22, span: 24, pitch: 0.84, roll: headingRoll(1, -0.4), t: 0 },
-      { x: -3, y: 4, span: 24, pitch: 0.84, roll: headingRoll(1, 0.4), t: 26 },
+      // The front-facing art shows the south facade: a low crane along it, leaning back.
+      { x: grid.w * 0.15, y: grid.h - 15, span: 24, pitch: 0.55, roll: -0.04, t: 0 },
+      { x: grid.w * 0.45, y: grid.h - 15, span: 22, pitch: 0.58, roll: 0.04, t: 26 },
     ],
   });
 
