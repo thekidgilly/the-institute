@@ -538,6 +538,7 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor): Bu
           }
         continue;
       }
+      if (facility.site === 'open' && kind === 'grass') continue;
       const court = !facility.groundsInit && area(tx, ty) === 'yard' && tx >= YARD_COURT.x && ty >= YARD_COURT.y && tx < YARD_COURT.x + YARD_COURT.w && ty < YARD_COURT.y + YARD_COURT.h;
       for (let v = 0; v < T; v++)
         for (let u = 0; u < T; u++) {

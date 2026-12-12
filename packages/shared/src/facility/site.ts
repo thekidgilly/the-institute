@@ -149,7 +149,7 @@ export function openSitePlan(w: number, h: number): SitePlan {
   const hit = openCache.get(key);
   if (hit) return hit;
   const plan: SitePlan = {
-    bounds: { x: -40, y: -36, w: w + 80, h: h + 72 },
+    bounds: { x: -2, y: -2, w: w + 4, h: h + 4 },
     outerFence: { x: -2, y: -2, w: w + 4, h: h + 4 },
     innerZone: { x: 0, y: 0, w, h },
     road: [

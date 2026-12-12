@@ -1321,6 +1321,12 @@ const openCache = new WeakMap<FacilityFloor, SiteLayers>();
 function paintOpenSite(floor: FacilityFloor, site: SitePlan, groundOnly: boolean): SiteLayers {
   const hit = openCache.get(floor);
   if (hit && !groundOnly) return hit;
+  // The scene fills open maps with the 32 px grass tile; nothing is painted around them.
+  if (!groundOnly) {
+    const out: SiteLayers = { base: canvas(1, 1), night: canvas(1, 1), x: site.bounds.x, y: site.bounds.y, trees: [], cars: [], pieces: [] };
+    openCache.set(floor, out);
+    return out;
+  }
   const B = site.bounds;
   const W = B.w * T;
   const H = B.h * T;

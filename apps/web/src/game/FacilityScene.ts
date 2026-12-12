@@ -13,6 +13,8 @@ import { castMember, frameBus, useStore } from '../store/store';
 import { CH as SPRITE_H, CW as SPRITE_W, drawIsoCharacterSheet as drawCharacterSheet, FOOT_Y, ISO_FACINGS as FACINGS, ISO_FRAMES as FRAMES_PER_FACING, POSE, SPRITE_SCALE } from './iso/isoCharacters';
 import { objectLights, paintLight, paintMote } from './art/facilityArt';
 import { paintSiteLayers } from './art/siteArt';
+import { grassTile32 } from './front/grass32';
+import { penDot } from './front/penDot';
 import { FacilityLighting, LIGHTMAP_SCALE, skyAt } from './art/lighting';
 import { numToHex } from './art/palette';
 import { ASSET_KEYS, ASSET_OVERRIDES } from './assets/manifest';
@@ -154,7 +156,8 @@ export class FacilityScene extends Phaser.Scene {
   /** Long furniture (desks, counters, monitor walls): a person standing in front of one draws over it. */
   private longObjects: { x0: number; x1: number; y0: number; y1: number; depth: number }[] = [];
   private alarmOverlay?: Phaser.GameObjects.Rectangle;
-  private hoverTile?: Phaser.GameObjects.Rectangle;
+  /** A soft white dot under a hovering pen or mouse (free, not snapped to the grid). */
+  private hoverTile?: Phaser.GameObjects.Image;
   /** LED glow around a tapped (cyan, chasing lights) or selected (amber) room. */
   private roomGlow?: Phaser.GameObjects.Graphics;
   private glowRoom: { id: string; mode: 'ping' | 'selected'; t0: number } | null = null;
@@ -487,9 +490,21 @@ export class FacilityScene extends Phaser.Scene {
     this.facilityRev = facility.rev ?? 0;
     const sx = site.x * T;
     const sy = site.y * T;
-    this.chunked(site.base, sx, sy, 'front-site', (img) => img.setDepth(DEPTH.SITE));
-    this.chunked(site.night, sx, sy, 'front-site-night', (img) => img.setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0).setData('night', true));
-    this.siteRect = { x: sx, y: sy, w: site.base.width, h: site.base.height };
+    if (facility.site === 'open') {
+      // A map built from scratch: one even field of 32x32 grass tiles, edge to edge.
+      const plan = siteOf(facility);
+      const gx = plan.bounds.x * T;
+      const gy = plan.bounds.y * T;
+      const gw = plan.bounds.w * T;
+      const gh = plan.bounds.h * T;
+      const grass = this.add.tileSprite(gx, gy, gw, gh, this.addTexture('grass32', grassTile32())).setOrigin(0, 0).setTileScale(0.5).setDepth(DEPTH.SITE);
+      this.staticLayer.push(grass as unknown as Phaser.GameObjects.Image);
+      this.siteRect = { x: gx, y: gy, w: gw, h: gh };
+    } else {
+      this.chunked(site.base, sx, sy, 'front-site', (img) => img.setDepth(DEPTH.SITE));
+      this.chunked(site.night, sx, sy, 'front-site-night', (img) => img.setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0).setData('night', true));
+      this.siteRect = { x: sx, y: sy, w: site.base.width, h: site.base.height };
+    }
 
     // The building: floors, walls and fixtures, then the exterior (roof and facades) for far views.
     const b = paintBuildingFront(facility, floor);
@@ -536,9 +551,10 @@ export class FacilityScene extends Phaser.Scene {
 
     this.buildLighting(facility, floor);
     const hover = this.isoGroup(DEPTH.HOVER);
-    this.hoverTile = this.add.rectangle(0, 0, T, T).setOrigin(0, 0).setStrokeStyle(1.2, 0xe6a93c, 0.8).setVisible(false);
+    this.hoverTile = this.add.image(0, 0, this.addTexture('pen-dot', penDot())).setOrigin(0.5).setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.HOVER + 1).setVisible(false);
+    this.staticLayer.push(this.hoverTile);
     this.roomGlow = this.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
-    hover.add([this.roomGlow, this.hoverTile]);
+    hover.add([this.roomGlow]);
     this.updateSelectionVisuals();
 
     const sr = this.siteRect;
@@ -772,8 +788,9 @@ export class FacilityScene extends Phaser.Scene {
     const out: Phaser.GameObjects.GameObject[] = [...this.plates];
     for (const v of this.chars.values()) out.push(v.ring, v.name, v.status, v.bubble, v.thought);
     for (const d of this.doors.values()) out.push(d.light);
-    const hover = this.hoverTile?.parentContainer?.parentContainer;
+    const hover = this.roomGlow?.parentContainer?.parentContainer;
     if (hover) out.push(hover);
+    if (this.hoverTile) out.push(this.hoverTile);
     return out;
   }
 
@@ -1223,11 +1240,11 @@ export class FacilityScene extends Phaser.Scene {
         if (this.mapEditor.placing || this.editing || useEditor.getState().selectedId) this.hoverTile?.setVisible(false);
         if (owned && this.editing) return;
       }
-      const t = this.tileAt(p.x, p.y);
-      if (this.hoverTile && this.floor && !this.mapEditor.placing && !useEditor.getState().selectedId) {
-        const k = this.floor.tiles[t.y * this.floor.width + t.x];
-        const ok = t.x >= 0 && t.y >= 0 && t.x < this.floor.width && t.y < this.floor.height && (k === TILE.FLOOR || k === TILE.HALL || k === TILE.DOOR);
-        this.hoverTile.setVisible(ok && !this.drag.moved && !this.rig.on && this.roofAlpha < 0.5).setPosition(t.x * T, t.y * T);
+      // A hovering pen (or mouse): a small soft white dot right where it points.
+      if (this.hoverTile) {
+        const hovering = !p.isDown && (p.event as PointerEvent | undefined)?.pointerType !== 'touch';
+        const wp = cam().getWorldPoint(p.x, p.y);
+        this.hoverTile.setVisible(hovering && !this.rig.on && !this.mapEditor.placing).setPosition(wp.x, wp.y).setScale(1 / cam().zoom);
       }
       if (!this.drag.down || !p.isDown) return;
       const dx = p.x - this.drag.x;
@@ -1248,6 +1265,9 @@ export class FacilityScene extends Phaser.Scene {
         cam().setScroll(this.drag.sx - dx / cam().zoom, this.drag.sy - dy / cam().zoom);
       }
     });
+    // The pen dot goes when the pen leaves the screen or touches it.
+    this.input.on('gameout', () => this.hoverTile?.setVisible(false));
+    this.input.on('pointerdown', () => this.hoverTile?.setVisible(false));
     this.input.on('pointerup', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
       if (this.pinch && !(this.input.pointer1?.isDown && this.input.pointer2?.isDown)) this.pinch = null;
       const wasDrag = this.drag.moved;

@@ -188,10 +188,10 @@ function MapsSection({ onDone }: { onDone: () => void }) {
         <button
           className="btn"
           onClick={() =>
-            ask('Start a new map?', 'The map becomes open grass with forest around it, ready to build on. Save this one first if you want to keep it.', 'New map', () => {
+            confirmAction({ title: 'Start a new map?', body: 'A clean slate: open grass, 32×32 tiles, nobody on it. Your people step off the map and can be brought back from the Library. Save this map first if you want to keep it.', confirmLabel: 'New map', onConfirm: () => {
               void newBlankMap();
               onDone();
-            })
+            } })
           }
         >
           ✚ New

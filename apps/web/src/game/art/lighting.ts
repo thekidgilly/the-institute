@@ -207,7 +207,9 @@ export class FacilityLighting {
     const tpx = T / LIGHTMAP_SCALE;
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
-    ctx.fillStyle = `rgb(${sky.rgb[0] | 0},${sky.rgb[1] | 0},${sky.rgb[2] | 0})`;
+    // An open map has no lamps until you build them: keep a bright moon over it at night.
+    const moon = this.facility.site === 'open' ? [118, 128, 158] : [0, 0, 0];
+    ctx.fillStyle = `rgb(${Math.max(sky.rgb[0], moon[0]) | 0},${Math.max(sky.rgb[1], moon[1]) | 0},${Math.max(sky.rgb[2], moon[2]) | 0})`;
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
 
     // Cloud shadows drift across the grounds by day.

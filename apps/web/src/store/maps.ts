@@ -87,5 +87,19 @@ export function loadMap(facility: Facility, label: string): Promise<boolean> {
     .then((r) => r.ok);
 }
 
-export const newBlankMap = () => loadMap(blankFacility(), 'a new blank map');
+/**
+ * A new map is a clean slate: open grass and nobody on it. Everyone steps off the map (archived,
+ * nothing is lost) and can be brought back from the Library's Characters tab.
+ */
+export async function newBlankMap(): Promise<boolean> {
+  const ok = await loadMap(blankFacility(), 'a new blank map');
+  if (!ok) return false;
+  const st = useStore.getState();
+  // The Head Doctor stays: he is the facility's own (and the Command Center follows him).
+  const people = st.world?.characters.filter((c) => c.status === 'active' && c.kind !== 'director') ?? [];
+  let off = 0;
+  for (const c of people) if ((await st.run({ type: 'archiveCharacter', id: c.id })).ok) off++;
+  if (off) st.toast(`${off} people stepped off the map. Bring them back from Library → Characters.`, 'info');
+  return true;
+}
 export const originalFacility = () => loadMap(withExtras(buildFacility()), 'the original facility');
