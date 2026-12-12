@@ -1263,10 +1263,13 @@ const LIC_TILE = 32;
 function licensedArt(o: FacilityObject, names: string[]): ObjectArt | null {
   const parts = names.map((n) => sprite(n));
   if (parts.some((p) => !p)) return null;
-  const FW = o.w * LIC_TILE;
-  const FH = o.h * LIC_TILE;
-  // Packs drawn on a 16 px grid are doubled (whole pixels) to sit on the 32 px grid.
-  const mult = names.map((n) => LIC_TILE / artDensity(n));
+  // Packs drawn on a 16 px grid are doubled (whole pixels) to sit on the 32 px grid; any other
+  // size-check factor is applied to the finished image (ex), so pixels stay whole and crisp.
+  const exact = names.map((n) => LIC_TILE / artDensity(n));
+  const mult = exact.map((m) => (m >= 1.75 ? Math.round(m) : 1));
+  const ex = exact[0] / mult[0];
+  const FW = (o.w * LIC_TILE) / ex;
+  const FH = (o.h * LIC_TILE) / ex;
   const totalW = parts.reduce((a, p, i) => a + p!.width * mult[i], 0);
   const maxH = Math.max(...parts.map((p, i) => p!.height * mult[i]));
   // Shrink to fit a footprint only when a piece is clearly too wide; never enlarge.
@@ -1314,7 +1317,7 @@ function licensedArt(o: FacilityObject, names: string[]): ObjectArt | null {
     e.globalAlpha = 0.35;
     e.drawImage(base, 0, 0);
   }
-  return { base, emissive, ox: Math.round((cw - FW) / 2), oy: ch - FH, scale: T / LIC_TILE };
+  return { base, emissive, ox: Math.round((cw - FW) / 2), oy: Math.round(ch - FH), scale: (T / LIC_TILE) * ex };
 }
 
 /** Paint one piece of furniture. */

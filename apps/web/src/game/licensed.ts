@@ -14,9 +14,25 @@ interface Atlas {
 /** Packs drawn on a 16 px grid (or reduced to it when the atlas was built). Everything else is 32. */
 const DENSITY_16 = ['lab_', 'kt_', 'sh_', 'sf_', 'hosp_', 'hazmat_'];
 
-/** Pixels per map tile a frame was drawn at: the atlas's own note, else by pack. */
+/**
+ * Size check (2026-12-12): each pack measured against a person (two tiles tall) and scaled so a
+ * fridge, a chair, a bed or a bookshelf comes out the size it would be next to them. The factor
+ * multiplies the pack's drawn size on the map.
+ */
+const PACK_SCALE: [prefix: string, scale: number][] = [
+  ['kt_', 0.5], // kitchen: drawn for small characters, came out twice too big
+  ['sh_', 0.5], // shelter: the same
+  ['cyber_', 1.4], // cyberpunk interior: too small
+  ['wbf_', 1], // World Build forest props
+  ['wbt_', 1], // World Build trees
+  ['wb_', 0.8], // World Build furniture: a touch big
+];
+
+/** Pixels per map tile a frame was drawn at: the atlas's own note, else by pack, then the size check. */
 export function artDensity(name: string): number {
-  return atlas?.density?.[name] ?? (DENSITY_16.some((p) => name.startsWith(p)) ? 16 : 32);
+  const d = atlas?.density?.[name] ?? (DENSITY_16.some((p) => name.startsWith(p)) ? 16 : 32);
+  const k = PACK_SCALE.find(([p]) => name.startsWith(p))?.[1] ?? 1;
+  return d / k;
 }
 
 let atlas: Atlas | null = null;

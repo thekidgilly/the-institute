@@ -1,81 +1,119 @@
-# THE INSTITUTE — Handoff
+# Handoff: Artificial Kontrol (AK-Ultra, code name THE INSTITUTE)
 
-Written 2026-12-12 for continuing the build in Claude Code. Read this first, then `docs/BUILD_PROMPT.md` (the spec, Mike's words verbatim), `docs/IMPLEMENTATION_PLAN.md` (architecture and phases) and `docs/DEVLOG.md` (what was done and tested).
+_Written 2026-12-12 for the next chat. Paste the prompt below into the new chat._
 
-## 1. What the project is
+## Prompt for the new chat
 
-An AI character simulation game set in a fictional 1960s/70s underground research facility (Level B-3). It plays like The Sims seen from above, in detailed pixel art. Characters (subjects, staff and the Head Doctor) live, work, talk, remember and form relationships on their own. The player is the Director, with God Mode powers: watch, inspect minds, give orders, take direct control, edit memories and relationships, lock doors, trigger events, run experiments, watch surveillance feeds and record video.
+> You're taking over work on my game, Artificial Kontrol (repo `thekidgilly/the-institute`, branch `main`).
+> Read `docs/HANDOFF.md` first, then `docs/DEVLOG.md` for history. We're in the middle of the
+> **32 px uniform art pass** (section "Where we are" below). Do steps 1–4 of "Next steps" in order,
+> check each in the browser on a phone-sized screen, then merge to `main` and push so my app updates.
+> Ask me before anything destructive. I'm on my phone (Android, S Pen), so keep replies short.
 
-Each character can be driven by a different AI model (Anthropic, OpenAI, Gemini, or any OpenAI-compatible endpoint). A built-in local brain makes the game fully playable with no AI provider at all.
+## The project
 
-## 2. Stack
+- Monorepo: `apps/web` (Vite + React + Phaser 3 + Capacitor Android), `apps/server` (Fastify), `packages/shared`
+  (types, facility layout, map edits, templates), `packages/sim` (simulation engine, Director commands), `packages/ai`
+  (Kimi/OpenAI brains).
+- Every push to `main` runs `.github/workflows/build.yml`: tests, typecheck, downloads the private art atlas, builds the
+  web app + Android APK, publishes `updates/latest.json` on GitHub Pages (version `1.0.<run>`). The phone app updates
+  itself from that. Latest live: **1.0.26**. A Maven "429 Too Many Requests" in the APK step is a transient rate limit:
+  just push again.
+- Map edits are Director commands `{ type: 'editFacility', edit }` handled by `applyFacilityEdit` in
+  `packages/shared/src/facility/edit.ts` (add, move, remove, restore, setTile, paintFloor, setRoom, addDoor, removeDoor,
+  restoreDoor, setDoorKind, replace, buildRoom, removeRoom, setObject, initGrounds). All undoable.
+- Grid: 1 tile = 16 world px (`T` in `apps/web/src/game/front/front.ts`). Art-pack frames are composed at 32 px per tile
+  and shown at half size (`ObjectArt.scale`).
 
-- Frontend: React, TypeScript, Vite, Phaser 3, Zustand
-- Server: Node 22.5+, Fastify, WebSocket
-- Database: SQLite through Node's built-in `node:sqlite` (no native install step), numbered migrations
-- AI: provider abstraction in `packages/ai`; keys live on the server only, never in the browser
-- Tests: Vitest
-- Monorepo with npm workspaces
+## Licensed art and secrets (important)
 
-## 3. Layout
+- Pack files and the atlas are **never committed** (licences forbid redistribution; several forbid AI training).
+  `apps/web/public/licensed/` is gitignored. The atlas is built by `scripts/licensed/build_atlas.py
+  <packs dir> <out dir> [<current atlas dir>]` (the third argument carries over frames from packs not present) and
+  uploaded to the private Supabase bucket `licensed-assets` via
+  `PUT https://opmgtmdscajscfuewrbf.supabase.co/functions/v1/licensed-assets?file=atlas.png` (and `atlas.json`) with
+  header `x-assets-token`. The token is the GitHub secret `LICENSED_ASSETS_TOKEN`; ask Mike for it if needed, never
+  print it. CI downloads the atlas the same way. Packs used: craftpix trees/crystals/guild hall, Modern Hospital props,
+  LandOfPixels lab, dylestorm cyberpunk interior, Sci-fi Facility Builder, LabNPCs (hazmat staff), 0-mem0ry Post Apoc
+  Shelter / Fancy Mansion / Professional Kitchen, Cainos top-down basic, MinZiin TopDown Vehicles (CC BY, credited in
+  Settings), Anokolisa World Build 0.4 (crops in `scripts/licensed/world_build_crops.json`).
+- Special effects are **PVFX Foundry, CC0**: their atlas *is* committed (`apps/web/public/fx/fx.png` + `fx.json`, built by
+  `scripts/fx/build_fx.py <pvfx dir> <out>`).
+- Kimi API key lives only in the Supabase function secret `MOONSHOT_API_KEY`. Never commit `.env`. The Android keystore
+  `apps/web/android/app/institute.keystore` is committed on purpose.
 
-```
-packages/shared   types, facility layout (12 rooms), seed characters, Director commands, network protocol
-packages/sim      simulation engine: clock, needs, activities, A* pathfinding, collisions, conversations, memory, Director commands
-packages/ai       local (no-AI) brain and dialogue; real provider adapters still to build
-apps/server       Fastify REST + WebSocket, SQLite persistence, autosave, AI key handling
-apps/web          React + Phaser Director interface (8 sections, map, inspectors)
-scripts           sim-soak.ts (long simulation run)
-docs              BUILD_PROMPT, IMPLEMENTATION_PLAN, DEVLOG, this file
-```
+## What exists now (main, 1.0.26 + this handoff commit)
 
-Core rule from the spec, enforced by the package split: the AI only proposes intent, the engine validates and carries it out, and the renderer only draws what the engine reports.
+- **Maps** (burger menu): New (blank 160×104 open-grass map, 32×32 grass tile `game/front/grass32.ts`, everyone but the
+  Head Doctor archived), Save/Load (layout-only snapshots in localStorage, `apps/web/src/store/maps.ts`), original
+  facility. `Facility.site === 'open'` marks scratch maps (`siteOf()` in `packages/shared/src/facility/site.ts`).
+- **Build tab** (Library): 18 room/area templates in `packages/shared/src/facility/blank.ts` (`ROOM_TEMPLATES`), drawn by
+  dragging on open ground (`MapEditor` tool `'room'`), auto walls + door + furniture; "Take down this room" in the room
+  sheet. Walls/doors tools; floors tab with 18 finishes (`game/front/finishes.ts`).
+- **Editing**: map editor lock in the burger menu (default locked); tap a piece → compact item sheet, cyan LED outline glow
+  (`ledOutline` in `MapEditor.ts`), camera glides the piece above the sheet (`FacilityScene.reveal`); doors are editable
+  (DoorPanel); everything on the campus grounds is a `grounds` piece (`game/front/groundsArt.ts`).
+- **Rooms**: one tap flashes the outline, double tap opens the room sheet (rename, lights, doors, send people, floor,
+  events). No names on the map.
+- **Library**: tabs Characters / Build / Floors / Furniture / Kitchen / Tech & lab / Security / Ceremony / Decor /
+  Outdoors / Effects (`apps/web/src/editor/catalog.ts` `GROUPS`), Manage mode to hide pieces. Isometric/slanted pieces
+  were removed.
+- **Effects**: 58 animated effects (type `fx`, sprite `fx:<id>`), timing per piece (`FacilityObject.fx`: always / every N s
+  / night / events / experiment / manual, speed, Play now) run by `FacilityScene.updateFx`.
+- Pen hover shows a soft white dot (`game/front/penDot.ts`).
 
-## 4. Run it
+## Where we are: the 32 px uniform art pass
 
-```bash
-npm install
-cp .env.example .env     # optional; leave keys blank to run on the local brain
-npm run dev              # server on :8787, interface on http://localhost:5173
-npm test                 # 82 automated checks
-npm run typecheck
-npm run dev:standalone   # browser-only mode, no server (what the preview uses)
-```
+Goal (Mike): every asset the same pixel size and the right real-world size when placed, so the whole game looks like one
+set. Agreed rule: **1 tile = 32×32 art pixels; a person is 1 tile wide and about 2 tiles tall; every piece has a
+realistic footprint.**
 
-## 5. Status by phase (numbering from IMPLEMENTATION_PLAN.md §6)
+Done in this commit (size check, step 1):
+- `apps/web/src/game/licensed.ts` `PACK_SCALE`: per-pack scale measured against a 2-tile person (kitchen `kt_` and
+  shelter `sh_` ×0.5, cyberpunk ×1.4, World Build furniture ×0.8). `artDensity()` folds it in.
+- `apps/web/src/game/front/furniture.ts` `licensedArt`: whole-pixel drawing, size-check factor applied to the finished
+  image (`ex` → `ObjectArt.scale`), so pixels stay crisp.
+- `apps/web/src/editor/catalog.ts` `fitFootprint`: each pack piece's footprint comes from its own art (width in tiles,
+  depth for beds/tables/rugs/vehicles), plus a few name fixes.
+- The review sheet generator is a Playwright script (see "Checking"): every Library piece next to today's character and
+  a gold 2-tile person outline.
 
-| Phase | Status | Notes |
-|---|---|---|
-| 1 Foundation | Done | Monorepo, theme, app shell with all 8 sections, Phaser, 12-room map, server, SQLite migrations, `.env.example` |
-| 2 Facility | Done | A* navigation, collisions and tile reservations, doors with locks and clearance, lighting with flicker/blackout/alarm, pan/zoom/follow camera, room inspector |
-| 3 Characters | Partly done | Done: character model, create/delete/duplicate/archive/restore in the engine and REST API, sprites drawn from appearance. Left: character creator screen with live preview, portraits, Head Doctor customisation screen |
-| 4 Simulation | Done | Clock and speeds, needs, schedules, interruptions, 4 autonomy modes, local brain, conversations, relationships, memories, incidents |
-| 5 AI | Partly done | Done: decision validation, fallback to local when a provider fails or is slow, server reports which keys are set. Left: Anthropic/OpenAI/Gemini/OpenAI-compatible adapters, per-character model choice, structured JSON decisions from models, scheduler (queue, rate limits, retries, timeouts, caps), token and cost tracking |
-| 6 God Mode | Mostly done | Done: every Director command (teleport, move, objectives, overrides, autonomy, memory and relationship commands, door locks, room access, scenario events, freeze, time controls) with validation, action log and undo; Director panel and inspectors. Left: screens for editing memories and relationships, fuller omniscient inspector (decision explanation, relevant memories view) |
-| 7 Experiments | Not started | Seven templates are seeded in data and listed in the Experiments section. Left: editor, run/pause/end/restart, participants and per-participant model, dialogue capture, reports, comparing runs across models |
-| 8 Surveillance and archive | Archive done, wall left | Room cameras plus 9 exterior cameras (EXT 01-09) are defined and the property they watch exists. Left: live multi-camera wall from the real scene, tracking, zoom, event indicators; incident archive search, filters and export |
-| 9 Video Studio | Camera mode done | Recording with canvas `captureStream` + `MediaRecorder`, camera modes, overlays (subtitles, names, timestamps), recording library with playback; MP4 conversion approach |
-| 10 Polish | Visual pass done | Done: premium pixel art for rooms, walls, furniture and characters; coloured lightmap with per-room clipping, emissive screens, halos, emergency lighting; WebGL cinematic grade; dust; restyled interface; Display settings. Left: performance profiling, soak tests, animation (idle/sit/sleep poses), bug fixes, spec §22 acceptance |
+Findings: today's characters are only ~1.4 tiles tall (the `mini()` painter in `game/iso/isoCharacters.ts` draws a
+16×22 logical figure), and our own painted furniture (`paintFrontObject` painters in `furniture.ts`: lectern, flag,
+candelabra, altar, desks, etc.) is drawn for that small character at 16 px per tile. Both look small next to pack art.
 
-## 6. State on 2026-12-11
+## Next steps (Mike said: go ahead with all four, then release together)
 
-All stages of `docs/BUILD_PLAN.md` are done (the interface now has six sections: Facility, People, Experiments, Cameras, Log, Settings), plus Mike's isometric art direction and detailed sprites. See `docs/ACCEPTANCE.md` for evidence and known limits, and the top of `docs/DEVLOG.md` for details. New code lives in `apps/web/src/game/iso/` (isometric art), `apps/web/src/studio/` (recording, director, replay), `apps/web/src/game/camera/surveillance.ts`, `packages/ai/src/providers/` (adapters, prompts, scheduler) and `packages/sim/src/experiments.ts`.
+1. **Facility grade filter** on all pack art, applied once when the atlas is built (add to `build_atlas.py`, re-upload
+   the atlas): one shared outline colour `#11111a` round every piece, saturation ×0.82, contrast ×1.08 around mid grey,
+   cool shadow tint (towards `#1a2440` in the darks). The prototype is in this handoff's chat (Python, PIL, colorsys);
+   reproduce it as a function and apply it to every frame except `hazmat_*` (characters) and vehicles if it looks off.
+   Do the same to the effects atlas only if it helps (probably not: effects glow).
+2. **Characters to 2 tiles tall at 32 px detail**: redraw the `mini()` sheets (and `hazmatSheet`, the Head Doctor's robe
+   sheet, the seated stream-cam figure) at 32 px per tile, about 32 wide × 64 tall art pixels per frame, shown at half
+   size. Keep the facings (down, left, right, up), walk cycle, sit and lie poses, and the clothing/mask options. Check
+   name labels, rings, bubbles and seat/bed alignment (`FOOT_Y`, `SPRITE_SCALE`). Send Mike a mockup before swapping.
+3. **Our painted pieces at the same size**: for each painted type in `furniture.ts`, either map it to a pack frame in
+   `licensedPick` or redraw it at 32 px per tile and scale. Priority: ceremony (lectern, podium, flag, altar,
+   candelabra, banner, obelisk, brazier, hooded statue, stage), command (consoles, CRT banks, monitor wall), seating,
+   desks, beds. Then floors and walls: draw them as repeating 32×32 tiles (like `grass32.ts`) instead of one big
+   16 px/tile painting in `game/front/building.ts`.
+4. **Release**: tests (`npx vitest run`), typecheck (`npm run typecheck`), browser checks, update `docs/DEVLOG.md`,
+   merge to `main`, push (`git -c push.negotiate=true push origin main`), wait for the Actions run and confirm
+   `https://thekidgilly.github.io/the-institute/updates/latest.json` shows the new version.
 
-2026-12-12: the Director's Command is now the Head Doctor's streaming lounge, and the Head Doctor (Dr. Victor Holloway) has a front-facing streaming camera with live speech, a script box, subtitles and Studio recording. Code in `apps/web/src/streamcam/`, `apps/web/src/app/StreamCamView.tsx`, `apps/web/src/store/streamcam.ts`.
+Also still open: the 32 px redraw of the original campus building's floors/walls (step 3 covers it); Kimi prices for
+cost tracking are unknown (costs show $0); LabNPCs.png licence was unknown until Mike said the jumpsuit sprites are
+free to use.
 
-## 6b. Earlier notes (before this round)
+## Checking
 
-- **Continue from `docs/BUILD_PLAN.md`** (approved plan, progress and the surveillance-wall design). Stage 1 is done; Stage 2 is half done.
-- Mike's working preferences: no zip between stages; one full test run (tests, typecheck, both builds, real-browser checks) after the last stage, then one delivery.
-
-- Fully tested on 2026-12-12 with dependencies installed: 42/42 tests, clean typecheck, both builds, soak run, and real-browser checks with WebGL (see DEVLOG "Full test pass"). Frame rate has only been measured on a software renderer; check it on real hardware.
-- The world is now a forest campus (see DEVLOG 'The campus'). Site layout lives in `packages/shared/src/facility/site.ts` in floor-tile coordinates that extend past the floor grid; only the grid is walkable. Next planned stages from Mike's brief: cinematic camera mode, the surveillance monitoring wall, then Institute Studios recording. Mike chose Option B: simulated perspective inside the existing 2D renderer (tilted views, parallax, smooth camera moves, presets, saved positions); no true first person.
-- All art is procedural (see `game/art/`). Furniture with screens also has an emissive layer; see the manifest notes. Finished art goes in `apps/web/public/assets/` and is registered in `apps/web/src/game/assets/manifest.ts`.
-- Placeholder sections say which phase delivers them and contain no dead controls; keep it that way.
-
-## 7. How to continue
-
-1. Unzip, `npm install`, `npm test`, `npm run dev`, and look at the facility in a browser.
-2. Finish the open parts of Phase 3, then Phase 5 (real AI), then the rest in order. Keep each phase working and tested before the next.
-3. Keep `docs/DEVLOG.md` updated, newest entry first.
-4. Mike welcomes suggested improvements, but they must stay true to the premise and be labelled as suggestions (the plan marks them **[Enhancement]**).
+- Dev server: `cd apps/web && npx vite --mode standalone --port 5173 --host 127.0.0.1`, open `/?local` with
+  `localStorage['institute.cloud.offline']='1'` (and `institute.build.unlocked='1'` to edit).
+- Playwright: `/opt/npm-tools/node_modules/playwright/index.mjs`, Chromium with
+  `--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader`, phone viewport 390×844, `hasTouch`, `isMobile`.
+  Debug handle: `window.__INSTITUTE__.store / .scene()` (`scene().mapEditor`, `scene().cameras.main`).
+- In a fresh workspace without network, `@capacitor/filesystem` and `fflate` may be missing for the dev server; stub them
+  in `node_modules` locally (never commit) or install them.
+- Size sheet: in the page, `await import('/src/editor/catalog.ts')` and `/src/game/front/furniture.ts`, paint each
+  `catalog()` item with `paintFrontObject` at 2× on a grid with a 2-tile person outline.

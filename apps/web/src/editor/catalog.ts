@@ -8,7 +8,7 @@
  */
 import { fxEffects, fxFootprint } from '../game/fx';
 import type { FacilityObjectType } from '@institute/shared';
-import { hasLicensed, sprite } from '../game/licensed';
+import { artDensity, hasLicensed, sprite } from '../game/licensed';
 
 export type CatalogCategory =
   | 'Command & monitors'
@@ -661,6 +661,27 @@ function recategorise(i: CatalogItem): CatalogItem {
   return c === i.category ? i : { ...i, category: c };
 }
 
+/**
+ * Footprint from the art itself, so the floor a piece claims matches what you see: width in whole
+ * tiles (32 art pixels each), and depth for pieces seen from above (beds, tables, rugs).
+ */
+const DEEP = /\b(bed|beds|cot|table|desk|sofa|counter|bench|chest|trunk|crate|case|rug|mat|circle|altar|slab|sarcophagus|car|van|suv|limousine|truck|bus|pickup|minivan|sedan|ambulance|wagon|jeep)\b/i;
+function fitFootprint(i: CatalogItem): CatalogItem {
+  if (!i.licensed || !i.sprite) return i;
+  const sp = sprite(i.sprite);
+  if (!sp) return i;
+  const k = 32 / artDensity(i.sprite);
+  const wT = (sp.width * k) / 32;
+  const hT = (sp.height * k) / 32;
+  const w = Math.max(1, Math.round(wT));
+  const flat = /rug|mat\b|circle|spill|leaves|moss patch/i.test(i.name);
+  const h = flat ? Math.max(1, Math.round(hT)) : DEEP.test(i.name) ? Math.max(1, Math.round(hT * 0.6)) : 1;
+  return w === i.w && h === i.h ? i : { ...i, w, h };
+}
+
+/** Names fixed after the size check. */
+const RENAME: Record<string, string> = { 'lic-wb_42': 'Low bench', 'lic-wb_42w': 'Low bench (wood)', 'lic-wb_343': 'Upholstered bench', 'lic-wb_343w': 'Upholstered bench (wood)' };
+
 export function catalog(): CatalogItem[] {
   const lic = hasLicensed();
   // Licensed trees and cars need the atlas; without it their painted versions stand in.
@@ -676,7 +697,7 @@ export function catalog(): CatalogItem[] {
     tags: `effect animated animation ${e.group}`,
     group: e.group,
   }));
-  return [...PAINTED, ...grounds, ...(lic ? LICENSED.filter((i) => sprite(i.sprite!)) : []), ...fx].map(recategorise);
+  return [...PAINTED, ...grounds, ...(lic ? LICENSED.filter((i) => sprite(i.sprite!)).map((i) => fitFootprint(RENAME[i.id] ? { ...i, name: RENAME[i.id], category: 'Seating' } : i)) : []), ...fx].map(recategorise);
 }
 
 export function searchCatalog(items: CatalogItem[], q: string, category: CatalogCategory | 'All'): CatalogItem[] {
