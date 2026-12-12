@@ -157,7 +157,7 @@ export class FacilityScene extends Phaser.Scene {
   /** The editor owns the current gesture (dragging a piece or painting walls): no panning. */
   private editing = false;
   /** Two-finger pinch on touch screens: zoom about the midpoint and pan with it. */
-  private pinch: { d: number; zoom: number; mx: number; my: number; span: number } | null = null;
+  private pinch: { d: number; zoom: number; wx: number; wy: number; span: number } | null = null;
   private unsub: (() => void)[] = [];
   private fitted = false;
   /** Surveillance wall monitors (extra cameras while the Surveillance section is open). */
@@ -981,6 +981,26 @@ export class FacilityScene extends Phaser.Scene {
     return { x: Math.floor(t.x), y: Math.floor(t.y) };
   }
 
+  /**
+   * The world point under a screen point, worked out from the camera's current scroll and zoom.
+   * (Phaser's getWorldPoint uses the matrix from the last frame, so right after a zoom it is stale:
+   * that made zooming slide away from the fingers.)
+   */
+  private screenToWorld(px: number, py: number): { x: number; y: number } {
+    const c = this.cameras.main;
+    return { x: c.scrollX + c.width * c.originX + (px - c.width * c.originX) / c.zoom, y: c.scrollY + c.height * c.originY + (py - c.height * c.originY) / c.zoom };
+  }
+
+  /** Zoom so that world point (wx, wy) sits exactly under screen point (px, py). */
+  private zoomAt(zoom: number, wx: number, wy: number, px: number, py: number): void {
+    const c = this.cameras.main;
+    // Stop any glide still running (a focus pan or zoom would drag the view off the fingers).
+    c.panEffect.reset();
+    c.zoomEffect.reset();
+    c.setZoom(zoom);
+    c.setScroll(wx - c.width * c.originX - (px - c.width * c.originX) / zoom, wy - c.height * c.originY - (py - c.height * c.originY) / zoom);
+  }
+
   private setupInput(): void {
     const cam = () => this.cameras.main;
     this.input.mouse?.disableContextMenu();
@@ -1006,7 +1026,10 @@ export class FacilityScene extends Phaser.Scene {
         const mx = (p1.x + p2.x) / 2;
         const my = (p1.y + p2.y) / 2;
         if (!this.pinch) {
-          this.pinch = { d: Math.max(1, d), zoom: cam().zoom, mx, my, span: this.rig.pose.span };
+          // Pin the world point between the fingers: it stays under them while they spread,
+          // pinch and move together.
+          const w = this.screenToWorld(mx, my);
+          this.pinch = { d: Math.max(1, d), zoom: cam().zoom, wx: w.x, wy: w.y, span: this.rig.pose.span };
           this.drag.moved = true;
           useStore.getState().setFollow(false);
           return;
@@ -1016,15 +1039,7 @@ export class FacilityScene extends Phaser.Scene {
           useCamera.getState().setPose({ ...this.rig.pose, pitch: 0, roll: 0, span: clamp(this.pinch.span / k, SPAN_MIN, SPAN_MAX) });
           return;
         }
-        const c = cam();
-        const before = c.getWorldPoint(mx, my);
-        c.setZoom(Phaser.Math.Clamp(this.pinch.zoom * k, this.minZoom(), 6));
-        const after = c.getWorldPoint(mx, my);
-        // Keep the point under the fingers fixed, and follow the fingers' midpoint.
-        c.scrollX += before.x - after.x - (mx - this.pinch.mx) / c.zoom;
-        c.scrollY += before.y - after.y - (my - this.pinch.my) / c.zoom;
-        this.pinch.mx = mx;
-        this.pinch.my = my;
+        this.zoomAt(Phaser.Math.Clamp(this.pinch.zoom * k, this.minZoom(), 6), this.pinch.wx, this.pinch.wy, mx, my);
         return;
       }
       if (this.pinch) {
@@ -1096,12 +1111,8 @@ export class FacilityScene extends Phaser.Scene {
         useCamera.getState().setPose({ ...pose, pitch: 0, roll: 0, span: clamp(pose.span * (dy > 0 ? 1.12 : 0.89), SPAN_MIN, SPAN_MAX) });
         return;
       }
-      const before = c.getWorldPoint(p.x, p.y);
-      const next = Phaser.Math.Clamp(c.zoom * (dy > 0 ? 0.88 : 1.14), this.minZoom(), 6);
-      c.setZoom(next);
-      const after = c.getWorldPoint(p.x, p.y);
-      c.scrollX += before.x - after.x;
-      c.scrollY += before.y - after.y;
+      const w = this.screenToWorld(p.x, p.y);
+      this.zoomAt(Phaser.Math.Clamp(c.zoom * (dy > 0 ? 0.88 : 1.14), this.minZoom(), 6), w.x, w.y, p.x, p.y);
     });
   }
 
