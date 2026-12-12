@@ -20,6 +20,7 @@ import { CINEMATIC_KEY, CinematicPipeline } from './CinematicPipeline';
 import { PERSPECTIVE_KEY, PerspectivePipeline } from './PerspectivePipeline';
 import { buildPresets, clamp, evalPreset, lerpPose, SPAN_MAX, SPAN_MIN, trackPose, type CameraPreset, type CamPose } from './camera/shots';
 import { MapEditor } from './MapEditor';
+import { fxEffect, fxEffects, fxGlows, fxImage } from './fx';
 import { useEditor } from '../store/editor';
 import { liveCamera, presetTime, useCamera } from '../store/camera';
 import { SurveillanceRig } from './SurveillanceRig';
@@ -275,7 +276,10 @@ export class FacilityScene extends Phaser.Scene {
   }
 
   /** Furniture images by piece id, with the signature they were drawn for. */
-  private objViews = new Map<string, { sig: string; imgs: Phaser.GameObjects.Image[] }>();
+  private objViews = new Map<string, { sig: string; imgs: (Phaser.GameObjects.Image | Phaser.GameObjects.Sprite)[] }>();
+  /** Special effects on the map and their timing. */
+  private fxViews = new Map<string, { sprite: Phaser.GameObjects.Sprite; next: number; stopAt: number; playAt: number }>();
+  private nightLevel = 0;
   /** What a full repaint depends on besides furniture: tiles, doors and furniture lights. */
   private shellSig = '';
 
@@ -311,6 +315,19 @@ export class FacilityScene extends Phaser.Scene {
       const had = this.objViews.get(o.id);
       if (had && had.sig === sig) continue;
       if (had) for (const i of had.imgs) i.destroy();
+      if (o.type === 'fx' && this.ensureFx()) {
+        const id = (o.sprite ?? '').slice(3);
+        const e = fxEffect(id);
+        if (e) {
+          const c = iso(o.x + o.w / 2, o.y + o.h / 2);
+          const sp = this.add.sprite(c.x, c.y, 'fx-atlas', `${id}#0`).setOrigin(e.pivot[0] / e.size[0], e.pivot[1] / e.size[1]).setDepth(10 + (o.y + o.h) * T - 0.4).setVisible(false);
+          if (fxGlows(e)) sp.setBlendMode(Phaser.BlendModes.ADD);
+          this.fxViews.get(o.id)?.sprite.destroy();
+          this.fxViews.set(o.id, { sprite: sp, next: 0, stopAt: 0, playAt: 0 });
+          this.objViews.set(o.id, { sig, imgs: [sp] });
+          continue;
+        }
+      }
       const art = paintFrontObject(o);
       if (!this.textures.exists(key)) this.textures.addCanvas(key, art.base);
       const p = iso(o.x, o.y);
@@ -344,7 +361,89 @@ export class FacilityScene extends Phaser.Scene {
       if (!seen.has(id)) {
         for (const i of v.imgs) i.destroy();
         this.objViews.delete(id);
+        this.fxViews.delete(id);
       }
+  }
+
+  /** The effects atlas as a Phaser texture, with one animation per effect. */
+  private ensureFx(): boolean {
+    if (this.textures.exists('fx-atlas')) return true;
+    const im = fxImage();
+    if (!im) return false;
+    const tex = this.textures.addImage('fx-atlas', im)!;
+    for (const [id, e] of Object.entries(fxEffects())) {
+      e.frames.forEach((f, i) => tex.add(`${id}#${i}`, 0, f.x, f.y, f.w, f.h)!.setTrim(e.size[0], e.size[1], f.ox, f.oy, f.w, f.h));
+      if (!this.anims.exists(`fx-${id}`)) this.anims.create({ key: `fx-${id}`, frames: e.frames.map((f, i) => ({ key: 'fx-atlas', frame: `${id}#${i}`, duration: f.ms })), frameRate: 1000, repeat: e.loop ? -1 : 0 });
+    }
+    return true;
+  }
+
+  /** Play the special effect now (its settings' Play button). */
+  playFx(id: string): void {
+    const v = this.fxViews.get(id);
+    if (v) v.playAt = this.time.now;
+  }
+
+  /**
+   * Run each special effect by its settings: all the time, every so many seconds, after dark,
+   * during chosen events, during an experiment in its room, or only when played by hand.
+   */
+  private updateFx(time: number): void {
+    if (!this.fxViews.size) return;
+    const world = useStore.getState().world;
+    const objs = this.facility?.objects;
+    if (!world || !objs) return;
+    for (const [id, v] of this.fxViews) {
+      const o = objs.find((x) => x.id === id);
+      const e = o && fxEffect((o.sprite ?? '').slice(3));
+      if (!o || !e) continue;
+      const sp = v.sprite;
+      const set = o.fx ?? { mode: 'always' as const };
+      const clip = e.frames.reduce((a, f) => a + f.ms, 0);
+      if (sp.anims) sp.anims.timeScale = set.speed ?? 1;
+      let on: boolean;
+      switch (set.mode) {
+        case 'night':
+          on = this.nightLevel > 0.35;
+          break;
+        case 'events':
+          on = world.activeEvents.some((ev) => (!set.events?.length || set.events.includes(ev.kind as never)) && (!ev.roomId || ev.roomId === o.roomId));
+          break;
+        case 'experiment':
+          on = world.experiments.some((x) => x.status === 'running' && x.roomId === o.roomId);
+          break;
+        case 'manual':
+        case 'every':
+          on = false;
+          break;
+        default:
+          on = true;
+      }
+      // Timed and hand-played effects run one cycle (looping ones for a few seconds).
+      const every = set.mode === 'every' ? Math.max(1, set.every ?? 10) * 1000 : 0;
+      if ((every && time >= v.next) || v.playAt) {
+        v.next = time + every;
+        v.playAt = 0;
+        v.stopAt = time + (e.loop ? Math.max(clip, 3000) : clip + 50);
+        sp.setVisible(true).play(`fx-${(o.sprite ?? '').slice(3)}`, false);
+      }
+      if (on) {
+        if (e.loop) {
+          if (!sp.anims.isPlaying) sp.setVisible(true).play(`fx-${(o.sprite ?? '').slice(3)}`, true);
+          v.stopAt = Infinity;
+        } else if (time >= v.next) {
+          // One-shot effects repeat with a short pause between.
+          v.next = time + clip + 1800;
+          v.stopAt = time + clip + 50;
+          sp.setVisible(true).play(`fx-${(o.sprite ?? '').slice(3)}`, false);
+        }
+      } else if (v.stopAt === Infinity) v.stopAt = time;
+      if (time >= v.stopAt && sp.visible) {
+        sp.stop();
+        sp.setVisible(false);
+        v.stopAt = 0;
+      }
+    }
   }
 
   /** Hide a piece while it is being dragged (the editor draws it under the finger). */
@@ -757,6 +856,7 @@ export class FacilityScene extends Phaser.Scene {
       }
     }
     if (this.glowRoom && !cine) this.drawRoomGlow(time);
+    this.updateFx(time);
     this.updateRoof();
     this.drawLighting(time);
   }
@@ -970,6 +1070,7 @@ export class FacilityScene extends Phaser.Scene {
     }
     const { blackout, alarm, daylight } = lighting.mood;
     const nightA = Math.max(0, Math.min(1, (1 - daylight - 0.25) / 0.45));
+    this.nightLevel = nightA;
     const inside = 1 - this.roofAlpha;
     const seen = (o: { x: number; y: number }) => this.interiorAt(o.x, o.y);
     for (let i = 0; i < this.glow.length; i++) {

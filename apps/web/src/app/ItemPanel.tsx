@@ -3,6 +3,9 @@
  * replace it with something from the Library, duplicate it or delete it.
  */
 import { getScene } from '../game/PhaserGame';
+import { fxEffect } from '../game/fx';
+import { useState } from 'react';
+import type { FacilityObject, FxSettings } from '@institute/shared';
 import { useEditor } from '../store/editor';
 import { useStore } from '../store/store';
 import { Panel } from './components/ui';
@@ -56,6 +59,75 @@ export function DoorPanel() {
   );
 }
 
+const FX_MODES: { id: FxSettings['mode']; label: string }[] = [
+  { id: 'always', label: 'Always' },
+  { id: 'every', label: 'Every…' },
+  { id: 'night', label: 'At night' },
+  { id: 'events', label: 'During events' },
+  { id: 'experiment', label: 'During experiments' },
+  { id: 'manual', label: 'Only when I play it' },
+];
+const FX_EVENTS: { id: NonNullable<FxSettings['events']>[number]; label: string }[] = [
+  { id: 'alarm', label: 'Alarm' },
+  { id: 'lockdown', label: 'Lockdown' },
+  { id: 'blackout', label: 'Blackout' },
+  { id: 'power-flicker', label: 'Power flicker' },
+  { id: 'strange-noise', label: 'Strange noise' },
+  { id: 'announcement', label: 'Announcement' },
+];
+
+/** When a special effect plays. */
+function FxControls({ o }: { o: FacilityObject }) {
+  const run = useStore((s) => s.run);
+  const set: FxSettings = o.fx ?? { mode: 'always' };
+  const [every, setEvery] = useState(set.every ?? 10);
+  const save = (patch: Partial<FxSettings>) => void run({ type: 'editFacility', edit: { op: 'setObject', id: o.id, patch: { fx: { ...set, ...patch } } } });
+  return (
+    <div className="fx-controls">
+      <div className="lib-sub">Animation</div>
+      <div className="chips">
+        {FX_MODES.map((m) => (
+          <button key={m.id} className={`chip ${set.mode === m.id ? 'on' : ''}`} onClick={() => save({ mode: m.id, ...(m.id === 'every' && !set.every ? { every: 10 } : {}) })}>
+            {m.label}
+          </button>
+        ))}
+      </div>
+      {set.mode === 'every' && (
+        <label className="fx-row">
+          <span>Every {every < 60 ? `${every} s` : `${Math.round(every / 6) / 10} min`}</span>
+          <input type="range" min={2} max={300} step={1} value={every} onChange={(e) => setEvery(Number(e.target.value))} onPointerUp={() => save({ every })} onKeyUp={() => save({ every })} />
+        </label>
+      )}
+      {set.mode === 'events' && (
+        <div className="chips">
+          {FX_EVENTS.map((ev) => {
+            const on = set.events?.includes(ev.id) ?? false;
+            return (
+              <button key={ev.id} className={`chip ${on ? 'on' : ''}`} onClick={() => save({ events: on ? (set.events ?? []).filter((x) => x !== ev.id) : [...(set.events ?? []), ev.id] })}>
+                {ev.label}
+              </button>
+            );
+          })}
+          {!set.events?.length && <span className="small muted">Any event in this room or the whole facility</span>}
+        </div>
+      )}
+      <div className="fx-row">
+        <span>Speed</span>
+        <div className="chips">
+          {[0.5, 1, 1.5, 2].map((k) => (
+            <button key={k} className={`chip ${(set.speed ?? 1) === k ? 'on' : ''}`} onClick={() => save({ speed: k })}>
+              {k}×
+            </button>
+          ))}
+        </div>
+      </div>
+      <button className="btn primary" onClick={() => (getScene() as unknown as { playFx?: (id: string) => void } | null)?.playFx?.(o.id)}>
+        ▶ Play now
+      </button>
+    </div>
+  );
+}
+
 export function ItemPanel() {
   const id = useEditor((s) => s.selectedId);
   const objects = useStore((s) => s.world?.facility.objects);
@@ -64,18 +136,19 @@ export function ItemPanel() {
   const o = id ? objects?.find((x) => x.id === id) : undefined;
   if (!o) return null;
   const ed = getScene()?.mapEditor;
-  const name = o.label ?? o.type.replace(/-/g, ' ');
+  const name = o.label ?? (o.type === 'fx' ? (fxEffect((o.sprite ?? '').slice(3))?.name ?? 'Effect') : o.type.replace(/-/g, ' '));
   const room = o.roomId === 'grounds' ? 'Grounds' : (rooms?.find((r) => r.id === o.roomId)?.name ?? 'Corridor');
   const close = () => useEditor.getState().select(null);
   return (
-    <Panel side="right" title={name} code={`${room.toUpperCase()} · ${o.w}×${o.h} TILES`} onClose={close}>
+    <Panel side="right" compact title={name} code={`${room.toUpperCase()} · ${o.w}×${o.h} TILES`} onClose={close}>
       <div className="item-head">
         <img src={thumbOf({ id: `sel-${o.type}-${o.w}x${o.h}-${o.variant ?? 0}-${o.sprite ?? ''}`, type: o.type, w: o.w, h: o.h, variant: o.variant, sprite: o.sprite })} alt="" />
         <p className="small muted">
-          Press and drag it on the map to move it. It snaps to the floor tiles and turns red where it can't go.
+          Drag it on the map to move it.
           {o.spots.length ? ` People use it to ${[...new Set(o.spots.flatMap((s) => s.activities))].join(', ')}.` : ''}
         </p>
       </div>
+      {o.type === 'fx' && <FxControls o={o} />}
       <div className="btn-row" style={{ marginTop: 10 }}>
         <button
           className="btn"

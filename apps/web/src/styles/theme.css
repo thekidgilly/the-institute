@@ -711,3 +711,13 @@ html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%
 .lib-tab.on { border-color: #64ece2; color: #e6fdff; box-shadow: inset 0 -2px 0 #64ece2, 0 0 12px rgba(100,236,226,0.15); }
 .lib-tab.on .ico { color: #64ece2; }
 .lib-sub .muted { font-family: var(--font-mono); letter-spacing: 0; margin-left: 4px; }
+
+/* Item sheet on a phone: only as tall as what it holds, so the piece stays in view above it. */
+@media (max-width: 760px) {
+  .panel.inspector.compact { height: auto; max-height: 46%; }
+}
+.fx-controls { display: grid; gap: 8px; margin-top: 8px; }
+.fx-row { display: flex; align-items: center; gap: 10px; font-size: 12px; }
+.fx-row input[type=range] { flex: 1; }
+
+.fx-row input[type=range], .panel input[type=range] { appearance: auto; -webkit-appearance: auto; background: none; border: 0; padding: 0; height: 26px; accent-color: #64ece2; box-shadow: none; }

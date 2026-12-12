@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { useEffect, useRef } from 'react';
 import { loadLicensed } from './licensed';
+import { loadFx } from './fx';
 import { FacilityScene } from './FacilityScene';
 
 let sceneRef: FacilityScene | null = null;
@@ -32,7 +33,7 @@ export function PhaserGame() {
     // Wait for the bundled fonts so map labels render in the right typeface.
     const fontsReady = document.fonts?.ready ?? Promise.resolve();
     // The licensed art atlas (when this build has it) must be ready before the map is painted.
-    void Promise.all([Promise.race([fontsReady, new Promise((r) => setTimeout(r, 1500))]), loadLicensed()]).then(() => {
+    void Promise.all([Promise.race([fontsReady, new Promise((r) => setTimeout(r, 1500))]), loadLicensed(), loadFx()]).then(() => {
       if (cancelled) return;
       const scene = new FacilityScene();
       game = new Phaser.Game({

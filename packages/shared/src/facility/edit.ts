@@ -15,7 +15,7 @@ import type { ActivityKind } from '../types/character';
 import type { Facing, ID } from '../types/core';
 import { OPEN_GROUND, ROOM_TEMPLATES, roomLights } from './blank';
 import type { Rect, Vec2 } from '../types/core';
-import { GROUNDS, TILE, type Door, type Facility, type FacilityFloor, type FacilityObject, type FacilityObjectType, type InteractionSpot, type Room, type RoomLighting } from '../types/facility';
+import { GROUNDS, TILE, type Door, type FxSettings, type Facility, type FacilityFloor, type FacilityObject, type FacilityObjectType, type InteractionSpot, type Room, type RoomLighting } from '../types/facility';
 
 export interface NewObject {
   id?: ID;
@@ -29,6 +29,7 @@ export interface NewObject {
   label?: string;
   blocking?: boolean;
   flip?: boolean;
+  fx?: FxSettings;
 }
 
 export type FacilityEdit =
@@ -54,7 +55,9 @@ export type FacilityEdit =
   /** Draw a room or outdoor area from a template over open ground (outer rect, walls included). */
   | { op: 'buildRoom'; template: string; x: number; y: number; w: number; h: number; name?: string; furnish?: boolean }
   /** Take a room down: back to the open ground around it (its furniture stays where it is). */
-  | { op: 'removeRoom'; id: ID };
+  | { op: 'removeRoom'; id: ID }
+  /** Change a piece's settings (a special effect's timing, its label). */
+  | { op: 'setObject'; id: ID; patch: { fx?: FxSettings | null; label?: string | null } };
 
 export interface EditResult {
   facility: Facility;
@@ -69,9 +72,9 @@ export interface EditResult {
 export class FacilityEditError extends Error {}
 
 /** Pieces that lie flat on the floor: walkable, and allowed under other furniture. */
-export const FLAT_OBJECT_TYPES = new Set<FacilityObjectType>(['rug', 'drain', 'ritual-circle', 'stage', 'light-panel']);
+export const FLAT_OBJECT_TYPES = new Set<FacilityObjectType>(['rug', 'drain', 'ritual-circle', 'stage', 'light-panel', 'fx']);
 /** Licensed sprites that lie flat (stone circles, spills, rugs). */
-export const FLAT_PROPS = new Set(['st_circle', 'st_circle_ruin', 'sh_toxic', 'mn_rug']);
+export const FLAT_PROPS = new Set(['st_circle', 'st_circle_ruin', 'sh_toxic', 'mn_rug', 'wb_348', 'wb_350', 'wb_351', 'wb_353', 'wb_354', 'wb_355', 'wb_356', 'wb_357', 'wb_358', 'wb_361', 'wbf_114', 'wbf_192']);
 
 /** Grounds pieces seen from above, lying flat (roofs, pads, courts, beds). */
 export const FLAT_GROUNDS = new Set(['g:helipad', 'g:canopy', 'g:planter', 'g:marker', 'g:jetty', 'g:court', 'g:annex', 'g:utility', 'g:greenhouse', 'g:mast']);
@@ -304,7 +307,7 @@ export function applyFacilityEdit(facility: Facility, e: FacilityEdit): EditResu
       const why = placementProblem(facility, { ...n, blocking });
       if (why) fail(why);
       const id = n.id && !facility.objects.some((o) => o.id === n.id) ? n.id : freshId();
-      const obj = finishObject(facility, { id, floorId: floor.id, type: n.type, x: n.x, y: n.y, w: n.w, h: n.h, blocking, variant: n.variant, sprite: n.sprite, label: n.label, ...(n.flip ? { flip: true } : {}) });
+      const obj = finishObject(facility, { id, floorId: floor.id, type: n.type, x: n.x, y: n.y, w: n.w, h: n.h, blocking, variant: n.variant, sprite: n.sprite, label: n.label, ...(n.flip ? { flip: true } : {}), ...(n.fx ? { fx: n.fx } : {}) });
       return { facility: next([...facility.objects, obj]), inverse: { op: 'remove', id }, summary: `Placed ${obj.label ?? label(obj.type)}`, object: obj, tiles: [] };
     }
     case 'addDoor': {
@@ -379,6 +382,25 @@ export function applyFacilityEdit(facility: Facility, e: FacilityEdit): EditResu
       return buildRoom(facility, e, fail);
     case 'removeRoom':
       return removeRoom(facility, e.id, fail);
+    case 'setObject': {
+      const o = facility.objects.find((x) => x.id === e.id) ?? fail('No such piece');
+      const next = { ...o };
+      if (e.patch.fx !== undefined) {
+        if (e.patch.fx) next.fx = { ...e.patch.fx, every: e.patch.fx.every === undefined ? undefined : Math.max(1, Math.min(3600, e.patch.fx.every)) };
+        else delete next.fx;
+      }
+      if (e.patch.label !== undefined) {
+        if (e.patch.label) next.label = e.patch.label.slice(0, 40);
+        else delete next.label;
+      }
+      return {
+        facility: { ...facility, objects: facility.objects.map((x) => (x.id === o.id ? next : x)), rev: (facility.rev ?? 0) + 1, edited: true },
+        inverse: { op: 'setObject', id: o.id, patch: { fx: o.fx ?? null, label: o.label ?? null } },
+        summary: `Changed ${o.label ?? label(o.type)}`,
+        object: next,
+        tiles: [],
+      };
+    }
     case 'initGrounds': {
       if (facility.groundsInit) fail('The grounds are already set up');
       const made: FacilityObject[] = e.objects.map((n, i) => {

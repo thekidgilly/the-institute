@@ -16,7 +16,7 @@ describe('map editor library', () => {
   const items = catalog();
   it('covers every category with pieces that paint', () => {
     // Kitchen and Vehicles are licensed art only, so they are empty without the private atlas.
-    for (const c of CATEGORIES) if (c !== 'Kitchen' && c !== 'Vehicles') expect(items.some((i) => i.category === c), c).toBe(true);
+    for (const c of CATEGORIES) if (c !== 'Kitchen' && c !== 'Vehicles' && c !== 'Special effects') expect(items.some((i) => i.category === c), c).toBe(true);
     for (const it of items) {
       const o: FacilityObject = { id: `t-${it.id}`, floorId: '', roomId: '', type: it.type, x: 0, y: 0, w: it.w, h: it.h, blocking: true, spots: [], variant: it.variant, sprite: it.sprite };
       const art = paintFrontObject(o);

@@ -359,6 +359,19 @@ export function LibrarySection() {
       ) : tab === 'Floors' ? (
         <Flooring />
       ) : group ? (
+        group.id === 'Effects' ? (
+          [...new Set(items.filter((i) => i.category === 'Special effects').map((i) => i.group ?? ''))].map((g) => {
+            const list = items.filter((i) => i.category === 'Special effects' && (i.group ?? '') === g);
+            return (
+              <div key={g}>
+                <div className="lib-sub">
+                  {g} <span className="muted">{list.length}</span>
+                </div>
+                <div className="lib-grid">{list.map(tile)}</div>
+              </div>
+            );
+          })
+        ) : (
         group.categories.map((c) => {
           const list = items.filter((i) => i.category === c);
           if (!list.length) return null;
@@ -373,6 +386,7 @@ export function LibrarySection() {
             </div>
           );
         })
+        )
       ) : null}
       {manage && <p className="small muted">Tap a piece to remove it from the library. Pieces already on the map stay where they are.</p>}
       {hidden.length > 0 && (

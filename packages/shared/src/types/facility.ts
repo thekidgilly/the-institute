@@ -155,6 +155,8 @@ export interface Door {
 }
 
 export type FacilityObjectType =
+  /** An animated special effect (sprite: 'fx:<effect>'; settings in FacilityObject.fx). */
+  | 'fx'
   /** A piece on the grounds outside the building (sprite: 'g:<kind>'). */
   | 'grounds'
   | 'desk'
@@ -274,6 +276,22 @@ export interface FacilityObject {
   sprite?: string;
   /** Drawn mirrored (cars parked facing the other way). */
   flip?: boolean;
+  /** For special effects: when the animation plays. */
+  fx?: FxSettings;
+}
+
+/**
+ * When a special effect plays. always: all the time (one-shot effects repeat every few seconds);
+ * every: once every `every` seconds; night: after dark; events: while one of `events` is on (in
+ * its room, or facility-wide); experiment: while an experiment runs in its room; manual: only
+ * when the Director presses Play.
+ */
+export interface FxSettings {
+  mode: 'always' | 'every' | 'night' | 'events' | 'experiment' | 'manual';
+  every?: number;
+  events?: ('alarm' | 'lockdown' | 'blackout' | 'power-flicker' | 'strange-noise' | 'announcement')[];
+  /** Playback speed (1 = as made). */
+  speed?: number;
 }
 
 /** roomId of pieces on the grounds outside the building. */

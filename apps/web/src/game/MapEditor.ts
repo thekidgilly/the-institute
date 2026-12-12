@@ -256,7 +256,7 @@ export class MapEditor {
     if (st.tool === 'place' && st.item) {
       const it = st.item;
       const p = this.placeAt(tx, ty, it.w, it.h);
-      void this.send({ op: 'add', object: { type: it.type, x: p.x, y: p.y, w: it.w, h: it.h, variant: it.variant, sprite: it.sprite, label: it.licensed ? it.name : undefined } }).then((ok) => {
+      void this.send({ op: 'add', object: { type: it.type, x: p.x, y: p.y, w: it.w, h: it.h, variant: it.variant, sprite: it.sprite, label: it.licensed || it.type === 'fx' || it.type === 'grounds' ? it.name : undefined } }).then((ok) => {
         if (ok) useEditor.getState().cancel();
       });
       return true;
@@ -423,6 +423,23 @@ export class MapEditor {
   }
 
   private drawSelection(o: FacilityObject, g: Phaser.GameObjects.Graphics): void {
+    if (o.type === 'fx') {
+      // Effects glow already: mark their footprint with an LED frame instead of tracing them.
+      this.selImg?.setVisible(false);
+      const t = this.host.scene.time.now;
+      const a = 0.75 + 0.25 * Math.sin(t / 380);
+      for (const [lw, k] of [
+        [5, 0.15],
+        [2.5, 0.4],
+        [1, 1],
+      ] as const)
+        g.lineStyle(lw, 0x64ece2, k * a).strokeRect(o.x * T, o.y * T, o.w * T, o.h * T);
+      if (this.selFor !== o.id) {
+        this.selFor = o.id;
+        tick(8);
+      }
+      return;
+    }
     const art = paintFrontObject(o);
     const k = art.scale ?? 1;
     const key = `led-${objectKey(o)}`;
@@ -497,7 +514,7 @@ export class MapEditor {
     const o = st.selectedId ? this.host.facility()?.objects.find((x) => x.id === st.selectedId) : null;
     if (!o) return;
     if (!(await this.send({ op: 'remove', id: o.id }))) return;
-    const ok = await this.send({ op: 'add', object: { type: it.type, x: o.x, y: o.y, w: it.w, h: it.h, variant: it.variant, sprite: it.sprite, label: it.licensed ? it.name : undefined } });
+    const ok = await this.send({ op: 'add', object: { type: it.type, x: o.x, y: o.y, w: it.w, h: it.h, variant: it.variant, sprite: it.sprite, label: it.licensed || it.type === 'fx' || it.type === 'grounds' ? it.name : undefined } });
     if (!ok) await this.send({ op: 'add', object: { type: o.type, x: o.x, y: o.y, w: o.w, h: o.h, variant: o.variant, sprite: o.sprite, label: o.label, blocking: o.blocking } });
     st.select(null);
   }

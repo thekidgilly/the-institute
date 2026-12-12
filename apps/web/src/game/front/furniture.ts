@@ -7,6 +7,7 @@
  * the screen over whatever stands behind them. The scene places the image at
  * (o.x * T - ox, o.y * T - oy) and sorts it by its footprint's bottom edge.
  */
+import { fxEffect, fxStill } from '../fx';
 import { paintGroundPiece } from './groundsArt';
 import { artDensity, hasLicensed, sprite } from '../licensed';
 const OUT_DARK = '#11111a';
@@ -1172,6 +1173,7 @@ const cache = new Map<string, ObjectArt>();
 
 /** Texture key for a piece: pieces that look the same share one. */
 export function objectKey(o: FacilityObject): string {
+  if (o.type === 'fx') return `front-fx-${o.sprite}-${o.w}x${o.h}`;
   if (o.type === 'grounds') return `front-g-${o.sprite}-${o.w}x${o.h}`;
   const seed = Math.round(o.x * 31 + o.y * 17);
   const lic = licensedPick(o);
@@ -1321,6 +1323,14 @@ export function paintFrontObject(o: FacilityObject): ObjectArt {
   const key = objectKey(o);
   const hit = cache.get(key);
   if (hit) return hit;
+  if (o.type === 'fx') {
+    // The effect's busiest frame, its pivot on the middle of the footprint (the map animates it).
+    const e = fxEffect((o.sprite ?? '').slice(3));
+    const still = e && fxStill((o.sprite ?? '').slice(3));
+    const art: ObjectArt = still && e ? { base: still, emissive: null, ox: e.pivot[0] - (o.w * 16) / 2, oy: e.pivot[1] - (o.h * 16) / 2, scale: 1 } : fallback(o);
+    cache.set(key, art);
+    return art;
+  }
   if (o.type === 'grounds') {
     const g = paintGroundPiece(o);
     cache.set(key, g);

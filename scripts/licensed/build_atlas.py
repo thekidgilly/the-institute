@@ -212,6 +212,19 @@ if have(V):
     for k, f in {'wreck_jeep': 'Wreckage/Abandoned/Jeep/Black/Black_JEEP_Wreck_000.png', 'wreck_suv': 'Wreckage/Abandoned/SUV/Black/Black_SUV_Wreck_000.png'}.items():
         imgs.append((f'veh_{k}', crop(Image.open(f'{V}/{f}').convert('RGBA'))))
 
+# ---- Pack 5 (2026-12-12): Anokolisa World Build environment pack 0.4 (drawn at 32 px per tile):
+# windows, doorways, plants, chairs, tables, storage, kitchen, bath, beds, mirrors, curtains,
+# paintings, rugs (cream and wood colourways), forest plants and rocks, and trees.
+WB = f'{src}/world/World Build - Environment Pack - 0.4/Assets'
+if os.path.isdir(WB):
+    boxes = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'world_build_crops.json')))
+    sheets = {'props_white': 'Buildings/White/Props.png', 'props_wood': 'Buildings/Light Woody/Props.png', 'forest': 'Environment/Props/Props_Forest.png', 'trees': 'Environment/Trees/Tree_01.png'}
+    for sheet, items in boxes.items():
+        im = Image.open(f'{WB}/{sheets[sheet]}').convert('RGBA')
+        for k, box in items:
+            imgs.append((k, crop(im.crop(tuple(box)))))
+            density[k] = 32
+
 # Frames from packs not given this time: carried over from the current atlas.
 if old:
     prev = json.load(open(f'{old}/atlas.json'))

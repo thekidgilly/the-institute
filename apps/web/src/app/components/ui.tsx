@@ -18,7 +18,7 @@ function usePortraitPhone(): boolean {
   return on;
 }
 
-export function Panel({ title, code, onClose, children, side = 'left' }: { title: string; code?: string; onClose: () => void; children: ReactNode; side?: 'left' | 'right' }) {
+export function Panel({ title, code, onClose, children, side = 'left', compact = false }: { title: string; code?: string; onClose: () => void; children: ReactNode; side?: 'left' | 'right'; compact?: boolean }) {
   // On a phone held upright every panel is a sheet over the bottom of the map, so the map stays in
   // view. Drag its handle or title down to put it away, up to give it the whole screen; tap the
   // handle to switch sizes. (The inspector is always this kind of sheet on a phone.)
@@ -56,7 +56,7 @@ export function Panel({ title, code, onClose, children, side = 'left' }: { title
     : {};
   const style = drag && drag.moved ? { transform: `translateY(${Math.max(full ? 0 : -40, drag.dy)}px)`, transition: 'none' } : undefined;
   return (
-    <aside className={sheet ? `panel ${side === 'right' ? 'inspector' : 'section-sheet'} sheet ${full ? 'expanded' : ''}` : 'panel'} aria-label={title} style={style}>
+    <aside className={sheet ? `panel ${side === 'right' ? 'inspector' : 'section-sheet'} sheet ${full ? 'expanded' : ''} ${compact && !full ? 'compact' : ''}` : 'panel'} aria-label={title} style={style}>
       {sheet && (
         <button
           className="sheet-handle"

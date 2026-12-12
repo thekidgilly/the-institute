@@ -122,7 +122,7 @@ export function SettingsSection() {
       )}
       <p className="small muted" style={{ marginTop: 16 }}>
         Art credits: vehicles by @MinZiin_ (minzinn.itch.io), CC BY 4.0. Furniture, kitchen and shelter art by
-        0-mem0ry; forest, crystals and guild hall by Craftpix; stone pieces by Cainos; laboratory by LandOfPixels.
+        0-mem0ry; forest, crystals and guild hall by Craftpix; stone pieces by Cainos; laboratory by LandOfPixels; World Build environment by Anokolisa; special effects from PVFX Foundry (CC0).
       </p>
     </>
   );
