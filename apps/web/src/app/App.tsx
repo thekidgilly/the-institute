@@ -22,7 +22,7 @@ import { ViewSwitch, cycleBuildingView } from './ViewSwitch';
 import { StreamCamView } from './StreamCamView';
 import { useStreamCam } from '../store/streamcam';
 import { CloudBanners, SignInScreen } from './Account';
-import { TapHint, WatchHud } from './MapOverlays';
+import { WatchHud } from './MapOverlays';
 import { BootScreen } from './BootScreen';
 import { useCloud } from '../cloud/cloud';
 import { SettingsSection } from './sections/SettingsSection';
@@ -171,7 +171,6 @@ export function App() {
             Show interface
           </button>
         )}
-        {!wallOpen && !streamOpen && <TapHint />}
         {!wallOpen && !streamOpen && !(cine && hideUi) && <WatchHud />}
         {itemSelected && !selection ? !(replacing && section === 'editor') && <ItemPanel /> : <Inspector />}
         {!wallOpen && !streamOpen && <PlaceBar />}

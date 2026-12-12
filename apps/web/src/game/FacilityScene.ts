@@ -26,7 +26,6 @@ import { SurveillanceRig } from './SurveillanceRig';
 import { useStudio } from '../store/studio';
 import { FACE_H, proj as iso, ROOF_H, SPAN_PX, T, tileBounds, unproj as fromIso } from './front/front';
 import { DOOR_TOP, paintBuildingFront } from './front/building';
-import { paintRoomSign, SIGN_UNIT } from './front/roomSign';
 import { FLAT_TYPES, objectKey, paintFrontDoor, paintFrontObject } from './front/furniture';
 import { outlineSheet } from './front/paint';
 
@@ -122,9 +121,13 @@ export class FacilityScene extends Phaser.Scene {
   private emergencyGlow: Phaser.GameObjects.Image[] = [];
   private motes: Phaser.GameObjects.Particles.ParticleEmitter[] = [];
   private plates: Phaser.GameObjects.Container[] = [];
-  /** Room signs show from a floor tap until this time (scene ms). */
-  private signsUntil = 0;
-  private signsFrom = 0;
+  /** The last single tap on a room (a second tap on it soon after opens it). */
+  private lastTap: { id: string; t: number } | null = null;
+  /** A brief outline flash on a single tap. */
+  private ping: { id: string; t0: number } | null = null;
+  /** When the open room was opened (its LEDs light up around it). */
+  private openAt = 0;
+  private openId = '';
   private roof: Phaser.GameObjects.Image[] = [];
   private roofNight: Phaser.GameObjects.Image[] = [];
   private roofGlow: Phaser.GameObjects.Image[] = [];
@@ -151,7 +154,7 @@ export class FacilityScene extends Phaser.Scene {
   private hoverTile?: Phaser.GameObjects.Rectangle;
   /** LED glow around a tapped (cyan, chasing lights) or selected (amber) room. */
   private roomGlow?: Phaser.GameObjects.Graphics;
-  private glowRoom: { id: string; mode: 'tap' | 'selected' } | null = null;
+  private glowRoom: { id: string; mode: 'ping' | 'selected'; t0: number } | null = null;
   private freeCache = { at: 0, r: { x: 0, y: 0, w: 1, h: 1 } };
   private lastFrame: RenderFrame | null = null;
   private lastFrameAt = 0;
@@ -399,17 +402,7 @@ export class FacilityScene extends Phaser.Scene {
     this.buildingRect = b.rect;
     this.setupHole();
 
-    // Room signs: backlit glass panels at each room's centre, hidden until a tap on the floor.
-    for (const r of facility.rooms) {
-      const p = iso(r.bounds.x + r.bounds.w / 2, r.bounds.y + r.bounds.h / 2);
-      const key = `sign-${r.id}-${r.code}-${r.name}`;
-      if (!this.textures.exists(key)) this.textures.addCanvas(key, paintRoomSign(r.code, r.name));
-      const img = this.add.image(0, 0, key).setOrigin(0.5);
-      const plate = this.add.container(Math.round(p.x), Math.round(p.y), [img]).setDepth(DEPTH.PLATES).setAlpha(0);
-      this.plates.push(plate);
-      this.staticLayer.push(plate);
-    }
-    this.signsUntil = 0;
+    // Room names live in the room sheet, not on the map.
 
     // Doors: a leaf in the back wall's face, or a slab in a side wall; open doors fade to a ghost.
     for (const d of facility.doors) {
@@ -751,12 +744,6 @@ export class FacilityScene extends Phaser.Scene {
         cam.centerOn(cam.midPoint.x + (tx - cam.midPoint.x) * 0.15, cam.midPoint.y + (ty - cam.midPoint.y) * 0.15);
       }
     }
-    // Room signs keep one readable size on screen whatever the zoom (a sign pixel is ~2.4 CSS px),
-    // and fade out after a few seconds.
-    const ps = (2.4 * this.scale.displayScale.x) / (zoom * SIGN_UNIT);
-    const left = this.signsUntil - time;
-    const sa = left <= 0 ? 0 : Math.min(1, left / 350, (time - this.signsFrom) / 180);
-    for (const p of this.plates) p.setScale(ps).setAlpha(sa);
     if (this.glowRoom && !cine) this.drawRoomGlow(time);
     this.updateRoof();
     this.drawLighting(time);
@@ -1005,7 +992,6 @@ export class FacilityScene extends Phaser.Scene {
 
     const vis = useStore.getState().visuals;
     for (const m of this.motes) m.setVisible(vis.motes && !blackout && this.roofAlpha < 0.5);
-    for (const p of this.plates) p.setVisible(vis.labels && !this.rig.on && this.signsUntil > this.time.now && seen({ x: p.x, y: p.y }) > 0.5);
     for (const d of this.doors.values()) d.light.setVisible(seen(d.light) > 0.5);
     // People's labels and bubbles float above everything: hide them where the exterior covers them.
     if (this.facility) {
@@ -1218,28 +1204,62 @@ export class FacilityScene extends Phaser.Scene {
     this.tapRoom(room.id);
   }
 
-  /** A tap on the floor: the first shows every room's sign; a tap while they show opens that room. */
+  /**
+   * A tap on the floor. One tap answers with a quick outline flash on that room; a double tap
+   * opens it (camera glides to it, LEDs run round it, its sheet rises). With a sheet open, one tap
+   * on another room switches to it, and a tap outside any room closes it.
+   */
   private tapRoom(roomId: string | null): void {
     const st = useStore.getState();
     const now = this.time.now;
-    if (this.signsUntil <= now) {
-      this.signsFrom = now;
-      this.signsUntil = now + 2600;
-      if (st.highlight) st.setHighlight(null);
+    const open = st.selection?.kind === 'room' ? st.selection.id : null;
+    if (!roomId) {
+      this.lastTap = null;
+      if (open) st.select(null);
       return;
     }
-    this.signsUntil = Math.min(this.signsUntil, now + 300);
-    if (!roomId) return;
-    st.select({ kind: 'room', id: roomId });
-    this.focusRoom(roomId);
+    if (open) {
+      if (open !== roomId) this.openRoom(roomId);
+      return;
+    }
+    const double = this.lastTap?.id === roomId && now - this.lastTap.t < 420;
+    this.lastTap = double ? null : { id: roomId, t: now };
+    if (double) {
+      this.openRoom(roomId);
+      return;
+    }
+    this.ping = { id: roomId, t0: now };
+    this.updateSelectionVisuals();
   }
+
+  private openRoom(roomId: string): void {
+    this.ping = null;
+    useStore.getState().select({ kind: 'room', id: roomId });
+    this.focusRoom(roomId);
+    try {
+      navigator.vibrate?.(12);
+    } catch {
+      /* no haptics */
+    }
+  }
+
 
   private updateSelectionVisuals(): void {
     const sel = useStore.getState().selection;
     for (const v of this.chars.values()) v.ring.setVisible(sel?.kind === 'character' && sel.id === v.id);
-    const hl = useStore.getState().highlight;
-    this.glowRoom = hl ? { id: hl, mode: 'tap' } : sel?.kind === 'room' ? { id: sel.id, mode: 'selected' } : null;
-    this.drawRoomGlow(this.time?.now ?? 0);
+    const now = this.time?.now ?? 0;
+    if (sel?.kind === 'room') {
+      if (this.openId !== sel.id) {
+        this.openId = sel.id;
+        this.openAt = now;
+      }
+      this.glowRoom = { id: sel.id, mode: 'selected', t0: this.openAt };
+    } else {
+      this.openId = '';
+      this.glowRoom = this.ping ? { id: this.ping.id, mode: 'ping', t0: this.ping.t0 } : null;
+    }
+    if (!this.glowRoom) this.roomGlow?.clear();
+    this.drawRoomGlow(now);
   }
 
   /** Draw the room's LED outline: soft halo, bright core, and on a first tap a chase of LEDs. */
@@ -1247,37 +1267,50 @@ export class FacilityScene extends Phaser.Scene {
     const g = this.roomGlow;
     if (!g) return;
     g.clear();
-    const room = this.glowRoom && this.facility?.rooms.find((r) => r.id === this.glowRoom!.id);
-    if (!room) return;
-    const tap = this.glowRoom!.mode === 'tap';
-    const color = tap ? 0x4ae0ff : 0xe6a93c;
-    const pulse = tap ? 0.75 + 0.25 * Math.sin(time / 180) : 1;
+    const gr = this.glowRoom;
+    const room = gr && this.facility?.rooms.find((r) => r.id === gr.id);
+    if (!gr || !room) return;
+    const age = time - gr.t0;
+    const ping = gr.mode === 'ping';
+    if (ping && age > 700) {
+      this.glowRoom = null;
+      this.ping = null;
+      return;
+    }
+    // Ping: a soft cyan outline that fades. Open: LEDs light up round the room, then breathe.
+    const color = 0x4ae0ff;
+    const intro = ping ? 1 : Math.min(1, age / 480);
+    const ease = 1 - Math.pow(1 - intro, 3);
+    const a = ping ? Math.pow(1 - age / 700, 1.6) : (0.86 + 0.14 * Math.sin(time / 420)) * Math.min(1, 0.35 + ease);
     const { x, y, w, h } = room.bounds;
     const X = x * T;
     const Y = y * T;
     const W = w * T;
     const H = h * T;
-    g.fillStyle(color, (tap ? 0.12 : 0.07) * pulse).fillRect(X, Y, W, H);
-    for (const [lw, a] of [
-      [9, 0.1],
-      [5, 0.22],
-      [2.5, 0.5],
-      [1.1, 1],
+    g.fillStyle(color, (ping ? 0.17 : 0.06) * a).fillRect(X, Y, W, H);
+    for (const [lw, k] of [
+      [10, 0.08],
+      [6, 0.18],
+      [3, 0.42],
+      [1.2, 1],
     ] as const)
-      g.lineStyle(lw, color, a * pulse).strokeRect(X, Y, W, H);
-    if (!tap) return;
-    // Running LEDs around the edge.
+      g.lineStyle(lw, ping ? color : 0x7ff0ff, k * a).strokeRect(X, Y, W, H);
+    if (ping) return;
+    // The LED string: lights up from the top-left corner round the room, then a slow chase.
     const per = 2 * (w + h) * 2;
-    const head = Math.floor(time / 70) % per;
-    for (let i = 0; i < per; i++) {
+    const shown = Math.ceil(per * ease);
+    const head = Math.floor(time / 90) % per;
+    for (let i = 0; i < shown; i++) {
       const d = i / 2;
       const px = d < w ? X + d * T : d < w + h ? X + W : d < 2 * w + h ? X + W - (d - w - h) * T : X;
       const py = d < w ? Y : d < w + h ? Y + (d - w) * T : d < 2 * w + h ? Y + H : Y + H - (d - 2 * w - h) * T;
-      const k = (i - head + per) % per;
-      const lit = k < 6 ? 1 - k / 6 : 0.18;
-      g.fillStyle(0xbff6ff, lit).fillRect(px - 1.2, py - 1.2, 2.4, 2.4);
+      const kk = (i - head + per) % per;
+      const fresh = intro < 1 && i > shown - 5 ? 1 : 0;
+      const lit = Math.max(fresh, kk < 8 ? 1 - kk / 8 : 0.38);
+      g.fillStyle(0xe6fdff, lit).fillRect(px - 1.3, py - 1.3, 2.6, 2.6);
     }
   }
+
 
   /**
    * The part of the map the panels leave visible, in canvas pixels: a bottom sheet, a left

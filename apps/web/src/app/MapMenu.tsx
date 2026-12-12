@@ -9,7 +9,6 @@ import { BUILDING_VIEWS, useStore } from '../store/store';
 import { useEditor } from '../store/editor';
 
 const DISPLAY: { key: 'labels' | 'cinematic' | 'motes'; label: string }[] = [
-  { key: 'labels', label: 'Room name plates' },
   { key: 'cinematic', label: 'Cinematic look' },
   { key: 'motes', label: 'Dust in the light' },
 ];
