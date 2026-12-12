@@ -24,6 +24,7 @@ HTMLCanvasElement.prototype.toDataURL = () => 'data:image/png;base64,';
 const { App } = await import('../src/app/App');
 const { LocalHost } = await import('../src/host/LocalHost');
 const { connectHost, useStore } = await import('../src/store/store');
+const { useEditor } = await import('../src/store/editor');
 
 const errors: unknown[] = [];
 const origError = console.error;
@@ -48,7 +49,7 @@ afterAll(() => {
 });
 
 describe('director interface (browser mode)', () => {
-  it('renders the shell with all seven sections and their tabs', async () => {
+  it('renders the shell with all six sections and their tabs', async () => {
     connectHost(host);
     await act(async () => {
       root.render(<App />);
@@ -56,8 +57,8 @@ describe('director interface (browser mode)', () => {
     });
     expect(useStore.getState().world).toBeTruthy();
     const nav = el.querySelectorAll('nav button');
-    expect(nav.length).toBe(7);
-    expect([...nav].map((b) => b.textContent)).toEqual(['Facility', 'People', 'Experiments', 'Cameras', 'Log', 'Build', 'Settings']);
+    expect(nav.length).toBe(6);
+    expect([...nav].map((b) => b.textContent)).toEqual(['Facility', 'Experiments', 'Cameras', 'Log', 'Library', 'Settings']);
     for (const b of nav) {
       click(b);
       expect(el.textContent!.length).toBeGreaterThan(50);
@@ -68,17 +69,20 @@ describe('director interface (browser mode)', () => {
       }
       click(b);
     }
-    // People: the gallery has the doctor and twenty-five others.
-    click(nav[1]);
-    const add = byText('button', '+ Add from the gallery');
-    expect(add).toBeTruthy();
-    click(add!);
+    // Library: characters first, the doctor and twenty-five others; picking one arms placement.
+    click(nav[4]);
     expect(el.querySelectorAll('.look-gallery button').length).toBe(26);
     click(el.querySelector('.look-gallery button')!);
-    expect((el.querySelector('.editor input.text') as HTMLInputElement).value).toBe('Elias');
-    click(nav[1]);
+    expect(useEditor.getState().character?.name).toContain('Elias');
+    expect(el.querySelector('.place-bar')?.textContent).toContain('Elias');
+    act(() => useEditor.getState().cancel());
+    // Design your own opens the character editor.
+    click(nav[4]);
+    click(byText('button', '+ Design your own')!);
+    expect(el.querySelector('.editor input.text')).toBeTruthy();
+    act(() => useStore.getState().openSection(null));
     // Experiments: a template sets up a draft with people already chosen.
-    click(nav[2]);
+    click(nav[1]);
     click(el.querySelector('.tpl-card')!);
     await act(async () => {
       await new Promise((r) => setTimeout(r, 100));
@@ -86,7 +90,7 @@ describe('director interface (browser mode)', () => {
     const ex = useStore.getState().world!.experiments[0];
     expect(ex.participants.length).toBeGreaterThan(0);
     expect(el.textContent).toContain('Start experiment and watch');
-    click(nav[2]);
+    click(nav[1]);
     expect(errors).toEqual([]);
   });
 

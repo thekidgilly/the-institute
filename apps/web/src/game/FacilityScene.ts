@@ -745,7 +745,8 @@ export class FacilityScene extends Phaser.Scene {
     const span = Math.min(cam.width, cam.height) / (cam.zoom * SPAN_PX);
     const mode = this.wall?.active ? (vis.building === 'exterior' ? 'exterior' : 'interior') : vis.building;
     let target: number;
-    if (mode === 'interior' || useEditor.getState().active) target = 0;
+    // Placing or moving something needs to see inside.
+    if (mode === 'interior' || this.mapEditor?.placing || useEditor.getState().selectedId) target = 0;
     else if (mode === 'exterior' || mode === 'dynamic') target = 1;
     else if (this.rig.on && this.rig.presetId) target = EXTERIOR_PRESETS.has(this.rig.presetId) ? 1 : 0;
     else target = Phaser.Math.Clamp((span - 100) / 30, 0, 1);
@@ -1053,11 +1054,11 @@ export class FacilityScene extends Phaser.Scene {
       if (this.mapEditor.active) {
         const wp = cam().getWorldPoint(p.x, p.y);
         const owned = this.mapEditor.move(wp.x, wp.y);
-        this.hoverTile?.setVisible(false);
+        if (this.mapEditor.placing) this.hoverTile?.setVisible(false);
         if (owned && this.editing) return;
       }
       const t = this.tileAt(p.x, p.y);
-      if (this.hoverTile && this.floor && !this.mapEditor.active) {
+      if (this.hoverTile && this.floor && !this.mapEditor.placing) {
         const k = this.floor.tiles[t.y * this.floor.width + t.x];
         const ok = t.x >= 0 && t.y >= 0 && t.x < this.floor.width && t.y < this.floor.height && (k === TILE.FLOOR || k === TILE.HALL || k === TILE.DOOR);
         this.hoverTile.setVisible(ok && !this.drag.moved && !this.rig.on && this.roofAlpha < 0.5).setPosition(t.x * T, t.y * T);
@@ -1093,7 +1094,9 @@ export class FacilityScene extends Phaser.Scene {
         this.time.delayedCall(0, () => (this.drag.moved = false));
         return;
       }
-      if (this.mapEditor.active && !wasDrag && !this.rig.on) {
+      // A tap on a person goes to the person, unless something is being placed.
+      const onPerson = over.length > 0 && over.some((o) => o instanceof Phaser.GameObjects.Sprite);
+      if (this.mapEditor.active && !wasDrag && !this.rig.on && (this.mapEditor.placing || !onPerson)) {
         const wp = cam().getWorldPoint(p.x, p.y);
         if (this.mapEditor.up(wp.x, wp.y)) return;
       }

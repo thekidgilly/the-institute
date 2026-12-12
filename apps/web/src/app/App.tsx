@@ -10,7 +10,9 @@ import { CharactersSection } from './sections/CharactersSection';
 import { FacilitySection } from './sections/FacilitySection';
 import { ExperimentsSection } from './sections/ExperimentsSection';
 import { StudioSection } from './sections/StudioSection';
-import { EditorSection } from './sections/EditorSection';
+import { LibrarySection, useEditorKeys } from './sections/LibrarySection';
+import { ItemPanel, PlaceBar } from './ItemPanel';
+import { useEditor } from '../store/editor';
 import { StudioFrame } from './StudioFrame';
 import { useStudio } from '../store/studio';
 import { SurveillanceWall } from './SurveillanceWall';
@@ -26,11 +28,11 @@ import { SettingsSection } from './sections/SettingsSection';
 
 const TITLES: Record<SectionId, string> = {
   facility: 'Facility',
-  people: 'People',
+  people: 'Character',
   experiments: 'Experiments',
   cameras: 'Cameras',
   log: 'Log',
-  editor: 'Build · map editor',
+  editor: 'Library',
   settings: 'Settings',
 };
 
@@ -47,7 +49,7 @@ function SectionBody({ id }: { id: SectionId }) {
     case 'log':
       return <LogSection />;
     case 'editor':
-      return <EditorSection />;
+      return <LibrarySection />;
     case 'settings':
       return <SettingsSection />;
   }
@@ -79,6 +81,21 @@ export function App() {
   const streamOpen = !!world && !wallOpen && (camOpen || (inStudio && studioMode === 'streamcam'));
   const frameOn = !!world && !wallOpen && !streamOpen && inStudio && (framing || recording);
 
+  const itemSelected = useEditor((s) => !!s.selectedId);
+  const replacing = useEditor((s) => s.replacing);
+  useEditorKeys();
+  // Map editing (tap a piece, place from the Library) pauses while a camera view owns the screen.
+  const editable = !wallOpen && !streamOpen && !cine;
+  useEffect(() => {
+    useEditor.getState().setActive(editable);
+  }, [editable]);
+  // Tapping a person or room closes a piece's settings; leaving the Library ends a replace.
+  useEffect(() => {
+    if (selection) useEditor.getState().select(null);
+  }, [selection]);
+  useEffect(() => {
+    if (section !== 'editor') useEditor.getState().setReplacing(false);
+  }, [section]);
   useEffect(() => {
     useSurveillance.getState().setOpen(wallOpen);
   }, [wallOpen]);
@@ -132,7 +149,7 @@ export function App() {
         {!world && <div className="loading">{connection === 'offline' ? 'Waiting for the Institute server…' : 'Establishing link to Level B-3…'}</div>}
         {connection === 'offline' && <div className="banner">{detail ?? 'Connection lost.'}</div>}
         {section && (
-          <Panel title={TITLES[section]} code={`SECTION ${SECTIONS.findIndex((s) => s.id === section) + 1} OF ${SECTIONS.length}`} onClose={() => setSection(section)}>
+          <Panel title={TITLES[section]} code={section === 'people' ? 'NEW OR EDITED CHARACTER' : `SECTION ${SECTIONS.findIndex((s) => s.id === section) + 1} OF ${SECTIONS.length}`} onClose={() => setSection(section)}>
             <SectionBody id={section} />
           </Panel>
         )}
@@ -152,7 +169,8 @@ export function App() {
         )}
         {!wallOpen && !streamOpen && <TapHint />}
         {!wallOpen && !streamOpen && !(cine && hideUi) && <WatchHud />}
-        <Inspector />
+        {itemSelected && !selection ? !(replacing && section === 'editor') && <ItemPanel /> : <Inspector />}
+        {!wallOpen && !streamOpen && <PlaceBar />}
         {!wallOpen && !streamOpen && !(cine && hideUi) && <ViewSwitch shifted={!!section} />}
         {!wallOpen && <div className="hint hide-sm">Drag to pan · scroll to zoom · click a person or room · space to pause</div>}
       </main>

@@ -36,6 +36,12 @@ export class MapEditor {
     return useEditor.getState().active;
   }
 
+  /** Placing something or painting walls (the map's own tap actions pause meanwhile). */
+  get placing(): boolean {
+    const st = useEditor.getState();
+    return st.active && st.tool !== 'select';
+  }
+
   private art(o: Pick<FacilityObject, 'type' | 'x' | 'y' | 'w' | 'h' | 'variant' | 'sprite' | 'roomId' | 'id'>) {
     const obj = { floorId: '', blocking: true, spots: [], ...o } as FacilityObject;
     const art = paintFrontObject(obj);
@@ -45,8 +51,12 @@ export class MapEditor {
     return { art, key };
   }
 
-  /** The front-most piece whose picture is under this world point (by its painted pixels). */
-  objectAt(wx: number, wy: number): FacilityObject | null {
+  /**
+   * The front-most piece whose picture is under this world point (by its painted pixels). With
+   * `solid`, only standing pieces hit by a painted pixel count (a tap on a rug or bare floor is a
+   * tap on the room).
+   */
+  objectAt(wx: number, wy: number, solid = false): FacilityObject | null {
     const f = this.host.facility();
     if (!f) return null;
     let best: FacilityObject | null = null;
@@ -61,6 +71,7 @@ export class MapEditor {
       if (lx < 0 || ly < 0 || lx >= art.base.width || ly >= art.base.height) continue;
       const a = art.base.getContext('2d', { willReadFrequently: true })!.getImageData(lx, ly, 1, 1).data[3];
       const inFoot = wx >= o.x * T && wx < (o.x + o.w) * T && wy >= o.y * T && wy < (o.y + o.h) * T;
+      if (solid && (!a || isFlatObject(o))) continue;
       if (!a && !inFoot) continue;
       // Standing pieces win over flat ones (rugs, circles); then the one nearest the viewer.
       const score = (isFlatObject(o) ? 0 : 1000) + (a ? 100 : 0) + o.y + o.h;
@@ -142,23 +153,46 @@ export class MapEditor {
       if (o && (o.x !== d.x || o.y !== d.y)) void this.send({ op: 'move', id: d.id, x: d.x, y: d.y });
       return true;
     }
+    if (st.tool === 'place' && st.character) {
+      void this.placeCharacter(tx, ty);
+      return true;
+    }
     if (st.tool === 'place' && st.item) {
       const it = st.item;
       const p = this.placeAt(tx, ty, it.w, it.h);
-      void this.send({ op: 'add', object: { type: it.type, x: p.x, y: p.y, w: it.w, h: it.h, variant: it.variant, sprite: it.sprite, label: it.licensed ? it.name : undefined } });
+      void this.send({ op: 'add', object: { type: it.type, x: p.x, y: p.y, w: it.w, h: it.h, variant: it.variant, sprite: it.sprite, label: it.licensed ? it.name : undefined } }).then((ok) => {
+        if (ok) useEditor.getState().cancel();
+      });
       return true;
     }
-    if (st.tool === 'erase') {
-      const o = this.objectAt(wx, wy);
-      if (o) void this.send({ op: 'remove', id: o.id });
+    // Select: a tap on a piece opens its settings; anywhere else goes on to the room or person.
+    const o = this.objectAt(wx, wy, true);
+    if (o) {
+      st.select(o.id);
+      useStore.getState().select(null);
       return true;
     }
-    if (st.tool === 'select') {
-      const o = this.objectAt(wx, wy);
-      st.select(o?.id ?? null);
-      return true;
+    if (st.selectedId) st.select(null);
+    return false;
+  }
+
+  /** Bring the chosen library character into the room that was tapped, then open their settings. */
+  private async placeCharacter(tx: number, ty: number): Promise<void> {
+    const st = useEditor.getState();
+    const f = this.host.facility();
+    const c = st.character;
+    if (!f || !c) return;
+    const fl = f.floors[0];
+    const area = tx >= 0 && ty >= 0 && tx < fl.width && ty < fl.height ? fl.areas[ty * fl.width + tx] : '';
+    const room = f.rooms.find((r) => r.id === area);
+    if (!room) {
+      st.setHint('Tap inside a room to bring them in.');
+      return;
     }
-    return true;
+    const r = await useStore.getState().run({ type: 'createCharacter', draft: c.draft, roomId: room.id }, `${c.name} enters ${room.name}`);
+    if (!r.ok) return;
+    useEditor.getState().cancel();
+    if (r.createdId) useStore.getState().select({ kind: 'character', id: r.createdId });
   }
 
   private paint(tx: number, ty: number, tool: 'wall' | 'floor'): void {
@@ -238,13 +272,13 @@ export class MapEditor {
       g.lineStyle(1, 0xe8b838, 1).strokeRect(sel.x * T - art.ox * k + 0.5, sel.y * T - art.oy * k + 0.5, art.base.width * k - 1, art.base.height * k - 1);
       g.lineStyle(1, 0xe8b838, 0.5).strokeRect(sel.x * T + 0.5, sel.y * T + 0.5, sel.w * T - 1, sel.h * T - 1);
     }
-    if (st.tool === 'wall' || st.tool === 'floor' || st.tool === 'erase') {
+    if (st.tool === 'wall' || st.tool === 'floor') {
       const fl = f.floors[0];
       const t = this.last;
       if (t.x >= 0 && t.y >= 0 && t.x < fl.width && t.y < fl.height) {
         const code = fl.tiles[t.y * fl.width + t.x];
-        const can = st.tool === 'erase' ? true : st.tool === 'wall' ? code === TILE.FLOOR || code === TILE.HALL : code === TILE.WALL;
-        g.lineStyle(1, can ? (st.tool === 'erase' ? BAD : OK) : 0x8a8a94, 1).strokeRect(t.x * T + 0.5, t.y * T + 0.5, T - 1, T - 1);
+        const can = st.tool === 'wall' ? code === TILE.FLOOR || code === TILE.HALL : code === TILE.WALL;
+        g.lineStyle(1, can ? OK : 0x8a8a94, 1).strokeRect(t.x * T + 0.5, t.y * T + 0.5, T - 1, T - 1);
       }
     }
   }

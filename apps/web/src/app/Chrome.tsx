@@ -9,19 +9,18 @@ const ICONS: Record<SectionId, ReactNode> = {
   people: <path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a7 7 0 0 1 14 0v1M17 11a3 3 0 1 0 0-6M22 21v-1a5 5 0 0 0-4-4.9" />,
   experiments: <path d="M9 3h6M10 3v6L4 19a1.5 1.5 0 0 0 1.3 2h13.4a1.5 1.5 0 0 0 1.3-2L14 9V3M7 15h10" />,
   cameras: <path d="M3 6h13v12H3zM16 10l5-3v10l-5-3M7 3l2 3M12 3l-2 3" />,
-  editor: <path d="M3 21h18M5 21V10h6v11M11 14h8v7M7 13h2M7 16h2M14 17h2M14 7l3-4 3 4-3 4zM17 11v3" />,
+  editor: <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM17 14v6M14 17h6" />,
   log: <path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4" />,
   settings: <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />,
 };
 
-/** Seven sections: the map and its controls, people, experiments, every camera, the record, the map editor, settings. */
+/** Six sections: the map and its controls, experiments, every camera, the record, the Library (everything to add, people included), settings. People are edited by tapping them on the map. */
 export const SECTIONS: { id: SectionId; label: string }[] = [
   { id: 'facility', label: 'Facility' },
-  { id: 'people', label: 'People' },
   { id: 'experiments', label: 'Experiments' },
   { id: 'cameras', label: 'Cameras' },
   { id: 'log', label: 'Log' },
-  { id: 'editor', label: 'Build' },
+  { id: 'editor', label: 'Library' },
   { id: 'settings', label: 'Settings' },
 ];
 

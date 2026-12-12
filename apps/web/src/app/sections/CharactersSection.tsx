@@ -10,6 +10,8 @@ import { CharacterEditor, LookGallery } from '../CharacterEditor';
 const useEditing = create<{ id: string | null; preset?: CharacterDraft; gallery: boolean }>(() => ({ id: null, gallery: false }));
 export function openEditor(id: string | 'new', preset?: CharacterDraft): void {
   useEditing.setState({ id, preset, gallery: false });
+  // The editor takes the screen; the person's details come back when it is saved.
+  useStore.getState().select(null);
   useStore.getState().openSection('people');
 }
 
@@ -34,6 +36,7 @@ export function CharactersSection() {
         preset={preset}
         onDone={(id) => {
           useEditing.setState({ id: null, preset: undefined });
+          useStore.getState().openSection(null);
           if (id) select({ kind: 'character', id });
         }}
       />

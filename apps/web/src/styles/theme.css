@@ -600,3 +600,15 @@ html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%
   .panel:has(.editor-body) { top: auto !important; bottom: var(--tabbar, 0px); height: 40%; max-height: 40%; border-top: 1px solid #000; }
   .editor-body > p.muted:first-child { display: none; }
 }
+
+/* ---- Library, piece settings and the placing bar ---- */
+.library .look-gallery { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); }
+.library .look-gallery img { width: 60px; height: 102px; }
+.lib-item > span:first-child:not(:last-child) { line-height: 64px; height: 64px; }
+.item-head { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
+.item-head img { width: 64px; height: 64px; image-rendering: pixelated; flex: none; background: #101410; outline: 1px solid var(--line-2); }
+.pad { display: grid; grid-template-columns: repeat(3, 46px); gap: 4px; justify-content: start; }
+.pad .btn { min-height: 38px; }
+.place-bar { position: absolute; left: 50%; transform: translateX(-50%); top: 52px; z-index: 30; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 20px); padding: 7px 8px 7px 12px; font-size: 12px; background: rgba(12,14,11,0.95); border: 1px solid #000; outline: 1px solid var(--amber-2); box-shadow: 0 10px 30px rgba(0,0,0,0.6); }
+.place-bar .grow { flex: 1; min-width: 0; }
+.place-bar .warn { color: var(--red-2); font-weight: 400; }
