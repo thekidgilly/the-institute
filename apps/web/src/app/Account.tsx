@@ -4,7 +4,7 @@
  */
 import { useState } from 'react';
 import { playOffline, resolveConflict, signIn, signOut, signUp, syncNow, useCloud } from '../cloud/cloud';
-import { apply, check, useUpdates } from '../cloud/updates';
+import { apply, check, openApk, useUpdates } from '../cloud/updates';
 import { SectionTitle } from './components/ui';
 import { BRAND } from '../brand/assets';
 
@@ -113,8 +113,13 @@ export function AccountSettings() {
           Check for updates
         </button>
         <button className="btn primary" disabled={up.status !== 'available' && up.status !== 'ready'} onClick={() => void apply(() => syncNow(true))}>
-          {up.status === 'downloading' ? 'Downloading…' : 'Update now'}
+          {up.status === 'downloading' ? `Downloading… ${up.percent}%` : 'Update now'}
         </button>
+        {up.native && (
+          <button className="btn" onClick={openApk} title="Download and install the newest full app">
+            Download the full app
+          </button>
+        )}
       </div>
     </>
   );
@@ -144,11 +149,17 @@ export function CloudBanners() {
           <span>
             {up.status === 'ready' && up.native ? 'Update ' : 'New version '}
             <b>{up.latest.version}</b>
-            {up.status === 'ready' && up.native ? ' is downloaded. It installs next time you open the app, or now.' : up.status === 'downloading' ? ' is downloading…' : ' is ready.'}
+            {up.status === 'ready' && up.native ? ' is downloaded. It installs next time you open the app, or now.' : up.status === 'downloading' ? ` is downloading… ${up.percent}%` : ' is ready.'}
+            {up.fallback && up.native && <span className="small warn"> The in-app update did not finish. Install the full app instead (your facility is kept).</span>}
           </span>
           <button className="btn primary" disabled={up.status === 'downloading'} onClick={() => void apply(() => syncNow(true))}>
             {up.status === 'downloading' ? 'Updating…' : 'Update'}
           </button>
+          {up.fallback && up.native && (
+            <button className="btn" onClick={openApk}>
+              Get the new app
+            </button>
+          )}
           <button className="btn" onClick={() => setHidden(up.latest!.version)}>
             Later
           </button>

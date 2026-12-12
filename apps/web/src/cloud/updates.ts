@@ -27,9 +27,49 @@ interface UpdateState {
   status: 'idle' | 'checking' | 'available' | 'downloading' | 'ready' | 'current' | 'error';
   message: string;
   checkedAt: number;
+  /** Download progress 0..100 while fetching an update in the app. */
+  percent: number;
+  /** The in-app update failed or stalled: offer the full app download instead. */
+  fallback: boolean;
 }
 
-export const useUpdates = create<UpdateState>(() => ({ native: false, current: APP_VERSION, latest: null, status: 'idle', message: '', checkedAt: 0 }));
+export const useUpdates = create<UpdateState>(() => ({ native: false, current: APP_VERSION, latest: null, status: 'idle', message: '', checkedAt: 0, percent: 0, fallback: false }));
+
+/** The latest APK, always the newest build: installing it over the app keeps the facility. */
+export const APK_URL = new URL('download/the-institute.apk', UPDATE_BASE).toString();
+
+/** Open the latest APK in the phone's browser (Android then offers to install it). */
+export function openApk(): void {
+  // In the app, leaving for another site opens the phone's browser, which downloads the APK.
+  window.location.href = APK_URL;
+}
+
+const STALL_MS = 45_000;
+
+/** Download a bundle with progress, failing if it stalls (some phones never finish otherwise). */
+async function downloadBundle(latest: Latest): Promise<{ id: string }> {
+  const u = await updater();
+  let last = Date.now();
+  const sub = await u.addListener('download', (e: { percent: number }) => {
+    last = Date.now();
+    useUpdates.setState({ percent: Math.round(e.percent) });
+  });
+  try {
+    const job = u.download({ url: new URL(latest.url, UPDATE_BASE).toString(), version: latest.version });
+    const watchdog = new Promise<never>((_, reject) => {
+      const t = setInterval(() => {
+        if (Date.now() - last > STALL_MS) {
+          clearInterval(t);
+          reject(new Error('The download stalled.'));
+        }
+      }, 2000);
+      void job.finally(() => clearInterval(t));
+    });
+    return await Promise.race([job, watchdog]);
+  } finally {
+    void sub.remove();
+  }
+}
 
 const isNative = () => !!(window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
 
@@ -99,15 +139,15 @@ let stagedId = '';
 async function stage(latest: Latest): Promise<void> {
   if (staged === latest.version) return;
   try {
-    useUpdates.setState({ status: 'downloading', message: '' });
+    useUpdates.setState({ status: 'downloading', message: '', percent: 0 });
     const u = await updater();
-    const bundle = await u.download({ url: new URL(latest.url, UPDATE_BASE).toString(), version: latest.version });
+    const bundle = await downloadBundle(latest);
     await u.next({ id: bundle.id });
     staged = latest.version;
     stagedId = bundle.id;
     useUpdates.setState({ status: 'ready', message: '' });
   } catch (e) {
-    useUpdates.setState({ status: 'available', message: (e as Error).message });
+    useUpdates.setState({ status: 'available', message: (e as Error).message, fallback: true });
   }
 }
 
@@ -128,12 +168,11 @@ export async function apply(beforeReload?: () => Promise<void>): Promise<void> {
       await u.set({ id: stagedId }); // reloads into the new version
       return;
     }
-    useUpdates.setState({ status: 'downloading', message: '' });
-    const url = new URL(latest.url, UPDATE_BASE).toString();
-    const bundle = await u.download({ url, version: latest.version });
+    useUpdates.setState({ status: 'downloading', message: '', percent: 0 });
+    const bundle = await downloadBundle(latest);
     useUpdates.setState({ status: 'ready' });
     await u.set({ id: bundle.id }); // reloads into the new version
   } catch (e) {
-    useUpdates.setState({ status: 'error', message: (e as Error).message });
+    useUpdates.setState({ status: 'available', message: (e as Error).message, fallback: true });
   }
 }

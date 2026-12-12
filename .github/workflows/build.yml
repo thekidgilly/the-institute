@@ -60,7 +60,7 @@ jobs:
           mkdir -p site
           cp -r apps/web/dist-standalone/. site/
           mkdir -p site/updates site/download
-          (cd apps/web/dist-standalone && zip -qr "$GITHUB_WORKSPACE/site/updates/$APP_VERSION.zip" .)
+          (cd apps/web/dist-standalone && zip -qrD -X "$GITHUB_WORKSPACE/site/updates/$APP_VERSION.zip" .)
           cp "the-institute-$APP_VERSION.apk" site/download/the-institute.apk
           MSG=$(git log -1 --pretty=%s | head -c 140 | sed 's/"/\\"/g')
           printf '{"version":"%s","url":"updates/%s.zip","date":"%s","notes":"%s"}\n' "$APP_VERSION" "$APP_VERSION" "$(date -u +%FT%TZ)" "$MSG" > site/updates/latest.json
