@@ -81,7 +81,8 @@ jobs:
           MSG=$(git log -1 --pretty=%s | head -c 140 | sed 's/"/\\"/g')
           # The in-app updater verifies each bundle against its SHA-256 and refuses one without it.
           SUM=$(sha256sum "site/updates/$APP_VERSION.zip" | cut -d' ' -f1)
-          printf '{"version":"%s","url":"updates/%s.zip","checksum":"%s","date":"%s","notes":"%s"}\n' "$APP_VERSION" "$APP_VERSION" "$SUM" "$(date -u +%FT%TZ)" "$MSG" > site/updates/latest.json
+          SIZE=$(stat -c %s "site/updates/$APP_VERSION.zip")
+          printf '{"version":"%s","url":"updates/%s.zip","checksum":"%s","size":%s,"date":"%s","notes":"%s"}\n' "$APP_VERSION" "$APP_VERSION" "$SUM" "$SIZE" "$(date -u +%FT%TZ)" "$MSG" > site/updates/latest.json
           touch site/.nojekyll
           cat site/updates/latest.json
 

@@ -1,12 +1,20 @@
 /**
  * App updates. Every push to the GitHub repository rebuilds the game and publishes it with a
- * version file (`updates/latest.json`) and a zip of the web bundle.
+ * version file (`updates/latest.json`: version, zip, SHA-256 and size) and a zip of the web bundle.
  *
- * - In the Android app, a new version downloads by itself and installs the next time the app
- *   starts; "Update now" switches to it at once (no reinstall). If a new bundle fails to start,
- *   the updater falls back to the previous one.
- * - On the desktop site the new version is already online; "Update" just reloads the page.
+ * In the Android app the update is done here, in plain code we control, with no updater plugin:
+ *  1. fetch the zip from GitHub Pages, showing real progress, and stop if it stalls;
+ *  2. check its SHA-256 against latest.json;
+ *  3. unzip it and write the files into the app's own storage (`files/updates/<version>/`);
+ *  4. point the app's web view at that folder (Capacitor's built-in WebView.setServerBasePath),
+ *     which reloads into the new version at once.
+ * The new version makes itself the one the app opens with once it has started (persistServerBasePath),
+ * so a bundle that fails to start is never kept. Installing a new APK always starts from the APK's
+ * own files again (Capacitor ignores the saved folder after a new install).
+ *
+ * On the desktop site the new version is already online; "Update" just reloads the page.
  */
+import { Capacitor, WebView } from '@capacitor/core';
 import { create } from 'zustand';
 
 declare const __APP_VERSION__: string;
@@ -18,8 +26,10 @@ export interface Latest {
   url: string;
   date?: string;
   notes?: string;
-  /** SHA-256 of the zip (hex). The updater refuses a bundle without it. */
+  /** SHA-256 of the zip (hex). */
   checksum?: string;
+  /** Size of the zip in bytes (for progress when the server sends no length). */
+  size?: number;
 }
 
 interface UpdateState {
@@ -29,79 +39,50 @@ interface UpdateState {
   status: 'idle' | 'checking' | 'available' | 'downloading' | 'ready' | 'current' | 'error';
   message: string;
   checkedAt: number;
-  /** Download progress 0..100 while fetching an update in the app. */
+  /** Progress 0..100 while fetching and installing an update in the app. */
   percent: number;
+  /** What the update is doing right now (shown under the bar). */
+  step: string;
 }
 
-export const useUpdates = create<UpdateState>(() => ({ native: false, current: APP_VERSION, latest: null, status: 'idle', message: '', checkedAt: 0, percent: 0 }));
+export const useUpdates = create<UpdateState>(() => ({ native: false, current: APP_VERSION, latest: null, status: 'idle', message: '', checkedAt: 0, percent: 0, step: '' }));
 
-const STALL_MS = 60_000;
+const PENDING_KEY = 'institute.update.pending';
+const STALL_MS = 30_000;
 
-/** Download a bundle with progress, failing if it stalls (some phones never finish otherwise). */
-let inflight: { version: string; job: Promise<{ id: string }> } | null = null;
-
-/** One download per version: the background stage and the Update button share it. */
-function downloadBundle(latest: Latest): Promise<{ id: string }> {
-  if (inflight?.version === latest.version) return inflight.job;
-  const job = fetchBundle(latest).finally(() => {
-    if (inflight?.job === job) inflight = null;
-  });
-  inflight = { version: latest.version, job };
-  return job;
+interface Pending {
+  version: string;
+  path: string;
 }
 
-async function fetchBundle(latest: Latest): Promise<{ id: string }> {
-  const u = await updater();
-  // Already downloaded (an earlier try that finished, or a half-finished one): use it, or clear it out.
+function readPending(): Pending | null {
   try {
-    const { bundles } = await u.list();
-    for (const b of bundles as { id: string; version: string; status: string }[]) {
-      if (b.version !== latest.version) continue;
-      if (b.status === 'success' || b.status === 'pending') return { id: b.id };
-      await u.delete({ id: b.id }).catch(() => undefined);
-    }
+    const raw = localStorage.getItem(PENDING_KEY);
+    return raw ? (JSON.parse(raw) as Pending) : null;
   } catch {
-    /* older plugin: just download */
+    return null;
   }
-  // The updater verifies every bundle against its SHA-256 and rejects a download without one (this
-  // is why earlier versions sat at 0%: the download was refused before it started).
-  if (!latest.checksum) throw new Error('This update has no checksum. Try again in a few minutes.');
-  let last = Date.now();
-  const sub = await u.addListener('download', (e: { percent: number }) => {
-    last = Date.now();
-    useUpdates.setState({ percent: Math.max(useUpdates.getState().percent, Math.round(e.percent)) });
-  });
+}
+
+function writePending(p: Pending | null): void {
   try {
-    const job = u.download({ url: new URL(latest.url, UPDATE_BASE).toString(), version: latest.version, checksum: latest.checksum });
-    const watchdog = new Promise<never>((_, reject) => {
-      const t = setInterval(() => {
-        if (Date.now() - last > STALL_MS) {
-          clearInterval(t);
-          reject(new Error('The download stalled.'));
-        }
-      }, 2000);
-      void job.finally(() => clearInterval(t));
-    });
-    return await Promise.race([job, watchdog]);
-  } finally {
-    void sub.remove();
+    if (p) localStorage.setItem(PENDING_KEY, JSON.stringify(p));
+    else localStorage.removeItem(PENDING_KEY);
+  } catch {
+    /* storage unavailable */
   }
 }
 
-/** A short reason for a failed update, without the plugin's stack noise. */
-function friendly(e: unknown): string {
-  const m = (e as Error)?.message || String(e);
-  if (/stalled/i.test(m)) return 'The download stalled. Check your connection and tap Update again.';
-  if (/checksum/i.test(m)) return 'The update did not verify. Tap Update again.';
-  if (/network|connect|host|timeout/i.test(m)) return 'No connection to the update server. Tap Update again.';
-  return `The update did not finish (${m.slice(0, 80)}). Tap Update again.`;
-}
+const isNative = () => {
+  try {
+    return Capacitor.isNativePlatform();
+  } catch {
+    return false;
+  }
+};
 
-const isNative = () => !!(window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
-
-async function updater() {
-  const m = await import('@capgo/capacitor-updater');
-  return m.CapacitorUpdater;
+async function fs() {
+  return import('@capacitor/filesystem');
 }
 
 /** Newer by dotted numbers (1.0.12 > 1.0.9); any difference counts when not numeric. */
@@ -117,19 +98,36 @@ export function isNewer(latest: string, current: string): boolean {
   return false;
 }
 
+/** A short reason for a failed update. */
+function friendly(e: unknown): string {
+  const m = (e as Error)?.message || String(e);
+  if (/stalled/i.test(m)) return 'The download stalled. Check your connection and tap Try again.';
+  if (/checksum|verify/i.test(m)) return 'The download did not verify. Tap Try again.';
+  if (/fetch|network|failed to load|connect/i.test(m)) return 'No connection to the update server. Tap Try again.';
+  return `The update did not finish (${m.slice(0, 90)}). Tap Try again.`;
+}
+
+const set = (p: Partial<UpdateState>) => useUpdates.setState(p);
+
 export async function init(): Promise<void> {
   const native = isNative();
-  useUpdates.setState({ native });
+  set({ native, current: APP_VERSION });
   if (native) {
     try {
-      const u = await updater();
-      // Tell the updater this bundle started fine, so it does not roll back.
-      await u.notifyAppReady();
-      const cur = await u.current();
-      const v = cur.bundle?.version && cur.bundle.version !== 'builtin' ? cur.bundle.version : APP_VERSION;
-      useUpdates.setState({ current: v });
+      const { path } = await WebView.getServerBasePath();
+      const pending = readPending();
+      // An update downloaded last time and not switched to yet: switch now (this reloads the app).
+      if (pending && isNewer(pending.version, APP_VERSION) && pending.path !== path) {
+        writePending(null);
+        await WebView.setServerBasePath({ path: pending.path });
+        return;
+      }
+      if (pending && !isNewer(pending.version, APP_VERSION)) writePending(null);
+      // Running a downloaded version: once it has been up a few seconds, open with it from now on.
+      if (path && path.includes('/updates/')) setTimeout(() => void WebView.persistServerBasePath().catch(() => undefined), 8000);
+      setTimeout(() => void cleanup(path), 15000);
     } catch {
-      /* plugin missing in this build */
+      /* web view plugin unavailable: just check */
     }
   }
   if (APP_VERSION === 'dev' && !native) return;
@@ -140,65 +138,158 @@ export async function init(): Promise<void> {
   });
 }
 
+let job: Promise<Pending> | null = null;
+let jobVersion = '';
+
 export async function check(): Promise<void> {
   const st = useUpdates.getState();
-  if (st.status === 'downloading' || inflight) return;
-  useUpdates.setState({ status: 'checking', message: '' });
+  if (st.status === 'downloading' || job) return;
+  set({ status: 'checking', message: '' });
   try {
     const r = await fetch(new URL('updates/latest.json', UPDATE_BASE).toString() + `?t=${Date.now()}`, { cache: 'no-store' });
     if (!r.ok) throw new Error(`Update server answered ${r.status}`);
     const latest = (await r.json()) as Latest;
     const avail = isNewer(latest.version, useUpdates.getState().current);
-    if (avail && useUpdates.getState().status === 'ready' && staged === latest.version) return;
-    useUpdates.setState({ latest, status: avail ? 'available' : 'current', checkedAt: Date.now() });
-    // In the app, fetch it straight away and stage it: it installs the next time the app starts
-    // (or at once, from the banner).
-    if (avail && useUpdates.getState().native) void stage(latest);
+    const pending = readPending();
+    if (avail && pending?.version === latest.version) {
+      set({ latest, status: 'ready', checkedAt: Date.now(), percent: 100 });
+      return;
+    }
+    set({ latest, status: avail ? 'available' : 'current', checkedAt: Date.now() });
+    // In the app, fetch it straight away; it switches over when you tap Update (or next time it opens).
+    if (avail && useUpdates.getState().native) void download(latest).catch(() => undefined);
   } catch (e) {
-    useUpdates.setState({ status: 'error', message: (e as Error).message, checkedAt: Date.now() });
+    set({ status: 'error', message: friendly(e), checkedAt: Date.now() });
   }
 }
 
-let staged = '';
-let stagedId = '';
+/** Download, verify, unzip and store a version. One job per version: the background check and the
+ * Update button share it. */
+function download(latest: Latest): Promise<Pending> {
+  if (job && jobVersion === latest.version) return job;
+  jobVersion = latest.version;
+  set({ status: 'downloading', message: '', percent: 0, step: 'Connecting' });
+  job = install(latest)
+    .then((p) => {
+      writePending(p);
+      set({ status: 'ready', percent: 100, step: '' });
+      return p;
+    })
+    .catch((e) => {
+      set({ status: 'error', message: friendly(e), percent: 0, step: '' });
+      throw e;
+    })
+    .finally(() => {
+      job = null;
+    });
+  return job;
+}
 
-async function stage(latest: Latest): Promise<void> {
-  if (staged === latest.version) return;
+async function install(latest: Latest): Promise<Pending> {
+  const bytes = await fetchZip(latest);
+  set({ step: 'Verifying', percent: 82 });
+  if (latest.checksum) {
+    const sum = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer)))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+    if (sum !== latest.checksum.toLowerCase()) throw new Error('checksum mismatch');
+  }
+  set({ step: 'Unpacking', percent: 85 });
+  const { unzipSync } = await import('fflate');
+  const files = Object.entries(unzipSync(bytes)).filter(([name]) => !name.endsWith('/'));
+  if (!files.some(([name]) => name === 'index.html')) throw new Error('the update has no index.html');
+  const { Filesystem, Directory } = await fs();
+  const dir = `updates/${latest.version}`;
+  await Filesystem.rmdir({ path: dir, directory: Directory.Data, recursive: true }).catch(() => undefined);
+  let done = 0;
+  for (const [name, data] of files) {
+    await Filesystem.writeFile({ path: `${dir}/${name}`, data: toBase64(data), directory: Directory.Data, recursive: true });
+    done++;
+    set({ step: 'Installing', percent: 85 + Math.round((done / files.length) * 15) });
+  }
+  const { uri } = await Filesystem.getUri({ path: dir, directory: Directory.Data });
+  return { version: latest.version, path: decodeURIComponent(uri.replace(/^file:\/\//, '')) };
+}
+
+/** Fetch the zip with progress (0..80%), aborting if no bytes arrive for a while. */
+async function fetchZip(latest: Latest): Promise<Uint8Array> {
+  const ctrl = new AbortController();
+  let last = Date.now();
+  const watchdog = setInterval(() => {
+    if (Date.now() - last > STALL_MS) ctrl.abort();
+  }, 1000);
   try {
-    useUpdates.setState({ status: 'downloading', message: '', percent: 0 });
-    const u = await updater();
-    const bundle = await downloadBundle(latest);
-    await u.next({ id: bundle.id });
-    staged = latest.version;
-    stagedId = bundle.id;
-    useUpdates.setState({ status: 'ready', message: '' });
+    const res = await fetch(new URL(latest.url, UPDATE_BASE).toString() + `?t=${Date.now()}`, { cache: 'no-store', signal: ctrl.signal });
+    if (!res.ok || !res.body) throw new Error(`Update server answered ${res.status}`);
+    const total = Number(res.headers.get('content-length')) || latest.size || 0;
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let got = 0;
+    set({ step: 'Downloading' });
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      got += value.length;
+      last = Date.now();
+      const pct = total ? Math.min(80, Math.round((got / total) * 80)) : Math.min(78, Math.round(got / 50_000));
+      if (pct !== useUpdates.getState().percent) set({ percent: pct });
+    }
+    const out = new Uint8Array(got);
+    let o = 0;
+    for (const c of chunks) {
+      out.set(c, o);
+      o += c.length;
+    }
+    return out;
   } catch (e) {
-    useUpdates.setState({ status: 'error', message: friendly(e), percent: 0 });
+    if (ctrl.signal.aborted) throw new Error('The download stalled.');
+    throw e;
+  } finally {
+    clearInterval(watchdog);
   }
 }
 
-/** Apply the latest version: download and switch bundles in the app, reload on the web. */
+function toBase64(b: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+/** Remove downloaded versions other than the one running and the one waiting. */
+async function cleanup(running: string): Promise<void> {
+  try {
+    const { Filesystem, Directory } = await fs();
+    const keep = new Set([running, readPending()?.path].filter(Boolean) as string[]);
+    const { files } = await Filesystem.readdir({ path: 'updates', directory: Directory.Data });
+    for (const f of files) {
+      const { uri } = await Filesystem.getUri({ path: `updates/${f.name}`, directory: Directory.Data });
+      const p = decodeURIComponent(uri.replace(/^file:\/\//, ''));
+      if (![...keep].some((k) => k.replace(/\/$/, '') === p.replace(/\/$/, ''))) await Filesystem.rmdir({ path: `updates/${f.name}`, directory: Directory.Data, recursive: true }).catch(() => undefined);
+    }
+  } catch {
+    /* nothing downloaded yet */
+  }
+}
+
+/** Apply the latest version: in the app, download if needed and switch to it; on the web, reload. */
 export async function apply(beforeReload?: () => Promise<void>): Promise<void> {
-  const st = useUpdates.getState();
-  if (!st.latest) await check();
+  if (!useUpdates.getState().latest) await check();
   const latest = useUpdates.getState().latest;
   if (!latest) return;
-  await beforeReload?.().catch(() => undefined);
-  if (!st.native) {
+  if (!useUpdates.getState().native) {
+    await beforeReload?.().catch(() => undefined);
     location.reload();
     return;
   }
   try {
-    const u = await updater();
-    if (stagedId && staged === latest.version) {
-      await u.set({ id: stagedId }); // reloads into the new version
-      return;
-    }
-    useUpdates.setState({ status: 'downloading', message: '', percent: 0 });
-    const bundle = await downloadBundle(latest);
-    useUpdates.setState({ status: 'ready' });
-    await u.set({ id: bundle.id }); // reloads into the new version
+    const pending = readPending();
+    const target = pending?.version === latest.version ? pending : await download(latest);
+    await beforeReload?.().catch(() => undefined);
+    set({ step: 'Restarting' });
+    writePending(null);
+    await WebView.setServerBasePath({ path: target.path }); // reloads into the new version
   } catch (e) {
-    useUpdates.setState({ status: 'error', message: friendly(e), percent: 0 });
+    set({ status: 'error', message: friendly(e), percent: 0, step: '' });
   }
 }

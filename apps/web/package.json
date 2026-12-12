@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@capacitor/core": "^7.6.11",
-    "@capgo/capacitor-updater": "^7.53.0",
+    "@capacitor/filesystem": "^7.1.9",
     "@fontsource/barlow-condensed": "^5.1.0",
     "@fontsource/ibm-plex-mono": "^5.1.0",
     "@fontsource/inter": "^5.1.0",
@@ -20,6 +20,7 @@
     "@institute/shared": "0.1.0",
     "@institute/sim": "0.1.0",
     "@supabase/supabase-js": "^2.120.0",
+    "fflate": "^0.8.4",
     "phaser": "3.90.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

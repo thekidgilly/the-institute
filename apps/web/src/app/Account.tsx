@@ -114,7 +114,7 @@ export function AccountSettings() {
           Check for updates
         </button>
         <button className="btn primary" disabled={!(up.status === 'available' || up.status === 'ready' || (up.status === 'error' && pending))} onClick={() => void apply(() => syncNow(true))}>
-          {up.status === 'downloading' ? `Downloading… ${up.percent}%` : 'Update now'}
+          {up.status === 'downloading' ? `${up.step || 'Downloading'}… ${up.percent}%` : up.status === 'ready' ? 'Restart into it' : up.status === 'error' && pending ? 'Try again' : 'Update now'}
         </button>
       </div>
     </>
@@ -145,7 +145,7 @@ export function CloudBanners() {
           <span>
             {up.status === 'ready' && up.native ? 'Update ' : 'New version '}
             <b>{up.latest.version}</b>
-            {up.status === 'ready' && up.native ? ' is downloaded. It installs next time you open the app, or now.' : up.status === 'downloading' ? ` is downloading… ${up.percent}%` : ' is ready.'}
+            {up.status === 'ready' && up.native ? ' is downloaded. Tap Update to switch now (or it switches next time you open the app).' : up.status === 'downloading' ? ` · ${up.step || 'Downloading'}… ${up.percent}%` : ' is ready.'}
             {up.status === 'downloading' && (
               <span className="update-bar" aria-hidden>
                 <i style={{ width: `${Math.max(3, up.percent)}%` }} />

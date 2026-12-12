@@ -1,44 +1,80 @@
+// @vitest-environment jsdom
+import { createHash, randomBytes } from 'node:crypto';
+import { zipSync, strToU8 } from 'fflate';
 import { describe, expect, it, vi } from 'vitest';
 
-const calls: { download: unknown[]; next: unknown[] } = { download: [], next: [] };
-let listener: ((e: { percent: number }) => void) | null = null;
-const seen: number[] = [];
+// In-memory stand-ins for the Android app: the web view and the app's file storage.
+const written = new Map<string, string>();
+const web = { base: '/android_asset/public', setTo: [] as string[], persisted: 0 };
 
-vi.mock('@capgo/capacitor-updater', () => ({
-  CapacitorUpdater: {
-    list: async () => ({ bundles: [] }),
-    delete: async () => undefined,
-    addListener: async (_: string, cb: (e: { percent: number }) => void) => {
-      listener = cb;
-      return { remove: async () => undefined };
+vi.mock('@capacitor/core', () => ({
+  Capacitor: { isNativePlatform: () => true },
+  WebView: {
+    getServerBasePath: async () => ({ path: web.base }),
+    setServerBasePath: async ({ path }: { path: string }) => {
+      web.setTo.push(path);
     },
-    download: async (o: unknown) => {
-      calls.download.push(o);
-      for (const p of [0, 5, 40, 70, 100]) {
-        listener?.({ percent: p });
-        await new Promise((r) => setTimeout(r, 1));
-      }
-      return { id: 'bundle-1', version: '9.9.9' };
+    persistServerBasePath: async () => {
+      web.persisted++;
     },
-    next: async (o: unknown) => {
-      calls.next.push(o);
-    },
-    set: async () => undefined,
   },
 }));
 
-describe('in-app update download (Android)', () => {
-  it('passes the checksum, reports progress and stages the bundle', async () => {
-    const { check, useUpdates } = await import('../src/cloud/updates');
-    useUpdates.subscribe((s) => seen.push(s.percent));
+vi.mock('@capacitor/filesystem', () => ({
+  Directory: { Data: 'DATA' },
+  Filesystem: {
+    rmdir: async () => undefined,
+    writeFile: async ({ path, data }: { path: string; data: string }) => {
+      written.set(path, data);
+      return { uri: `file:///data/user/0/app/files/${path}` };
+    },
+    getUri: async ({ path }: { path: string }) => ({ uri: `file:///data/user/0/app/files/${path}` }),
+    readdir: async () => ({ files: [] }),
+  },
+}));
+
+const zip = zipSync({ 'index.html': strToU8('<!doctype html><title>new</title>'), 'assets/app.js': strToU8('console.log(1)'), 'brand/logo.png': new Uint8Array(randomBytes(20000)) });
+const sum = createHash('sha256').update(zip).digest('hex');
+
+function serve(latest: object, body: Uint8Array) {
+  globalThis.fetch = vi.fn(async (url: string | URL) => {
+    if (String(url).includes('latest.json')) return new Response(JSON.stringify(latest));
+    // Stream the zip in small chunks so progress moves.
+    const stream = new ReadableStream<Uint8Array>({
+      start(c) {
+        for (let i = 0; i < body.length; i += 1024) c.enqueue(body.subarray(i, i + 1024));
+        c.close();
+      },
+    });
+    return new Response(stream, { headers: { 'content-length': String(body.length) } });
+  }) as typeof fetch;
+}
+
+describe('in-app update (Android, no updater plugin)', () => {
+  it('downloads with progress, verifies, unpacks into app storage and switches the web view to it', async () => {
+    const { apply, check, useUpdates } = await import('../src/cloud/updates');
+    const seen = new Set<number>();
+    useUpdates.subscribe((s) => seen.add(s.percent));
     useUpdates.setState({ native: true, current: '1.0.1', status: 'idle' });
-    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({ version: '9.9.9', url: 'updates/9.9.9.zip', checksum: 'ab'.repeat(32) }))) as typeof fetch;
+    serve({ version: '9.9.9', url: 'updates/9.9.9.zip', checksum: sum, size: zip.length }, zip);
     await check();
     await vi.waitFor(() => expect(useUpdates.getState().status).toBe('ready'));
-    expect(calls.download[0]).toMatchObject({ version: '9.9.9', checksum: 'ab'.repeat(32) });
-    expect(String((calls.download[0] as { url: string }).url)).toMatch(/updates\/9\.9\.9\.zip$/);
-    expect(calls.next[0]).toEqual({ id: 'bundle-1' });
-    expect(seen).toContain(40);
+    expect([...seen].some((p) => p > 0 && p < 80)).toBe(true); // real download progress
     expect(useUpdates.getState().percent).toBe(100);
+    expect([...written.keys()].sort()).toEqual(['updates/9.9.9/assets/app.js', 'updates/9.9.9/brand/logo.png', 'updates/9.9.9/index.html']);
+    expect(atob(written.get('updates/9.9.9/index.html')!)).toContain('<title>new</title>');
+    await apply();
+    expect(web.setTo).toEqual(['/data/user/0/app/files/updates/9.9.9']);
+  });
+
+  it('refuses a download whose checksum does not match, and says so', async () => {
+    vi.resetModules();
+    const { check, useUpdates } = await import('../src/cloud/updates');
+    useUpdates.setState({ native: true, current: '1.0.1', status: 'idle' });
+    localStorage.clear();
+    serve({ version: '9.9.8', url: 'updates/9.9.8.zip', checksum: 'ab'.repeat(32) }, zip);
+    await check();
+    await vi.waitFor(() => expect(useUpdates.getState().status).toBe('error'));
+    expect(useUpdates.getState().message).toMatch(/did not verify/);
   });
 });
