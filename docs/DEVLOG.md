@@ -2,6 +2,11 @@
 
 Newest entries at the top.
 
+## 2026-12-12 — Licensed art pass and mini sprites
+
+- **Licensed art** (see `scripts/licensed/README.md`): craftpix trees for the whole forest, lawn, drive and courtyards (tinted darker); craftpix crystals as glowing lab specimens; craftpix guild hall bookshelves, tables, desks and vases in the library, archive and quarters; Modern Hospital props (reduced to map scale and outlined) for medical carts, oxygen, medicine cabinet, centrifuge/x-ray/lamp racks, vending and water. Files are never committed: atlas in the private Supabase bucket, fetched in CI with `LICENSED_ASSETS_TOKEN`; painted fallbacks without it. Gather tilesheets reviewed, not used (no license for use outside Gather).
+- **Mini sprites** (`mini` in `iso/isoCharacters.ts`), matching Mike's reference video: about 16x22 map pixels, a head half the height, three tones, one-pixel dark outline, bouncy walk; front, profile and back. Everyone wears everyday clothes (new `casual`, `jacket`); new `robe` and masks (`eye`, `plague`, `gas`, `porcelain`, `surgical`). The Head Doctor defaults to a hooded black robe with the gold all-seeing eye and the eye mask; six one-tap looks in his character screen. Existing saves change once per device.
+
 ## 2026-12-12 — Front-facing art finished, reference palette, chibi characters, lush forest, Kimi brain
 
 - **Reference palette everywhere.** Floors are slate-blue tiles with navy grout and a lit bevel (`refTile` in `front/building.ts`), each room tinted within that family; corridors are lighter, the cafeteria and clinic pale. Walls are light grey sci-fi panels with grey coping; furniture is cream over navy with red accents in every room (the wood and red-carpet looks are gone). Each room gets one widening path of light from its main door, banded and dithered.

@@ -8,6 +8,7 @@ import {
   BODY_BUILDS,
   CHARACTER_PRESETS,
   CLOTHING_STYLES,
+  MASK_STYLES,
   FOOTWEAR,
   displayName,
   FACE_STYLES,
@@ -95,6 +96,16 @@ function fromCharacter(c?: Character, preset?: CharacterDraft): Form {
 }
 
 /** A sprite turning and moving through its poses. */
+
+/** The Head Doctor's outfits: MK-Ultra-era institute director, secret-society undertones. */
+const DOCTOR_LOOKS: { name: string; look: Partial<CharacterAppearance> }[] = [
+  { name: 'Ceremonial robe', look: { clothing: 'robe', clothingColor: '#1c1a26', accentColor: '#d8b44a', mask: 'eye' } },
+  { name: 'Crimson robe', look: { clothing: 'robe', clothingColor: '#4a1418', accentColor: '#d8b44a', mask: 'porcelain' } },
+  { name: 'Plague doctor', look: { clothing: 'robe', clothingColor: '#141216', accentColor: '#8a7a5a', mask: 'plague' } },
+  { name: 'Lab director', look: { clothing: 'lab-coat', clothingColor: '#e9e4d6', accentColor: '#7a2e2e', mask: 'none' } },
+  { name: 'Black suit', look: { clothing: 'suit', clothingColor: '#16161c', accentColor: '#8a1a1a', mask: 'none' } },
+  { name: 'Containment', look: { clothing: 'jumpsuit', clothingColor: '#3a4030', accentColor: '#d8b44a', mask: 'gas' } },
+];
 export function SpritePreview({ a, kind }: { a: CharacterAppearance; kind: CharacterKind }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const drawn = useMemo(() => drawIsoCharacterSheet(a, kind), [a, kind]);
@@ -233,6 +244,18 @@ export function CharacterEditor({ character, preset, onDone }: { character?: Cha
       </label>
 
       <SectionTitle>Appearance</SectionTitle>
+      {(isHead || f.kind === 'director') && (
+        <>
+          <p className="muted small">The Head Doctor's looks. Pick one, then fine-tune below.</p>
+          <div className="btn-row">
+            {DOCTOR_LOOKS.map((l) => (
+              <button key={l.name} className="btn" onClick={() => setF((x) => ({ ...x, appearance: { ...x.appearance, ...l.look } }))}>
+                {l.name}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
       <CustomImages a={f.appearance} onChange={(patch) => setF((x) => ({ ...x, appearance: { ...x.appearance, ...patch } }))} />
       <div className="grid2">
         <label className="field">
@@ -285,6 +308,14 @@ export function CharacterEditor({ character, preset, onDone }: { character?: Cha
           <span>Facial hair</span>
           <select value={f.appearance.facialHair} onChange={(e) => look('facialHair', e.target.value as CharacterAppearance['facialHair'])}>
             {FACIAL_HAIR.map((h) => (
+              <option key={h}>{h}</option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Mask</span>
+          <select value={f.appearance.mask ?? 'none'} onChange={(e) => look('mask', e.target.value as CharacterAppearance['mask'])}>
+            {MASK_STYLES.map((h) => (
               <option key={h}>{h}</option>
             ))}
           </select>

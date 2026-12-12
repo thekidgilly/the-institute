@@ -12,7 +12,10 @@ export type CharacterStatus = 'active' | 'archived';
 export type HairStyle = 'short' | 'crew' | 'side-part' | 'long' | 'bob' | 'bun' | 'curly' | 'bald' | 'ponytail' | 'pompadour' | 'messy' | 'afro' | 'braids';
 export type FaceStyle = 'neutral' | 'stern' | 'soft' | 'tired' | 'sharp';
 export type FacialHair = 'none' | 'mustache' | 'beard' | 'stubble' | 'goatee';
-export type ClothingStyle = 'lab-coat' | 'jumpsuit' | 'security' | 'suit' | 'scrubs' | 'sweater' | 'uniform' | 'gown' | 'hoodie' | 'dress' | 'overalls' | 'tracksuit';
+export type ClothingStyle = 'lab-coat' | 'jumpsuit' | 'security' | 'suit' | 'scrubs' | 'sweater' | 'uniform' | 'gown' | 'hoodie' | 'dress' | 'overalls' | 'tracksuit' | 'casual' | 'jacket' | 'robe';
+/** Masks, mainly for the Head Doctor. */
+export type MaskStyle = 'none' | 'eye' | 'plague' | 'gas' | 'porcelain' | 'surgical';
+export const MASK_STYLES: MaskStyle[] = ['none', 'eye', 'plague', 'gas', 'porcelain', 'surgical'];
 export type Accessory = 'glasses' | 'badge' | 'clipboard' | 'headset' | 'cap' | 'tie' | 'stethoscope' | 'wristband' | 'gloves';
 export type BodyBuild = 'slim' | 'average' | 'broad';
 export type BodyFrame = 'masculine' | 'feminine';
@@ -21,7 +24,7 @@ export type Footwear = 'boots' | 'shoes' | 'sneakers' | 'slippers';
 export const HAIR_STYLES: HairStyle[] = ['short', 'crew', 'side-part', 'messy', 'long', 'bob', 'bun', 'curly', 'afro', 'braids', 'bald', 'ponytail', 'pompadour'];
 export const FACE_STYLES: FaceStyle[] = ['neutral', 'stern', 'soft', 'tired', 'sharp'];
 export const FACIAL_HAIR: FacialHair[] = ['none', 'mustache', 'beard', 'stubble', 'goatee'];
-export const CLOTHING_STYLES: ClothingStyle[] = ['lab-coat', 'jumpsuit', 'gown', 'security', 'suit', 'scrubs', 'sweater', 'hoodie', 'dress', 'overalls', 'tracksuit', 'uniform'];
+export const CLOTHING_STYLES: ClothingStyle[] = ['casual', 'jacket', 'hoodie', 'sweater', 'tracksuit', 'dress', 'overalls', 'suit', 'lab-coat', 'robe', 'scrubs', 'security', 'uniform', 'jumpsuit', 'gown'];
 export const BODY_BUILDS: BodyBuild[] = ['slim', 'average', 'broad'];
 export const FOOTWEAR: Footwear[] = ['boots', 'shoes', 'sneakers', 'slippers'];
 export const ACCESSORIES: Accessory[] = ['glasses', 'badge', 'clipboard', 'headset', 'cap', 'tie', 'stethoscope', 'wristband', 'gloves'];
@@ -36,6 +39,8 @@ export interface CharacterAppearance {
   clothingColor: string;
   accentColor: string;
   accessories: Accessory[];
+  /** A mask over the face (the Head Doctor's looks). */
+  mask?: MaskStyle;
   /** Body shape (defaults: average, and masculine or feminine from the character's presentation). */
   build?: BodyBuild;
   frame?: BodyFrame;

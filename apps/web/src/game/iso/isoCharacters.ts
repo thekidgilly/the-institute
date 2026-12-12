@@ -137,6 +137,26 @@ function kitOf(a: CharacterAppearance): Kit {
       pants = c;
       shoes = a.shoes ?? 'sneakers';
       break;
+    case 'casual':
+      // T-shirt and jeans.
+      pants = a.pantsColor ?? '#3d5178';
+      shoes = a.shoes ?? 'sneakers';
+      sleevesShort = true;
+      break;
+    case 'jacket':
+      coat = c;
+      shirt = a.shirtColor ?? '#d8d4ca';
+      top = shirt;
+      pants = a.pantsColor ?? '#3d5178';
+      shoes = a.shoes ?? 'boots';
+      break;
+    case 'robe':
+      // The Head Doctor's ceremonial robe: long, hooded, gold trim.
+      coat = c;
+      top = c;
+      pants = a.pantsColor ?? dark(c, -0.3);
+      shoes = a.shoes ?? 'boots';
+      break;
   }
   if (shoes === 'boots') shoe = a.clothing === 'lab-coat' ? '#4a3426' : '#2a2420';
   if (shoes === 'sneakers') shoe = '#e4e2dc';
@@ -760,16 +780,17 @@ const sheetCache = new Map<string, HTMLCanvasElement>();
 
 /** A whole sheet: 6 poses × 4 facings. */
 export function drawIsoCharacterSheet(a: CharacterAppearance, kind: CharacterKind): HTMLCanvasElement {
-  const key = JSON.stringify([a.skinTone, a.hairStyle, a.hairColor, a.face, a.facialHair, a.clothing, a.clothingColor, a.accentColor, a.accessories, a.build, a.frame, a.shirtColor, a.pantsColor, a.shoes, kind]);
+  const key = JSON.stringify([a.skinTone, a.hairStyle, a.hairColor, a.face, a.facialHair, a.clothing, a.clothingColor, a.accentColor, a.accessories, a.build, a.frame, a.shirtColor, a.pantsColor, a.shoes, a.mask, kind]);
   const hit = sheetCache.get(key);
   if (hit) return hit;
   const buf = new PixelBuffer(CW * ISO_FRAMES, CH * ISO_FACINGS.length);
   const row = (f: Facing) => ISO_FACINGS.indexOf(f) * CH;
   for (let p = 0; p < ISO_FRAMES; p++) {
     // Chibi figures (reference sprite sheet): front, true profile and back views.
-    const front = p === POSE.lie ? lying(chibi(a, kind, 'front', POSE.stand)) : chibi(a, kind, 'front', p);
-    const back = p === POSE.lie ? lying(chibi(a, kind, 'back', POSE.stand)) : chibi(a, kind, 'back', p);
-    const prof = p === POSE.lie ? front : chibi(a, kind, 'side', p);
+    // Mini figures in the style of the reference video: front, true profile and back views.
+    const front = p === POSE.lie ? lying(mini(a, kind, 'front', POSE.stand)) : mini(a, kind, 'front', p);
+    const back = p === POSE.lie ? lying(mini(a, kind, 'back', POSE.stand)) : mini(a, kind, 'back', p);
+    const prof = p === POSE.lie ? front : mini(a, kind, 'side', p);
     blit(buf, front, p * CW, row('down'), false);
     blit(buf, prof, p * CW, row('right'), false);
     blit(buf, back, p * CW, row('up'), false);
@@ -1373,4 +1394,426 @@ function chibiOutline(c: Cell): void {
       if (src) marks.push([x, y, mixRgb(src, LINE, 0.78)]);
     }
   for (const [x, y, col] of marks) c.set(x, y, col);
+}
+
+// =====================================================================================
+// "Mini" figures in the style of Mike's reference video: tiny chibi characters about 16 by 22 map
+// pixels (one tile wide), a head half their height, a compact body and stubby legs, three tones
+// per material, a dark outline one pixel thick, and simple bouncy walk frames. Painted on a
+// logical 16 x 22 grid and blown up 2x into the sheet's cell (shown at half size), with a few
+// half-size details (catch-lights in the eyes, mask glints).
+// =====================================================================================
+
+type LPx = RGB | null;
+const LW = 18; // logical grid with a one-pixel border for the outline
+const LH = 27; // three rows above the head for buns and hoods
+const LOX = 1;
+const LOY = 3;
+
+class Mini {
+  g: LPx[] = new Array(LW * LH).fill(null);
+  set(x: number, y: number, c: RGB): void {
+    const gx = x + LOX;
+    const gy = y + LOY;
+    if (gx < 0 || gy < 0 || gx >= LW || gy >= LH) return;
+    this.g[gy * LW + gx] = c;
+  }
+  get(x: number, y: number): LPx {
+    const gx = x + LOX;
+    const gy = y + LOY;
+    return gx < 0 || gy < 0 || gx >= LW || gy >= LH ? null : this.g[gy * LW + gx];
+  }
+  row(x0: number, x1: number, y: number, c: RGB): void {
+    for (let x = x0; x <= x1; x++) this.set(x, y, c);
+  }
+  /** A shaded span: lit on the left, base in the middle, shadow on the right. */
+  span(x0: number, x1: number, y: number, r: Ramp, lightRows = false): void {
+    for (let x = x0; x <= x1; x++) this.set(x, y, x === x1 ? r[1] : x === x0 && x1 - x0 > 2 ? r[3] : lightRows ? r[3] : r[2]);
+  }
+  outline(): void {
+    const mark: [number, number, RGB][] = [];
+    for (let gy = 0; gy < LH; gy++)
+      for (let gx = 0; gx < LW; gx++) {
+        if (this.g[gy * LW + gx]) continue;
+        for (const [dx, dy] of [
+          [0, 1],
+          [0, -1],
+          [1, 0],
+          [-1, 0],
+        ]) {
+          const nx = gx + dx;
+          const ny = gy + dy;
+          if (nx < 0 || ny < 0 || nx >= LW || ny >= LH) continue;
+          const n = this.g[ny * LW + nx];
+          if (n) {
+            mark.push([gx, gy, mixRgb(n, LINE, 0.82)]);
+            break;
+          }
+        }
+      }
+    for (const [gx, gy, c] of mark) this.g[gy * LW + gx] = c;
+  }
+  /** Blow up into a sheet cell: logical (0, 21) lands on the cell's feet row. */
+  toCell(): Cell {
+    const c = new Cell();
+    const x0 = CX - 16 - LOX * 2;
+    const y0 = FOOT_Y + 1 - 44 - LOY * 2;
+    for (let gy = 0; gy < LH; gy++)
+      for (let gx = 0; gx < LW; gx++) {
+        const p = this.g[gy * LW + gx];
+        if (!p) continue;
+        c.rect(x0 + gx * 2, y0 + gy * 2, 2, 2, p);
+      }
+    return c;
+  }
+}
+
+/** Cell position of the top-left of a logical pixel (for half-size details). */
+const cellOf = (x: number, y: number): [number, number] => [CX - 16 + x * 2, FOOT_Y + 1 - 44 + y * 2];
+
+const GOLD = rgb('#d8b44a');
+const GOLD_HI = rgb('#f6e08a');
+const MASK_WHITE: Ramp = [rgb('#8c8a86'), rgb('#c9c5bc'), rgb('#ece8de'), rgb('#ffffff')];
+const LEATHER: Ramp = [rgb('#1a1412'), rgb('#2e2420'), rgb('#463830'), rgb('#62503e')];
+const GASMASK: Ramp = [rgb('#16181c'), rgb('#2a2e34'), rgb('#40464e'), rgb('#5c646e')];
+
+function mini(a: CharacterAppearance, kind: CharacterKind, view: View, pose: number): Cell {
+  void kind;
+  const m = new Mini();
+  const K = kitOf(a);
+  const walkA = pose === POSE.stepA;
+  const walkB = pose === POSE.stepB;
+  const sit = pose === POSE.sit;
+  const bob = walkA || walkB ? -1 : 0;
+  const breathe = pose === POSE.breathe ? 1 : 0;
+  const drop = sit ? 2 : 0;
+  const up = bob + drop; // upper body offset
+  const side = view === 'side';
+  const back = view === 'back';
+  const has = (x: Accessory) => a.accessories.includes(x);
+  const robe = a.clothing === 'robe';
+  const longCoat = a.clothing === 'lab-coat' || robe;
+  const dress = a.clothing === 'dress' || a.clothing === 'gown';
+  const mask = a.mask && a.mask !== 'none' ? a.mask : null;
+  const legR = K.legsBare ? K.skin : K.pants;
+  const outer = K.coat ?? K.top;
+
+  // ---------------------------------------------------------------- legs and shoes
+  if (!side) {
+    for (const [i, x0] of [
+      [0, 5],
+      [1, 8],
+    ] as const) {
+      const lift = (walkA && i === 0) || (walkB && i === 1) ? 1 : 0;
+      const top = sit ? 18 : 17;
+      for (let y = top; y <= 19 - lift; y++) m.span(x0, x0 + 2, y, legR);
+      // Shoes, two pixels tall, a little wider than the leg.
+      for (let y = 20 - lift; y <= 21 - lift; y++) {
+        const x1 = i === 0 ? x0 + 2 : x0 + 3;
+        const xs = i === 0 ? x0 - 1 : x0;
+        for (let x = xs; x <= x1; x++) m.set(x, y, y === 21 - lift ? K.shoe[0] : x === xs ? K.shoe[3] : K.shoe[2]);
+      }
+    }
+  } else {
+    const stride = walkA ? 2 : walkB ? -2 : 0;
+    for (const [off, far] of [
+      [-stride, true],
+      [stride, false],
+    ] as const) {
+      for (let y = sit ? 18 : 17; y <= 19; y++) {
+        const t = (y - 17) / 3;
+        const x0 = 6 + Math.round(off * t);
+        for (let x = x0; x <= x0 + 2; x++) m.set(x, y, far ? legR[1] : x === x0 + 2 ? legR[1] : legR[2]);
+      }
+      const fx = 6 + off;
+      for (let y = 20; y <= 21; y++) for (let x = fx; x <= fx + 3; x++) m.set(x, y, y === 21 ? K.shoe[0] : far ? K.shoe[1] : K.shoe[2]);
+    }
+  }
+
+  // ---------------------------------------------------------------- body
+  const tx0 = side ? 4 : 3;
+  const tx1 = side ? 11 : 12;
+  const hem = robe ? 19 : longCoat ? 18 : dress ? 18 : 16;
+  for (let y = 11 + up; y <= hem + (robe || dress || longCoat ? 0 : up) + breathe * 0; y++) {
+    const flare = y > 16 + up ? Math.min(2, y - 15 - up) : 0;
+    const bodyR = y > 16 + up && longCoat ? outer : K.top;
+    m.span(tx0 - (dress || robe ? flare : 0), tx1 + (dress || robe ? flare : 0), y, y === 11 + up ? bodyR : bodyR);
+  }
+  // Coats and jackets: the outer layer on both sides, open down the front.
+  if (K.coat && !side) {
+    for (let y = 11 + up; y <= hem; y++) {
+      const open = back ? -1 : robe ? (y < 14 + up ? 0 : -1) : 1;
+      const flare = robe && y > 16 + up ? Math.min(2, y - 15 - up) : 0;
+      for (let x = tx0 - flare; x <= tx1 + flare; x++) {
+        if (open >= 0 && (x === 7 || x === 8) && y < (a.clothing === 'lab-coat' ? 17 : 16) + up) continue;
+        m.set(x, y, x === tx1 + flare ? K.coat[1] : x === tx0 - flare ? K.coat[3] : K.coat[2]);
+      }
+    }
+  } else if (K.coat && side) {
+    for (let y = 11 + up; y <= hem; y++) for (let x = tx0; x <= tx1; x++) m.set(x, y, x === tx1 ? K.coat[1] : K.coat[2]);
+  }
+  if (!back && !side) {
+    switch (a.clothing) {
+      case 'casual':
+        m.set(7, 11 + up, K.skin[2]);
+        m.set(8, 11 + up, K.skin[2]);
+        break;
+      case 'hoodie':
+        m.row(5, 10, 11 + up, K.top[1]);
+        m.set(6, 12 + up, rgb('#e8e4da'));
+        m.set(9, 12 + up, rgb('#e8e4da'));
+        m.row(6, 9, 15 + up, K.top[1]);
+        break;
+      case 'jacket':
+        m.set(7, 14 + up, K.coat![0]);
+        break;
+      case 'suit':
+        for (let y = 11 + up; y <= 14 + up; y++) m.set(7, y, y === 11 + up ? K.shirt[3] : K.accent[2]), m.set(8, y, y === 11 + up ? K.shirt[3] : K.accent[1]);
+        break;
+      case 'sweater':
+        m.row(tx0, tx1, 16 + up, K.top[1]);
+        m.set(7, 11 + up, K.shirt[2]);
+        m.set(8, 11 + up, K.shirt[2]);
+        break;
+      case 'tracksuit':
+      case 'jumpsuit':
+        for (let y = 12 + up; y <= 16 + up; y++) m.set(8, y, K.top[0]);
+        break;
+      case 'overalls':
+        for (let y = 13 + up; y <= 16 + up; y++) m.row(6, 9, y, K.pants[2]);
+        m.set(5, 12 + up, K.pants[1]);
+        m.set(10, 12 + up, K.pants[1]);
+        break;
+      case 'robe': {
+        // Gold trim down the front and the all-seeing eye on the chest.
+        for (let y = 14 + up; y <= hem; y++) m.set(7, y, GOLD), m.set(8, y, GOLD);
+        m.row(7, 8, 12 + up, GOLD_HI);
+        m.row(6, 9, 13 + up, GOLD);
+        m.set(7, 13 + up, rgb('#f4f0e6'));
+        m.set(8, 13 + up, LINE);
+        break;
+      }
+    }
+    if (K.belt && !longCoat) m.row(tx0, tx1, 16 + up, K.belt[2]);
+    if (has('badge')) m.set(10, 13 + up, rgb('#f2f0ea'));
+    if (has('tie') && a.clothing !== 'suit') for (let y = 12 + up; y <= 14 + up; y++) m.set(8, y, K.accent[2]);
+  }
+  if (back && robe) for (let y = 12 + up; y <= hem; y++) m.set(7 + (y % 2), y, K.coat![1]); // back seam
+
+  // Arms and hands.
+  const hand = K.glove ?? K.skin;
+  const sleeve = K.coat && a.clothing !== 'security' ? K.coat : K.top;
+  if (!side) {
+    for (const [s, x] of [
+      [-1, 2],
+      [1, 13],
+    ] as const) {
+      const swing = walkA ? s : walkB ? -s : 0;
+      const end = 15 + up - (back ? -swing : swing);
+      for (let y = 11 + up; y <= end; y++) m.set(x, y, K.sleevesShort && y > 12 + up ? K.skin[s < 0 ? 3 : 1] : sleeve[s < 0 ? 3 : 1]);
+      m.set(x, end + 1, hand[s < 0 ? 2 : 1]);
+    }
+    if (has('clipboard') && !back) {
+      for (let y = 13 + up; y <= 16 + up; y++) m.row(1, 2, y, y === 13 + up ? rgb('#7a5434') : rgb('#efebe0'));
+    }
+  } else {
+    const swing = walkA ? 1 : walkB ? -1 : 0;
+    for (let y = 11 + up; y <= 15 + up; y++) m.set(7 + (y > 13 + up ? swing : 0), y, sleeve[1]);
+    m.set(7 + swing, 16 + up, hand[2]);
+  }
+
+  // ---------------------------------------------------------------- head
+  const hy = up + 1;
+  const headRows: [number, number][] = [
+    [4, 11],
+    [3, 12],
+    [2, 13],
+    [2, 13],
+    [2, 13],
+    [2, 13],
+    [2, 13],
+    [2, 13],
+    [3, 12],
+    [4, 11],
+  ];
+  headRows.forEach(([x0, x1], i) => {
+    for (let x = x0; x <= x1; x++) m.set(x, i + hy, x === x1 || i === 9 ? K.skin[1] : x === x0 && i < 6 ? K.skin[3] : K.skin[2]);
+  });
+  // Ears.
+  if (!side) {
+    m.set(1, 6 + hy, K.skin[1]);
+    m.set(14, 6 + hy, K.skin[1]);
+  } else m.set(6, 6 + hy, K.skin[1]);
+
+  const eyesAt: [number, number][] = [];
+  if (!back) {
+    // Face: two-pixel-tall dark eyes, brows, a small mouth.
+    const eyes = side ? [10] : [5, 10];
+    for (const ex of eyes) {
+      m.set(ex, 6 + hy, EYE_DARK);
+      m.set(ex, 7 + hy, IRIS);
+      eyesAt.push([ex, 6 + hy]);
+      const browY = 5 + hy + (a.face === 'tired' ? 0 : 0);
+      m.set(ex, browY, K.hair[0]);
+      if (a.face === 'stern') m.set(ex + (ex < 8 ? 1 : -1), browY, K.hair[0]);
+    }
+    if (side) {
+      m.set(14, 7 + hy, K.skin[2]); // nose
+      m.set(11, 8 + hy, K.skin[0]);
+    } else {
+      m.set(7, 8 + hy, K.skin[0]);
+      m.set(8, 8 + hy, K.skin[0]);
+      if (a.face === 'soft' || bodyFrame(a) === 'feminine') {
+        m.set(4, 7 + hy, mixRgb(K.skin[2], rgb('#e08a80'), 0.35));
+        m.set(11, 7 + hy, mixRgb(K.skin[2], rgb('#e08a80'), 0.35));
+      }
+    }
+    const fh = a.facialHair;
+    const fx0 = side ? 9 : 4;
+    const fx1 = side ? 12 : 11;
+    if (fh === 'beard') for (let y = 8; y <= 9; y++) for (let x = fx0 + (y === 9 ? 1 : 0); x <= fx1 - (y === 9 ? 1 : 0); x++) if (side || !(y === 8 && (x === 7 || x === 8))) m.set(x, y + hy, K.hair[1]);
+    if (fh === 'mustache' || fh === 'goatee') m.row(side ? 10 : 6, side ? 12 : 9, 8 + hy, K.hair[1]);
+    if (fh === 'goatee') m.row(side ? 11 : 7, side ? 12 : 8, 9 + hy, K.hair[1]);
+    if (fh === 'stubble') for (let x = fx0; x <= fx1; x++) if (x % 2) m.set(x, 9 + hy, mixRgb(K.skin[1], K.hair[1], 0.5));
+    if (has('glasses') && !mask) {
+      const fr = rgb('#22222c');
+      for (const ex of eyes) {
+        m.set(ex - 1, 6 + hy, fr);
+        m.set(ex + 1, 6 + hy, fr);
+      }
+      if (!side) m.row(6, 9, 6 + hy, fr);
+      else m.row(7, 8, 6 + hy, fr);
+    }
+  }
+
+  // ---------------------------------------------------------------- hair (or hood)
+  const st = a.hairStyle;
+  const hood = robe;
+  if (hood) {
+    // A deep hood framing the face, peaked at the top.
+    const H = K.coat!;
+    for (let y = -1; y <= 9; y++) {
+      const x0 = y < 1 ? 4 - y : 1;
+      const x1 = y < 1 ? 11 + y : 14;
+      for (let x = x0; x <= x1; x++) {
+        const inside = !back && y >= 3 && y <= 9 && x >= (side ? 8 : 3) && x <= (side ? 13 : 12);
+        if (inside) continue;
+        if (side && y >= 3 && x > 13) continue;
+        m.set(x, y + hy, x === x1 ? H[1] : x === x0 ? H[3] : y < 1 ? H[3] : H[2]);
+      }
+    }
+    if (!back) for (let x = side ? 8 : 3; x <= (side ? 13 : 12); x++) m.set(x, 3 + hy, H[0]); // hood shadow on the brow
+    m.set(7, -2 + hy, H[2]);
+    m.set(8, -2 + hy, H[1]);
+  } else if (st !== 'bald') {
+    const R = K.hair;
+    const big = st === 'afro' ? 1 : 0;
+    const capTo = st === 'crew' ? 2 : 3;
+    for (let y = -big; y <= capTo; y++) {
+      const [x0, x1] = headRows[Math.max(0, y)];
+      for (let x = x0 - big - (y > 1 ? 0 : 0); x <= x1 + big; x++) m.set(x, y + hy, x === x1 + big ? R[1] : y <= 0 && x < 8 ? R[3] : R[2]);
+    }
+    if (back) {
+      const to = st === 'long' || st === 'braids' ? 12 : st === 'bob' || st === 'afro' || st === 'curly' ? 9 : 7;
+      for (let y = capTo + 1; y <= to; y++) {
+        const [x0, x1] = headRows[Math.min(9, y)];
+        for (let x = x0 - big; x <= x1 + big; x++) m.set(x, y + hy, x === x1 + big ? R[1] : R[2]);
+      }
+      if (st === 'ponytail') for (let y = 7; y <= 11; y++) m.set(7, y + hy, R[2]), m.set(8, y + hy, R[1]);
+    } else if (side) {
+      for (let y = capTo + 1; y <= (st === 'long' || st === 'braids' ? 12 : st === 'bob' ? 9 : 7); y++) for (let x = 3; x <= (y < 5 ? 7 : 5); x++) m.set(x, y + hy, R[2]);
+      m.row(8, 12, 4 + hy, R[1]);
+      if (st === 'ponytail') for (let y = 4; y <= 9; y++) m.set(2, y + hy, R[2]);
+    } else {
+      // Fringe with a parting, and side locks by style.
+      for (let x = 3; x <= 12; x++) if (!(st === 'side-part' && x === 6) && !(st === 'crew')) m.set(x, 4 + hy, (x + (st.length % 2)) % 3 === 0 ? R[1] : R[2]);
+      const lock = st === 'long' || st === 'braids' ? 12 : st === 'bob' ? 9 : st === 'afro' || st === 'curly' ? 7 : 5;
+      for (let y = 4; y <= lock; y++) {
+        m.set(2 - big, y + hy, R[2]);
+        m.set(13 + big, y + hy, R[1]);
+        if (lock > 8) {
+          m.set(1, y + hy, R[2]);
+          m.set(14, y + hy, R[1]);
+        }
+      }
+    }
+    if (st === 'bun') for (let y = -2; y <= -1; y++) m.row(6, 9, y + hy, R[y === -2 ? 2 : 1]);
+    if (st === 'pompadour') m.row(5, 10, -1 + hy, R[3]);
+  }
+  if (has('cap') && !hood) {
+    for (let y = -1; y <= 2; y++) {
+      const [x0, x1] = headRows[Math.max(0, y)];
+      for (let x = x0; x <= x1; x++) m.set(x, y + hy, x === x1 ? K.accent[1] : K.accent[2]);
+    }
+    if (!back) m.row(side ? 8 : 3, side ? 14 : 12, 3 + hy, K.accent[0]);
+  }
+  if (has('headset') && !hood) {
+    m.row(4, 11, -1 + hy, rgb('#2c2e36'));
+    if (!side) {
+      m.set(2, 6 + hy, rgb('#2c2e36'));
+      m.set(13, 6 + hy, rgb('#2c2e36'));
+    }
+  }
+
+  // ---------------------------------------------------------------- masks
+  const glints: [number, number, RGB][] = [];
+  if (mask && !back) {
+    const fx0 = side ? 8 : 3;
+    const fx1 = side ? 13 : 12;
+    if (mask === 'eye' || mask === 'porcelain') {
+      // A white mask; the eye mask carries the gold triangle and a single eye.
+      const to = mask === 'porcelain' ? 7 : 9;
+      for (let y = 4; y <= to; y++) for (let x = fx0 + (y === 9 ? 1 : 0); x <= fx1 - (y === 9 ? 1 : 0); x++) m.set(x, y + hy, x === fx1 ? MASK_WHITE[1] : MASK_WHITE[2]);
+      if (mask === 'eye') {
+        const cx = side ? 10 : 7;
+        m.set(cx, 5 + hy, GOLD);
+        m.set(cx + 1, 5 + hy, GOLD);
+        m.row(cx - 1, cx + 2, 7 + hy, GOLD);
+        m.set(cx, 6 + hy, LINE);
+        m.set(cx + 1, 6 + hy, LINE);
+        glints.push([cx, 6 + hy, GOLD_HI]);
+      } else {
+        for (const ex of side ? [10] : [5, 10]) m.set(ex, 6 + hy, LINE);
+      }
+    } else if (mask === 'plague') {
+      for (let y = 4; y <= 9; y++) for (let x = fx0; x <= fx1; x++) m.set(x, y + hy, x === fx1 ? LEATHER[1] : LEATHER[2]);
+      for (const ex of side ? [10] : [5, 10]) {
+        m.set(ex, 6 + hy, rgb('#9ab8c8'));
+        glints.push([ex, 6 + hy, rgb('#ffffff')]);
+      }
+      // The beak.
+      if (side) {
+        m.row(14, 16, 7 + hy, LEATHER[3]);
+        m.row(14, 15, 8 + hy, LEATHER[1]);
+      } else {
+        for (let y = 7; y <= 11; y++) m.row(7, 8, y + hy, y > 9 ? LEATHER[1] : LEATHER[3]);
+      }
+    } else if (mask === 'gas') {
+      for (let y = 4; y <= 9; y++) for (let x = fx0; x <= fx1; x++) m.set(x, y + hy, GASMASK[2]);
+      for (const ex of side ? [10] : [5, 10]) {
+        m.set(ex, 6 + hy, rgb('#5fd6ff'));
+        glints.push([ex, 6 + hy, rgb('#d8f6ff')]);
+      }
+      if (side) m.row(12, 13, 8 + hy, GASMASK[0]);
+      else {
+        m.row(7, 8, 8 + hy, GASMASK[0]);
+        m.row(6, 9, 9 + hy, GASMASK[1]);
+      }
+    } else if (mask === 'surgical') {
+      for (let y = 7; y <= 9; y++) for (let x = fx0; x <= fx1; x++) m.set(x, y + hy, x === fx1 ? rgb('#8ab4c8') : rgb('#b4d8e8'));
+    }
+  }
+
+  m.outline();
+  const cell = m.toCell();
+  // Half-size details: a catch-light in each eye, glints on masks.
+  if (!mask) for (const [ex, ey] of eyesAt) {
+    const [cx, cy] = cellOf(ex, ey);
+    cell.set(cx, cy, SHINE);
+  }
+  for (const [gx, gy, c] of glints) {
+    const [cx, cy] = cellOf(gx, gy);
+    cell.set(cx, cy, c);
+  }
+  return cell;
 }

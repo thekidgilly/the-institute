@@ -7,6 +7,7 @@ import {
   SPEED_MULTIPLIER,
   WORLD_SCHEMA_VERSION,
   type AIProvider,
+  type CharacterAppearance,
   type CommandResult,
   type DirectorCommand,
   type Incident,
@@ -79,6 +80,7 @@ export class LocalHost implements SimulationHost {
     const world = this.loadSaved() ?? createSeedWorld();
     const local = new LocalBrain(world.settings.seed);
     this.useKimiByDefault(world);
+    this.everydayClothes(world);
     this.scheduler = new AIScheduler({
       adapters: { kimi: new RelayAdapter('kimi', KIMI_RELAY_URL, relayHeaders) },
       fallback: local,
@@ -152,6 +154,30 @@ export class LocalHost implements SimulationHost {
       if (localStorage.getItem(KIMI_DEFAULT_KEY)) return;
       for (const c of world.characters) if (c.ai.providerId === 'local') c.ai = { ...c.ai, providerId: 'kimi', modelId: 'auto' };
       localStorage.setItem(KIMI_DEFAULT_KEY, '1');
+    } catch {
+      /* storage unavailable: try again next start */
+    }
+  }
+
+  /**
+   * Once per device: everyone moves into everyday clothes (the new mini sprites) and the Head
+   * Doctor into his hooded robe and eye mask. Later changes in the character screen stick.
+   */
+  private everydayClothes(world: WorldState): void {
+    const KEY = 'institute.looks.everyday.v1';
+    try {
+      if (localStorage.getItem(KEY)) return;
+      const everyday: CharacterAppearance['clothing'][] = ['jacket', 'hoodie', 'casual', 'sweater'];
+      const colours = ['#4a4438', '#6a3a4a', '#3a5a6a', '#7a8a6a', '#4a5a6a', '#2a2e34'];
+      const uniform = new Set(['jumpsuit', 'gown', 'scrubs', 'security', 'uniform', 'lab-coat', 'overalls']);
+      world.characters.forEach((c, i) => {
+        if (c.kind === 'director') {
+          c.appearance = { ...c.appearance, clothing: 'robe', clothingColor: '#1c1a26', accentColor: '#d8b44a', mask: c.appearance.mask ?? 'eye', accessories: c.appearance.accessories.filter((x) => x !== 'glasses' && x !== 'badge') };
+        } else if (uniform.has(c.appearance.clothing)) {
+          c.appearance = { ...c.appearance, clothing: everyday[i % everyday.length], clothingColor: colours[i % colours.length] };
+        }
+      });
+      localStorage.setItem(KEY, '1');
     } catch {
       /* storage unavailable: try again next start */
     }
