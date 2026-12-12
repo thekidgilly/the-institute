@@ -104,7 +104,8 @@ for k, (f, tw) in {'sf_crates_a': ('Small Props/plastic_crate_g2.png', 16), 'sf_
                    'sf_ebox': ('Utility/Electrical Box/electrical_box_closed.png', 14)}.items():
     imgs.append((k, pixelize_from(crop(Image.open(SF + f).convert('RGBA')), tw)))
 
-# Orange hazmat staff: 4 facings (down, left, right, up) x 3 walk frames, 24x36 each.
+# Orange hazmat staff: 4 rows (back, left, right, front with the face shield) x 3 walk frames, 24x36
+# each. The app maps them onto its down/left/right/up facings (hazmatSheet in isoCharacters.ts).
 N = Image.open(f'{src}/LabNPCs.png').convert('RGBA')
 for r, (y0, y1) in enumerate([(13, 47), (61, 95), (109, 143), (158, 191)]):
     for c, x0 in enumerate([206, 239, 271]):

@@ -1847,9 +1847,13 @@ function hazmatSheet(): HTMLCanvasElement | null {
   ctx.imageSmoothingEnabled = false;
   const S = 1.5;
   const frameFor = [1, 0, 2, 1, 1, 1]; // stand, step A, step B, breathe, sit, lie
-  ISO_FACINGS.forEach((_, row) => {
+  // The source sheet's first row is the back of the suit and its last row the front (the clear
+  // face shield), the reverse of our down/left/right/up order, so the two are swapped here.
+  const SOURCE_ROW: Record<string, number> = { down: 3, left: 1, right: 2, up: 0 };
+  ISO_FACINGS.forEach((facing, row) => {
+    const src = SOURCE_ROW[facing];
     for (let p = 0; p < ISO_FRAMES; p++) {
-      const f = sprite(`hazmat_${row}_${frameFor[p]}`)!;
+      const f = sprite(`hazmat_${src}_${frameFor[p]}`)!;
       const w = Math.round(f.width * S);
       const h = Math.round(f.height * S);
       const x = p * CW + Math.round((CW - w) / 2);
@@ -1858,7 +1862,7 @@ function hazmatSheet(): HTMLCanvasElement | null {
         ctx.save();
         ctx.translate(p * CW + CW / 2, row * CH + FOOT_Y - 6);
         ctx.rotate(-Math.PI / 2);
-        ctx.drawImage(sprite(`hazmat_0_1`)!, -h * 0.4, -w / 2, w * 0.62, h * 0.62);
+        ctx.drawImage(sprite(`hazmat_${SOURCE_ROW.down}_1`)!, -h * 0.4, -w / 2, w * 0.62, h * 0.62);
         ctx.restore();
       } else ctx.drawImage(f, x, y, w, h);
     }
