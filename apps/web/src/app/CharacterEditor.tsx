@@ -98,7 +98,7 @@ function fromCharacter(c?: Character, preset?: CharacterDraft): Form {
 /** A sprite turning and moving through its poses. */
 
 /** The Head Doctor's outfits: MK-Ultra-era institute director, secret-society undertones. */
-const DOCTOR_LOOKS: { name: string; look: Partial<CharacterAppearance> }[] = [
+export const DOCTOR_LOOKS: { name: string; look: Partial<CharacterAppearance> }[] = [
   { name: 'Ceremonial robe', look: { clothing: 'robe', clothingColor: '#1c1a26', accentColor: '#d8b44a', mask: 'eye' } },
   { name: 'Crimson robe', look: { clothing: 'robe', clothingColor: '#4a1418', accentColor: '#d8b44a', mask: 'porcelain' } },
   { name: 'Plague doctor', look: { clothing: 'robe', clothingColor: '#141216', accentColor: '#8a7a5a', mask: 'plague' } },

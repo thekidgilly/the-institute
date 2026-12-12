@@ -49,7 +49,7 @@ afterAll(() => {
 });
 
 describe('director interface (browser mode)', () => {
-  it('renders the shell with all six sections and their tabs', async () => {
+  it('renders the shell with all five sections and their tabs', async () => {
     connectHost(host);
     await act(async () => {
       root.render(<App />);
@@ -57,8 +57,8 @@ describe('director interface (browser mode)', () => {
     });
     expect(useStore.getState().world).toBeTruthy();
     const nav = el.querySelectorAll('nav button');
-    expect(nav.length).toBe(6);
-    expect([...nav].map((b) => b.textContent)).toEqual(['Facility', 'Experiments', 'Cameras', 'Log', 'Library', 'Settings']);
+    expect(nav.length).toBe(5);
+    expect([...nav].map((b) => b.textContent)).toEqual(['Facility', 'Experiments', 'Command Center', 'Library', 'Settings']);
     for (const b of nav) {
       click(b);
       expect(el.textContent!.length).toBeGreaterThan(50);
@@ -70,17 +70,25 @@ describe('director interface (browser mode)', () => {
       click(b);
     }
     // Library: characters first, the doctor and twenty-five others; picking one arms placement.
-    click(nav[4]);
+    click(nav[3]);
     expect(el.querySelectorAll('.look-gallery button').length).toBe(26);
     click(el.querySelector('.look-gallery button')!);
     expect(useEditor.getState().character?.name).toContain('Elias');
     expect(el.querySelector('.place-bar')?.textContent).toContain('Elias');
     act(() => useEditor.getState().cancel());
     // Design your own opens the character editor.
-    click(nav[4]);
+    click(nav[3]);
     click(byText('button', '+ Design your own')!);
     expect(el.querySelector('.editor input.text')).toBeTruthy();
     act(() => useStore.getState().openSection(null));
+    // Command Center: overview tiles, the Doctor's outfits and masks, cameras, log, controls.
+    click(nav[2]);
+    click(byText('button', 'Overview')!);
+    expect(el.textContent).toContain('in the facility');
+    click(byText('button', 'The Doctor')!);
+    expect(el.textContent).toContain('Ceremonial robe');
+    expect(el.textContent).toContain('No mask');
+    click(nav[2]);
     // Experiments: a template sets up a draft with people already chosen.
     click(nav[1]);
     click(el.querySelector('.tpl-card')!);

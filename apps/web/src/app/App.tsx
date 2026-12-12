@@ -9,7 +9,8 @@ import { LogSection } from './sections/LogSection';
 import { CharactersSection } from './sections/CharactersSection';
 import { FacilitySection } from './sections/FacilitySection';
 import { ExperimentsSection } from './sections/ExperimentsSection';
-import { StudioSection } from './sections/StudioSection';
+import { CommandCenterSection } from './sections/CommandCenterSection';
+import { useCommand } from '../store/command';
 import { LibrarySection, useEditorKeys } from './sections/LibrarySection';
 import { ItemPanel, PlaceBar } from './ItemPanel';
 import { useEditor } from '../store/editor';
@@ -30,7 +31,7 @@ const TITLES: Record<SectionId, string> = {
   facility: 'Facility',
   people: 'Character',
   experiments: 'Experiments',
-  cameras: 'Cameras',
+  cameras: 'Command Center',
   log: 'Log',
   editor: 'Library',
   settings: 'Settings',
@@ -45,7 +46,7 @@ function SectionBody({ id }: { id: SectionId }) {
     case 'experiments':
       return <ExperimentsSection />;
     case 'cameras':
-      return <StudioSection />;
+      return <CommandCenterSection />;
     case 'log':
       return <LogSection />;
     case 'editor':
@@ -71,10 +72,13 @@ export function App() {
   const framing = useStudio((s) => s.settings.framing);
   const recording = studioStatus !== 'idle';
   const studioTab = useStudio((s) => s.tab);
-  const inStudio = (section === 'cameras' && studioTab !== 'monitors') || recording;
+  const commandTab = useCommand((s) => s.tab);
+  // The cameras live in the Command Center's Cameras tab.
+  const camerasOpen = section === 'cameras' && commandTab === 'cameras';
+  const inStudio = (camerasOpen && studioTab !== 'monitors') || recording;
   // The wall is up in the Surveillance section, and while the Studio records a monitor.
   // The monitor wall is up on the Monitors tab, and while the Studio records (or is set to record) a monitor.
-  const wallOpen = !!world && ((section === 'cameras' && (studioTab === 'monitors' || studioMode === 'surveillance')) || (recording && studioMode === 'surveillance'));
+  const wallOpen = !!world && ((camerasOpen && (studioTab === 'monitors' || studioMode === 'surveillance')) || (recording && studioMode === 'surveillance'));
   // The Head Doctor's streaming camera: opened from his room, or chosen as the Studio's source.
   const camOpen = useStreamCam((s) => s.active);
   const needSignIn = useCloud((s) => s.enabled && !s.ready);

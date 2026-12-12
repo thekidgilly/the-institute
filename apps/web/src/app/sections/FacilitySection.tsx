@@ -1,38 +1,17 @@
 import { CLEARANCE_LABELS, areaAt } from '@institute/shared';
 import { useStore } from '../../store/store';
-import { useState } from 'react';
 import { focusRoom } from '../../game/PhaserGame';
 import { SectionTitle } from '../components/ui';
-import { FacilityControls } from './DirectorSection';
 
 export function FacilitySection() {
   const world = useStore((s) => s.world);
   const selection = useStore((s) => s.selection);
   const select = useStore((s) => s.select);
-  const [tab, setTab] = useState<'rooms' | 'controls'>('rooms');
   if (!world) return null;
-  const tabs = (
-    <div className="tabs">
-      <button className={tab === 'rooms' ? 'on' : ''} onClick={() => setTab('rooms')}>
-        Rooms
-      </button>
-      <button className={tab === 'controls' ? 'on' : ''} onClick={() => setTab('controls')}>
-        Controls &amp; events
-      </button>
-    </div>
-  );
-  if (tab === 'controls')
-    return (
-      <>
-        {tabs}
-        <FacilityControls />
-      </>
-    );
   const floor = world.facility.floors[0];
   const occupants = (roomId: string) => world.characters.filter((c) => c.status === 'active' && areaAt(floor, c.position.x, c.position.y) === roomId);
   return (
     <>
-      {tabs}
       <p className="muted small">
         {floor.name} · {world.facility.rooms.length} rooms · {world.facility.doors.length} doors. Pick a room to fly to it. On the map, tap a room once to light it up and again to open it.
       </p>
