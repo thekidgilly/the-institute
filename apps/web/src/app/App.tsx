@@ -18,7 +18,6 @@ import { StudioFrame } from './StudioFrame';
 import { useStudio } from '../store/studio';
 import { SurveillanceWall } from './SurveillanceWall';
 import { useSurveillance } from '../store/surveillance';
-import { ViewSwitch, cycleBuildingView } from './ViewSwitch';
 import { StreamCamView } from './StreamCamView';
 import { useStreamCam } from '../store/streamcam';
 import { CloudBanners, SignInScreen } from './Account';
@@ -126,8 +125,6 @@ export function App() {
       } else if (e.key === 'Escape') {
         useStore.getState().select(null);
         useStore.setState({ section: null });
-      } else if (e.key === 'v' || e.key === 'V') {
-        cycleBuildingView();
       } else if (new RegExp(`^[1-${SECTIONS.length}]$`).test(e.key)) {
         setSection(SECTIONS[Number(e.key) - 1].id);
       }
@@ -175,7 +172,6 @@ export function App() {
         {!wallOpen && !streamOpen && !(cine && hideUi) && <WatchHud />}
         {doorSelected && !selection ? <DoorPanel /> : itemSelected && !selection ? !(replacing && section === 'editor') && <ItemPanel /> : <Inspector />}
         {!wallOpen && !streamOpen && <PlaceBar />}
-        {!wallOpen && !streamOpen && !(cine && hideUi) && <ViewSwitch shifted={!!section} />}
         {!wallOpen && <div className="hint hide-sm">Drag to pan · scroll to zoom · click a person or room · space to pause</div>}
       </main>
       <Ticker />

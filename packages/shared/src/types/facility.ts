@@ -52,6 +52,8 @@ export const FLOOR_FINISHES = [
   { id: 'epoxy-white', name: 'White lab epoxy', note: 'Seamless clean-room floor' },
   { id: 'command-navy', name: 'Command navy tiles', note: 'The facility standard, darker' },
   { id: 'oxblood-tile', name: 'Oxblood quarry tile', note: 'Deep red clay tiles' },
+  { id: 'packed-earth', name: 'Packed earth', note: 'Trodden forest floor with leaves and stones' },
+  { id: 'flagstone', name: 'Flagstones', note: 'Old grey stone slabs with moss in the joints' },
 ] as const;
 export type FloorFinish = (typeof FLOOR_FINISHES)[number]['id'];
 
@@ -298,6 +300,8 @@ export interface Facility {
   rev?: number;
   /** Edited in the map editor: the automatic set dressing is never re-added. */
   edited?: boolean;
+  /** 'open': a map built from scratch on open grass (no campus around it). */
+  site?: 'campus' | 'open';
   /** The grounds outside the building have been turned into editable pieces. */
   groundsInit?: number;
   /** Version of the licensed-art pieces placed into the facility (facility/extras.ts). */

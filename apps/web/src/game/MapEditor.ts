@@ -6,7 +6,7 @@ import type { CatalogItem } from '../editor/catalog';
  * it and keeps it undoable. Renderer and interface only.
  */
 import Phaser from 'phaser';
-import { isFlatObject, placementProblem, TILE, type Facility, type FacilityEdit, type FacilityObject, type FacilityObjectType } from '@institute/shared';
+import { applyFacilityEdit, isFlatObject, placementProblem, TILE, type Facility, type FacilityEdit, type FacilityObject, type FacilityObjectType } from '@institute/shared';
 import { useEditor } from '../store/editor';
 import { useStore } from '../store/store';
 import { T } from './front/front';
@@ -49,6 +49,14 @@ export class MapEditor {
   private painting = false;
   private painted = new Set<string>();
   private last = { x: -1, y: -1 };
+  /** Drawing a room: the corner pressed and the corner under the finger (tiles). */
+  private roomDrag: { x0: number; y0: number; x1: number; y1: number; moved: boolean } | null = null;
+  private roomCheck: { key: string; why: string | null } = { key: '', why: null };
+  private roomLabel?: Phaser.GameObjects.Text;
+  /** The selected piece's LED outline, and when it was selected (for the pop). */
+  private selImg?: Phaser.GameObjects.Image;
+  private selFor = '';
+  private selAt = 0;
 
   constructor(private host: EditorHost) {
     this.box = host.scene.add.graphics().setDepth(4150);
@@ -130,6 +138,10 @@ export class MapEditor {
       this.paint(tx, ty, st.tool);
       return true;
     }
+    if (st.tool === 'room' && st.room) {
+      this.roomDrag = { x0: tx, y0: ty, x1: tx, y1: ty, moved: false };
+      return true;
+    }
     if (st.tool === 'finish' && st.finish) {
       this.painting = true;
       this.painted.clear();
@@ -157,6 +169,18 @@ export class MapEditor {
     const st = useEditor.getState();
     if (this.painting && (st.tool === 'wall' || st.tool === 'floor')) {
       this.paint(tx, ty, st.tool);
+      return true;
+    }
+    if (this.roomDrag && st.tool === 'room') {
+      const d = this.roomDrag;
+      if (tx !== d.x1 || ty !== d.y1) {
+        d.x1 = tx;
+        d.y1 = ty;
+        if (Math.abs(tx - d.x0) + Math.abs(ty - d.y0) >= 2 && !d.moved) {
+          d.moved = true;
+          tick(6);
+        }
+      }
       return true;
     }
     if (this.painting && st.tool === 'finish') {
@@ -195,6 +219,12 @@ export class MapEditor {
     const ty = Math.floor(wy / T);
     if (this.painting) {
       this.painting = false;
+      return true;
+    }
+    if (this.roomDrag && st.tool === 'room') {
+      const rect = this.roomRect();
+      this.roomDrag = null;
+      if (rect) void this.buildRoom(rect);
       return true;
     }
     if (this.dragging) {
@@ -251,11 +281,68 @@ export class MapEditor {
     const o = this.objectAt(wx, wy, true) ?? this.objectAt(wx, wy);
     if (o) {
       st.select(o.id);
+      (this.host.scene as unknown as { reveal?: (x: number, y: number) => void }).reveal?.((o.x + o.w / 2) * T, (o.y + o.h / 2) * T);
       useStore.getState().select(null);
       return true;
     }
     if (st.selectedId) st.select(null);
     return false;
+  }
+
+  /** The rectangle being drawn: from the pressed corner to the finger, or the template's own size round a tap. */
+  private roomRect(): { x: number; y: number; w: number; h: number } | null {
+    const st = useEditor.getState();
+    if (!st.room) return null;
+    const d = this.roomDrag;
+    if (d && d.moved) {
+      const x = Math.min(d.x0, d.x1);
+      const y = Math.min(d.y0, d.y1);
+      return { x, y, w: Math.abs(d.x1 - d.x0) + 1, h: Math.abs(d.y1 - d.y0) + 1 };
+    }
+    const c = d ? { x: d.x0, y: d.y0 } : this.last;
+    if (c.x < 0) return null;
+    return { x: c.x - Math.floor(st.room.w / 2), y: c.y - Math.floor(st.room.h / 2), w: st.room.w, h: st.room.h };
+  }
+
+  /** Why the room can't go there (checked with the simulation's own rules), or null. */
+  private roomProblem(f: Facility, rect: { x: number; y: number; w: number; h: number }): string | null {
+    const st = useEditor.getState();
+    const key = `${f.rev}:${st.room?.id}:${rect.x},${rect.y},${rect.w},${rect.h}`;
+    if (this.roomCheck.key === key) return this.roomCheck.why;
+    let why: string | null = null;
+    try {
+      applyFacilityEdit(f, { op: 'buildRoom', template: st.room!.id, ...rect, furnish: false });
+    } catch (err) {
+      why = (err as Error).message;
+    }
+    this.roomCheck = { key, why };
+    return why;
+  }
+
+  private async buildRoom(rect: { x: number; y: number; w: number; h: number }): Promise<void> {
+    const st = useEditor.getState();
+    const f = this.host.facility();
+    if (!st.room || !f) return;
+    const why = this.roomProblem(f, rect);
+    if (why) {
+      st.setHint(why);
+      tick(30);
+      return;
+    }
+    const before = new Set(f.rooms.map((r) => r.id));
+    const r = await useStore.getState().run({ type: 'editFacility', edit: { op: 'buildRoom', template: st.room.id, ...rect, furnish: st.furnish } });
+    if (!r.ok) return;
+    tick(18);
+    useEditor.getState().cancel();
+    // Open the new room's sheet once the map shows it.
+    const open = (tries: number) => {
+      const room = useStore.getState().world?.facility.rooms.find((x) => !before.has(x.id));
+      if (room) {
+        useStore.getState().select({ kind: 'room', id: room.id });
+        (this.host.scene as unknown as { focusRoom?: (id: string) => void }).focusRoom?.(room.id);
+      } else if (tries > 0) setTimeout(() => open(tries - 1), 120);
+    };
+    open(15);
   }
 
   /** Add a door where the wall was tapped; when moving one, then take the old one out. */
@@ -335,6 +422,74 @@ export class MapEditor {
     void this.send({ op: 'setTile', x: tx, y: ty, tile: tool });
   }
 
+  private drawSelection(o: FacilityObject, g: Phaser.GameObjects.Graphics): void {
+    const art = paintFrontObject(o);
+    const k = art.scale ?? 1;
+    const key = `led-${objectKey(o)}`;
+    const scene = this.host.scene;
+    if (!scene.textures.exists(key)) scene.textures.addCanvas(key, ledOutline(art.base, k));
+    const now = scene.time.now;
+    if (this.selFor !== o.id) {
+      this.selFor = o.id;
+      this.selAt = now;
+      tick(8);
+    }
+    const age = now - this.selAt;
+    // Pop in: a quick bright flash that settles into a slow breathing glow.
+    const pop = age < 220 ? 1 + 0.06 * (1 - age / 220) : 1;
+    const breathe = 0.82 + 0.18 * Math.sin(now / 380);
+    const a = age < 220 ? 1 : breathe;
+    if (!this.selImg) this.selImg = scene.add.image(0, 0, key).setOrigin(0.5).setBlendMode(Phaser.BlendModes.ADD).setDepth(4120);
+    const pad = LED_PAD * k;
+    const w = art.base.width * k + pad * 2;
+    const h = art.base.height * k + pad * 2;
+    const x = o.x * T - art.ox * k - pad + w / 2;
+    const y = o.y * T - art.oy * k - pad + h / 2;
+    this.selImg.setTexture(key).setScale(k * pop).setPosition(x, y).setAlpha(a).setFlipX(!!o.flip).setVisible(true);
+    // The footprint, faintly, so you can see what it stands on.
+    g.lineStyle(1, 0x64ece2, 0.35 * breathe).strokeRect(o.x * T + 0.5, o.y * T + 0.5, o.w * T - 1, o.h * T - 1);
+  }
+
+  private drawRoomGhost(f: Facility, g: Phaser.GameObjects.Graphics): void {
+    const st = useEditor.getState();
+    const rect = this.roomRect();
+    if (!rect) return;
+    const why = this.roomProblem(f, rect);
+    const msg = why ?? '';
+    if (st.hint !== msg) st.setHint(msg);
+    const col = why ? BAD : 0x64ece2;
+    const X = rect.x * T;
+    const Y = rect.y * T;
+    const W = rect.w * T;
+    const H = rect.h * T;
+    const t = this.host.scene.time.now;
+    g.fillStyle(col, 0.12).fillRect(X, Y, W, H);
+    const outdoor = st.room?.id && ['ritual-clearing', 'speech-grounds', 'garden', 'yard'].includes(st.room.id);
+    if (!outdoor) {
+      // The wall ring.
+      g.fillStyle(col, 0.28).fillRect(X, Y, W, T).fillRect(X, Y + H - T, W, T).fillRect(X, Y + T, T, H - 2 * T).fillRect(X + W - T, Y + T, T, H - 2 * T);
+    }
+    for (const [lw, a] of [
+      [6, 0.12],
+      [3, 0.3],
+      [1, 0.95],
+    ] as const)
+      g.lineStyle(lw, col, a).strokeRect(X, Y, W, H);
+    // Corner LEDs chasing round.
+    const per = 2 * (rect.w + rect.h);
+    const head = Math.floor(t / 60) % per;
+    for (let i = 0; i < per; i++) {
+      const px = i < rect.w ? X + i * T : i < rect.w + rect.h ? X + W : i < 2 * rect.w + rect.h ? X + W - (i - rect.w - rect.h) * T : X;
+      const py = i < rect.w ? Y : i < rect.w + rect.h ? Y + (i - rect.w) * T : i < 2 * rect.w + rect.h ? Y + H : Y + H - (i - 2 * rect.w - rect.h) * T;
+      const kk = (i - head + per) % per;
+      g.fillStyle(why ? 0xffb0a8 : 0xe6fdff, kk < 5 ? 1 - kk / 5 : 0.25).fillRect(px - 1.2, py - 1.2, 2.4, 2.4);
+    }
+    const label = `${st.room!.name.toUpperCase()}  ${rect.w}×${rect.h}`;
+    if (!this.roomLabel) this.roomLabel = this.host.scene.add.text(0, 0, '', { fontFamily: '"IBM Plex Mono", monospace', fontSize: '12px', color: '#e6fdff', backgroundColor: '#0a1218', padding: { x: 5, y: 3 } }).setOrigin(0.5, 1).setDepth(4160).setResolution(3);
+    const z = this.host.scene.cameras.main.zoom;
+    this.roomLabel.setText(label).setColor(why ? '#ffb0a8' : '#e6fdff').setPosition(X + W / 2, Y - 3 / z).setScale(1 / z).setVisible(true);
+  }
+
   /** Remove, nudge or duplicate the selected piece (keyboard and panel buttons). */
   /** Swap the selected piece for a library piece at the same spot (put back if the new one does not fit). */
   async replaceSelected(it: CatalogItem): Promise<void> {
@@ -397,13 +552,13 @@ export class MapEditor {
       this.ghost?.setVisible(false);
       if (st.hint) st.setHint('');
     }
+    // The selected piece: an LED line tracing its own outline, with a soft glow that breathes.
     const sel = st.selectedId ? f.objects.find((o) => o.id === st.selectedId) : null;
-    if (sel && !this.dragging) {
-      const art = paintFrontObject(sel);
-      const k = art.scale ?? 1;
-      g.lineStyle(1, 0xe8b838, 1).strokeRect(sel.x * T - art.ox * k + 0.5, sel.y * T - art.oy * k + 0.5, art.base.width * k - 1, art.base.height * k - 1);
-      g.lineStyle(1, 0xe8b838, 0.5).strokeRect(sel.x * T + 0.5, sel.y * T + 0.5, sel.w * T - 1, sel.h * T - 1);
-    }
+    if (sel && !this.dragging) this.drawSelection(sel, g);
+    else this.selImg?.setVisible(false);
+    if (!sel) this.selFor = '';
+    if (st.tool === 'room' && st.room) this.drawRoomGhost(f, g);
+    else this.roomLabel?.setVisible(false);
     if (st.tool === 'wall' || st.tool === 'floor') {
       const fl = f.floors[0];
       const t = this.last;
@@ -479,4 +634,67 @@ export class MapEditor {
     this.ghost?.destroy();
     this.box.destroy();
   }
+}
+
+/** Light haptic tick on phones that support it. */
+function tick(ms: number): void {
+  try {
+    navigator.vibrate?.(ms);
+  } catch {
+    /* no haptics */
+  }
+}
+
+const LED_PAD = 14;
+
+/** A cyan LED line hugging a sprite's outline, with a soft glow round it (drawn additively). */
+function ledOutline(src: HTMLCanvasElement, scale: number): HTMLCanvasElement {
+  const w = src.width;
+  const h = src.height;
+  const P = LED_PAD;
+  const a = src.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, w, h).data;
+  const solid = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && a[(y * w + x) * 4 + 3] > 40;
+  // Ring thickness in source pixels: one screen pixel at the piece's own density.
+  const r = scale < 1 ? 2 : 1;
+  const ring = document.createElement('canvas');
+  ring.width = w + P * 2;
+  ring.height = h + P * 2;
+  const rc = ring.getContext('2d')!;
+  const img = rc.createImageData(ring.width, ring.height);
+  for (let y = -P; y < h + P; y++)
+    for (let x = -P; x < w + P; x++) {
+      if (solid(x, y)) continue;
+      let near = false;
+      for (let dy = -r; dy <= r && !near; dy++) for (let dx = -r; dx <= r && !near; dx++) if (solid(x + dx, y + dy)) near = true;
+      if (!near) continue;
+      const i = ((y + P) * ring.width + x + P) * 4;
+      img.data[i] = 190;
+      img.data[i + 1] = 250;
+      img.data[i + 2] = 255;
+      img.data[i + 3] = 255;
+    }
+  rc.putImageData(img, 0, 0);
+  const out = document.createElement('canvas');
+  out.width = ring.width;
+  out.height = ring.height;
+  const oc = out.getContext('2d')!;
+  // Glow first (blurred copies), then the crisp LED line on top.
+  // A wide soft halo, a tighter bright glow, then the crisp LED line on top.
+  for (const [blur, passes] of [
+    [6 / scale, 3],
+    [2.5 / scale, 2],
+  ] as const) {
+    oc.save();
+    oc.filter = `blur(${blur}px)`;
+    for (let i = 0; i < passes; i++) oc.drawImage(ring, 0, 0);
+    oc.restore();
+  }
+  oc.globalCompositeOperation = 'source-atop';
+  oc.fillStyle = 'rgb(90, 232, 255)';
+  oc.fillRect(0, 0, out.width, out.height);
+  oc.globalCompositeOperation = 'source-over';
+  oc.drawImage(ring, 0, 0);
+  oc.globalAlpha = 0.6;
+  oc.drawImage(ring, 0, 0);
+  return out;
 }

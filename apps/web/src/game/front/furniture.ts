@@ -1206,7 +1206,7 @@ function licensedPick(o: FacilityObject): string[] | null {
     case 'table':
       return WOOD_ROOMS.has(r) ? [o.w >= 4 ? 'table_long' : pickBy(['table_a', 'table_b'], o)] : ['lab_table'];
     case 'desk':
-      return r === 'quarters' ? ['mn_desk'] : ['cyber_desk'];
+      return r === 'quarters' ? ['mn_desk'] : null;
     case 'fireplace':
       return ['mn_fireplace_lit'];
     case 'side-table':
@@ -1228,7 +1228,7 @@ function licensedPick(o: FacilityObject): string[] | null {
     case 'shelf':
       return WOOD_ROOMS.has(r) ? null : o.w === 2 ? [pickBy(['sf_shelf_a', 'sf_shelf_b'], o)] : o.w >= 3 ? ['lab_shelf'] : null;
     case 'boxes':
-      return [pickBy(['sf_crates_a', 'sf_crates_b', 'sh_box'], o)];
+      return [pickBy(['sf_crates_b', 'sh_box', 'sh_ammo_a'], o)];
     case 'bed':
       return r === 'quarters' ? ['mn_bed'] : ['cyber_bed'];
     case 'armchair':
@@ -1236,17 +1236,17 @@ function licensedPick(o: FacilityObject): string[] | null {
     case 'plant':
       return WOOD_ROOMS.has(r) || r === 'command' || r === 'lecture' ? [pickBy(['vase_a', 'vase_b', 'vase_c', 'vase_d'], o)] : null;
     case 'medical-cart':
-      return [pickBy(['hosp_ventilator', 'hosp_ecg', 'hosp_ultrasound', 'hosp_iv', 'hosp_bp', 'hosp_cart', 'hosp_uv'], o)];
+      return [pickBy(['hosp_iv', 'hosp_oxygen', 'hosp_iv'], o)];
     case 'specimen-tank':
       return r === 'medical' ? ['hosp_oxygen'] : r === 'memory-lab' || r === 'sim-lab' ? ['lab_tank'] : LAB_ROOMS.has(r) ? [pickBy(['crystal_blue_3', 'crystal_white_3', 'crystal_violet_3'], o)] : null;
     case 'cabinet':
-      return r === 'medical' ? ['hosp_cabinet'] : null;
+      return null;
     case 'vending':
       return [pickBy(['cyber_fridge_b', 'hosp_vending'], o)];
     case 'water-cooler':
       return ['hosp_water'];
     case 'equipment-rack':
-      return r === 'medical' || r === 'memory-lab' ? [pickBy(['hosp_centrifuge', 'hosp_xray', 'hosp_lamp'], o)] : null;
+      return r === 'medical' || r === 'memory-lab' ? ['hosp_lamp'] : null;
     case 'tree':
       return [pickBy(['tree_leaf_m', 'tree_moss_m', 'tree_leaf_s'], o)];
     default:

@@ -22,6 +22,8 @@ export type CatalogCategory =
   | 'Decor & plants'
   | 'Lighting'
   | 'Outdoors'
+  | 'Beds'
+  | 'Living room'
   | 'Grounds & buildings'
   | 'Kitchen'
   | 'Vehicles';
@@ -40,6 +42,8 @@ export const CATEGORIES: CatalogCategory[] = [
   'Lighting',
   'Kitchen',
   'Outdoors',
+  'Beds',
+  'Living room',
   'Grounds & buildings',
   'Vehicles',
 ];
@@ -177,29 +181,19 @@ const LICENSED: CatalogItem[] = [
   L('crystal_violet_3', 'Violet crystal specimen', 'Lab equipment', 1, 1),
   L('crystal_blue_2', 'Large blue crystal', 'Rituals', 2, 1),
   L('crystal_violet_2', 'Large violet crystal', 'Rituals', 2, 1),
-  L('hosp_centrifuge', 'Centrifuge', 'Lab equipment', 1, 1),
   L('lab_screen_a', 'Data screen (graph)', 'Command & monitors', 3, 1),
   L('lab_screen_b', 'Data screen (chart)', 'Command & monitors', 3, 1),
   L('lab_screen_c', 'Data screen (blank)', 'Command & monitors', 3, 1),
   L('lab_server', 'Blue server cabinet', 'Command & monitors', 2, 1),
   L('cyber_terminal_cyan', 'Triple-screen terminal (cyan)', 'Command & monitors', 4, 2),
   L('cyber_terminal_orange', 'Triple-screen terminal (amber)', 'Command & monitors', 4, 2),
-  L('cyber_desk', 'White office desk', 'Office', 4, 1),
   L('desk_books_a', 'Scholar desk', 'Office', 4, 1),
   L('table_long', 'Long wooden table', 'Office', 4, 1),
   L('table_a', 'Wooden table', 'Office', 3, 1),
-  L('hosp_ventilator', 'Ventilator', 'Medical', 1, 1),
-  L('hosp_ecg', 'ECG monitor', 'Medical', 1, 1),
-  L('hosp_ultrasound', 'Ultrasound cart', 'Medical', 1, 1),
   L('hosp_iv', 'IV stand', 'Medical', 1, 1),
-  L('hosp_bp', 'Blood pressure stand', 'Medical', 1, 1),
   L('hosp_oxygen', 'Oxygen tanks', 'Medical', 1, 1),
-  L('hosp_xray', 'X-ray machine', 'Medical', 2, 1),
   L('hosp_lamp', 'Surgical lamp', 'Medical', 1, 1),
-  L('hosp_cabinet', 'Medicine cabinet', 'Medical', 1, 1),
-  L('hosp_cart', 'Instrument cart', 'Medical', 1, 1),
   L('hosp_curtain', 'Privacy screen', 'Medical', 1, 1),
-  L('hosp_uv', 'UV sterilizer', 'Medical', 1, 1),
   L('cyber_bed', 'Bunk bed (white)', 'Decor & plants', 2, 3),
   L('cyber_fridge_a', 'Supply fridge', 'Storage', 2, 1),
   L('cyber_fridge_b', 'Drinks fridge', 'Decor & plants', 2, 1),
@@ -208,9 +202,7 @@ const LICENSED: CatalogItem[] = [
   L('hosp_locker', 'Staff locker', 'Storage', 1, 1),
   L('sf_shelf_a', 'Lab shelf (stocked)', 'Storage', 2, 1),
   L('sf_shelf_b', 'Lab shelf', 'Storage', 2, 1),
-  L('sf_crates_a', 'Plastic crates', 'Storage', 1, 1),
   L('sf_crates_b', 'Crate stack', 'Storage', 1, 1),
-  L('sf_ebox', 'Electrical box', 'Secret base & security', 1, 1),
   L('bookshelf_a', 'Dark wood bookshelf', 'Storage', 3, 1),
   L('cabinet_drawers', 'Drawer cabinet', 'Storage', 3, 1),
   L('vase_a', 'Vase with blue flowers', 'Decor & plants', 1, 1),
@@ -220,6 +212,49 @@ const LICENSED: CatalogItem[] = [
   L('tree_pine_m', 'Pine tree', 'Outdoors', 3, 2),
   L('tree_leaf_s', 'Young tree', 'Outdoors', 2, 2),
   L('deadwood_3', 'Fallen log', 'Outdoors', 2, 1),
+  L('tree_leaf_l', 'Great oak', 'Outdoors', 4, 2),
+  L('tree_moss_l', 'Ancient mossy tree', 'Outdoors', 4, 2),
+  L('tree_pine_l', 'Tall pine', 'Outdoors', 4, 2),
+  L('tree_moss_s', 'Young mossy tree', 'Outdoors', 2, 2),
+  L('tree_pine_s', 'Young pine', 'Outdoors', 2, 2),
+  L('deadwood_1', 'Mossy log', 'Outdoors', 2, 1),
+  L('deadwood_2', 'Broken branch', 'Outdoors', 2, 1),
+  L('deadwood_4', 'Old stump', 'Outdoors', 1, 1),
+  L('deadwood_6', 'Root tangle', 'Outdoors', 2, 1),
+  L('deadwood_7', 'Rotten log', 'Outdoors', 2, 1),
+  L('crystal_white_1', 'White crystal cluster', 'Rituals', 1, 1),
+  L('crystal_white_2', 'Large white crystal', 'Rituals', 2, 1),
+  L('crystal_blue_1', 'Blue crystal cluster', 'Rituals', 1, 1),
+  L('crystal_violet_1', 'Violet crystal cluster', 'Rituals', 1, 1),
+  L('desk_books_b', 'Scholar desk (papers)', 'Office', 4, 1),
+  L('table_b', 'Wooden side table', 'Living room', 2, 1),
+  L('bookshelf_b', 'Dark wood bookshelf (tall)', 'Storage', 3, 1),
+  L('vase_b', 'Vase with white flowers', 'Decor & plants', 1, 1),
+  L('vase_d', 'Vase with red flowers', 'Decor & plants', 1, 1),
+  L('mn_side_b', 'Side table (round)', 'Living room', 1, 1),
+  L('sh_cot_b', 'Camp cot (made)', 'Beds', 2, 3),
+  L('cyber_wallterm_blue', 'Wall terminal (blue)', 'Command & monitors', 1, 1),
+  L('cyber_wallterm_orange', 'Wall terminal (orange)', 'Command & monitors', 1, 1),
+  L('cyber_fan_console', 'Fan console', 'Command & monitors', 4, 1),
+  L('cyber_info_panel', 'Info panel', 'Command & monitors', 2, 1),
+  L('cyber_tv_blue', 'Wall screen (blue)', 'Command & monitors', 3, 1),
+  L('cyber_tv_pink', 'Wall screen (red)', 'Command & monitors', 3, 1),
+  L('cyber_server_a', 'Server cabinet (lit)', 'Command & monitors', 2, 1),
+  L('cyber_server_b', 'Server cabinet (open)', 'Command & monitors', 2, 1),
+  L('lab_green_screen_a', 'Green readout', 'Command & monitors', 2, 1),
+  L('lab_green_screen_b', 'Green readout (small)', 'Command & monitors', 1, 1),
+  L('lab_vault_door', 'Vault hatch', 'Secret base & security', 2, 1),
+  L('lab_button_green', 'Green button', 'Lab equipment', 1, 1),
+  L('lab_button_red', 'Red button', 'Lab equipment', 1, 1),
+  L('lab_lamp_post', 'Lab lamp', 'Lighting', 1, 1),
+  L('cyber_chair_red', 'Pod chair (red)', 'Seating', 2, 1),
+  L('cyber_chair_blue', 'Pod chair (blue)', 'Seating', 2, 1),
+  L('cyber_beanbag_blue', 'Beanbag (blue)', 'Seating', 3, 1),
+  L('cyber_beanbag_orange', 'Beanbag (orange)', 'Seating', 3, 1),
+  L('cyber_poster', 'Arcade poster', 'Decor & plants', 2, 1),
+  L('cyber_neon_a', 'Neon city sign', 'Decor & plants', 4, 1),
+  L('cyber_neon_b', 'Neon city sign (pink)', 'Decor & plants', 4, 1),
+  L('cyber_neon_c', 'Neon city sign (cyan)', 'Decor & plants', 4, 1),
   L('deadwood_5', 'Tree stump', 'Outdoors', 2, 1),
   // Post Apoc Shelter: bunker and secret-base stores.
   L('sh_locker_a', 'Metal locker', 'Secret base & security', 1, 1),
@@ -233,7 +268,6 @@ const LICENSED: CatalogItem[] = [
   L('sh_case', 'Equipment case', 'Secret base & security', 2, 1),
   L('sh_footlocker', 'Footlocker', 'Secret base & security', 2, 1),
   L('sh_generator', 'Generator', 'Secret base & security', 2, 1),
-  L('sh_gas', 'Gas cylinders', 'Secret base & security', 5, 1),
   L('sh_barrel_rust', 'Rusted drum', 'Secret base & security', 1, 1),
   L('sh_barrel_green', 'Green drum', 'Secret base & security', 1, 1),
   L('sh_barrel_red', 'Red drum', 'Secret base & security', 1, 1),
@@ -353,9 +387,7 @@ const LICENSED: CatalogItem[] = [
   L('veh_sedan_black_front', 'Black sedan (front)', 'Vehicles', 2, 2),
   L('veh_luxury_black', 'Black luxury car', 'Vehicles', 4, 2),
   L('veh_luxury_black_front', 'Black luxury car (front)', 'Vehicles', 2, 2),
-  L('veh_jeep_green', 'Military jeep', 'Vehicles', 3, 2),
   L('veh_jeep_green_front', 'Military jeep (front)', 'Vehicles', 2, 2),
-  L('veh_jeep_black', 'Black jeep', 'Vehicles', 3, 2),
   L('veh_jeep_black_front', 'Black jeep (front)', 'Vehicles', 2, 2),
   L('veh_ambulance', 'Ambulance', 'Vehicles', 5, 2),
   L('veh_ambulance_front', 'Ambulance (front)', 'Vehicles', 2, 2),
@@ -375,14 +407,10 @@ const LICENSED: CatalogItem[] = [
   L('veh_sedan_white_front', 'White sedan (front)', 'Vehicles', 2, 2),
   L('veh_sedan_brown', 'Brown sedan', 'Vehicles', 4, 2),
   L('veh_sedan_brown_front', 'Brown sedan (front)', 'Vehicles', 2, 2),
-  L('veh_civic_blue', 'Blue compact', 'Vehicles', 3, 2),
   L('veh_civic_blue_front', 'Blue compact (front)', 'Vehicles', 2, 2),
-  L('veh_hatch_green', 'Green hatchback', 'Vehicles', 4, 2),
   L('veh_hatch_green_front', 'Green hatchback (front)', 'Vehicles', 2, 2),
   L('veh_wagon_red', 'Red wagon', 'Vehicles', 4, 2),
   L('veh_wagon_red_front', 'Red wagon (front)', 'Vehicles', 2, 2),
-  L('veh_wreck_jeep', 'Wrecked jeep', 'Vehicles', 3, 2),
-  L('veh_wreck_suv', 'Wrecked SUV', 'Vehicles', 4, 2),
 ];
 
 /** Everything placeable in this build (licensed pieces only when the atlas is present). */
@@ -409,18 +437,41 @@ const GROUNDS_ITEMS: CatalogItem[] = [
   G('car:#141618', 'Black sedan (painted)', 3, 1, 'Vehicles', 'car'),
   G('car:#2e3a26', 'Olive car (painted)', 3, 1, 'Vehicles', 'car'),
   G('car:#8a7a5a', 'Sand car (painted)', 3, 1, 'Vehicles', 'car'),
-  ...['sedan_black', 'suv_black', 'van_black', 'jeep_green', 'luxury_black', 'sedan_white', 'pickup_white'].map((v) => G(`car:veh_${v}`, `Parked ${v.replace('_', ' ')}`, 3, 1, 'Vehicles', 'car parked')),
+  ...['sedan_black', 'suv_black', 'van_black', 'luxury_black', 'sedan_white', 'pickup_white'].map((v) => G(`car:veh_${v}`, `Parked ${v.replace('_', ' ')}`, 3, 1, 'Vehicles', 'car parked')),
   ...(['leaf', 'moss', 'pine'] as const).flatMap((k) => (['s', 'm', 'l'] as const).map((sz) => G(`tree:${k}:${sz}:1`, `${k === 'leaf' ? 'Oak' : k === 'moss' ? 'Old mossy tree' : 'Pine'} (${sz === 's' ? 'small' : sz === 'm' ? 'medium' : 'large'})`, 2, 1, 'Outdoors', 'tree forest'))),
   ...[0, 1, 2, 3, 4, 5].map((i) => G(`broad:${i}`, `Broadleaf tree ${i + 1}`, 2, 1, 'Outdoors', 'tree')),
   ...[0, 1, 2, 3, 4, 5].map((i) => G(`bush:${i}`, `Shrub ${i + 1}`, 1, 1, 'Outdoors', 'bush hedge')),
   ...[0, 1, 2].map((i) => G(`rock:${i}`, `Rock ${i + 1}`, 1, 1, 'Outdoors', 'stone boulder')),
 ];
 
+/** Top-level Library tabs: each holds a few categories, shown as headed sections. */
+export const GROUPS: { id: string; icon: string; categories: CatalogCategory[] }[] = [
+  { id: 'Furniture', icon: '▤', categories: ['Office', 'Seating', 'Beds', 'Living room', 'Storage'] },
+  { id: 'Kitchen', icon: '⌂', categories: ['Kitchen'] },
+  { id: 'Tech & lab', icon: '◫', categories: ['Command & monitors', 'Lab equipment', 'Medical'] },
+  { id: 'Security', icon: '⛨', categories: ['Secret base & security'] },
+  { id: 'Ceremony', icon: '△', categories: ['Speeches & ceremony', 'Rituals'] },
+  { id: 'Decor', icon: '✦', categories: ['Decor & plants', 'Lighting'] },
+  { id: 'Outdoors', icon: '♣', categories: ['Grounds & buildings', 'Outdoors', 'Vehicles'] },
+];
+
+/** Put each piece where people look for it (beds together, vending with the kitchen...). */
+function recategorise(i: CatalogItem): CatalogItem {
+  const n = i.name.toLowerCase();
+  let c = i.category;
+  if (/\b(bed|beds|bunk|cot)\b/.test(n) && c !== 'Medical') c = 'Beds';
+  else if (/camp cot|army cot/.test(n)) c = 'Beds';
+  else if (/vending|snack machine|drinks fridge|mini bar|water cooler|water dispenser|supply fridge/.test(n)) c = 'Kitchen';
+  else if (/fireplace|side table|coffee table|sofa|sectional/.test(n)) c = 'Living room';
+  else if (/security desk/.test(n)) c = 'Secret base & security';
+  return c === i.category ? i : { ...i, category: c };
+}
+
 export function catalog(): CatalogItem[] {
   const lic = hasLicensed();
   // Licensed trees and cars need the atlas; without it their painted versions stand in.
   const grounds = GROUNDS_ITEMS.filter((i) => lic || !/^g:(tree|car:veh_)/.test(i.sprite ?? ''));
-  return [...PAINTED, ...grounds, ...(lic ? LICENSED.filter((i) => sprite(i.sprite!)) : [])];
+  return [...PAINTED, ...grounds, ...(lic ? LICENSED.filter((i) => sprite(i.sprite!)) : [])].map(recategorise);
 }
 
 export function searchCatalog(items: CatalogItem[], q: string, category: CatalogCategory | 'All'): CatalogItem[] {

@@ -327,7 +327,11 @@ function broad(i: number): HTMLCanvasElement {
 }
 
 /** A car parked side-on on a 3x1 footprint, nose to the right (flip turns it round). */
-function car(arg: string): ObjectArt {
+/** Cars drawn at a three-quarter angle, swapped for straight side-on ones. */
+const SLANTED: Record<string, string> = { veh_jeep_green: 'veh_suv_black', veh_jeep_black: 'veh_suv_black', veh_civic_blue: 'veh_sedan_white', veh_hatch_green: 'veh_wagon_red', veh_wreck_jeep: 'veh_van_black', veh_wreck_suv: 'veh_suv_black' };
+
+function car(name: string): ObjectArt {
+  const arg = SLANTED[name] ?? name;
   const lic = arg.startsWith('veh_') ? licensedCar(arg, 50) : null;
   const img = lic ?? makeCar(arg.startsWith('#') ? arg : '#141618', 26, arg.length * 7);
   return fromImage(img, -3, img.height - 14);

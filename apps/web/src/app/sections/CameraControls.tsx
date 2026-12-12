@@ -2,7 +2,7 @@
  * Cinematic camera controls (Institute Studios → Camera). Presets, character shots, free camera
  * and saved positions. All of it drives the renderer only.
  */
-import { SITE } from '@institute/shared';
+import { siteOf } from '@institute/shared';
 import { useEffect, useMemo, useState } from 'react';
 import { buildPresets, PITCH_MAX, SPAN_MAX, SPAN_MIN, type CameraPreset, type CamPose, type TrackKind } from '../../game/camera/shots';
 import { liveCamera, useCamera } from '../../store/camera';
@@ -21,7 +21,7 @@ function useLivePose(): CamPose | null {
 
 export function usePresets(): CameraPreset[] {
   const facility = useStore((s) => s.world?.facility);
-  return useMemo(() => (facility ? buildPresets(facility, SITE, { w: facility.floors[0].width, h: facility.floors[0].height }) : []), [facility]);
+  return useMemo(() => (facility ? buildPresets(facility, siteOf(facility), { w: facility.floors[0].width, h: facility.floors[0].height }) : []), [facility]);
 }
 
 const NO_ROOMS: never[] = [];

@@ -199,8 +199,11 @@ export class Simulation {
    * is gone, move anyone left on a blocked tile, and make walkers re-plan their routes.
    */
   applyFacilityChange(next: Facility): void {
+    const resized = next.floors[0].width !== this.grid.width || next.floors[0].height !== this.grid.height;
     this.world.facility = next;
     this.grid = new NavGrid(next.floors[0], next);
+    // Grid indexes mean other tiles on a map of another size.
+    if (resized) this.occupancy.clear();
     const ids = new Set(next.objects.map((o) => o.id));
     for (const [key, holder] of [...this.spots]) {
       if (ids.has(key.split(':')[0])) continue;
@@ -215,11 +218,13 @@ export class Simulation {
     for (const rt of this.runtime.values()) {
       const c = this.world.characters.find((x) => x.id === rt.id);
       if (!c) continue;
-      if (this.grid.cost[this.grid.idx(rt.tile.x, rt.tile.y)] === 0) {
-        const to = this.findFreeTileNear(rt.tile, 6, rt.id);
+      // A new map can be a different size: bring anyone off its edge back onto it first.
+      const out = rt.tile.x < 0 || rt.tile.y < 0 || rt.tile.x >= this.grid.width || rt.tile.y >= this.grid.height;
+      if (out || this.grid.cost[this.grid.idx(rt.tile.x, rt.tile.y)] === 0) {
+        const from = out ? { x: Math.max(1, Math.min(this.grid.width - 2, rt.tile.x)), y: Math.max(1, Math.min(this.grid.height - 2, rt.tile.y)) } : rt.tile;
+        const to = this.findFreeTileNear(from, out ? 60 : 6, rt.id) ?? this.findFreeTileNear(from, 200, rt.id);
         if (to) {
-          const oi = this.grid.idx(rt.tile.x, rt.tile.y);
-          if (this.occupancy.get(oi) === rt.id) this.occupancy.delete(oi);
+          for (const [k, v] of this.occupancy) if (v === rt.id) this.occupancy.delete(k);
           rt.tile = { ...to };
           rt.prev = { ...to };
           c.position = { ...to };
@@ -228,6 +233,7 @@ export class Simulation {
       }
       if (rt.path.length || rt.next) this.clearMovement(rt);
     }
+    if (resized) for (const rt of this.runtime.values()) this.occupancy.set(this.grid.idx(rt.tile.x, rt.tile.y), rt.id);
     this.version++;
   }
 
@@ -857,7 +863,8 @@ export class Simulation {
     const halls = this.world.facility.hallways;
     for (let attempt = 0; attempt < 30; attempt++) {
       let tile: Vec2 | null = null;
-      if (patrol || this.rng.chance(0.7)) {
+      // Maps built from scratch may have no corridors: wander the rooms and open ground instead.
+      if (halls.length && (patrol || this.rng.chance(0.7))) {
         const h = this.rng.pick(halls);
         const r = this.rng.pick(h.rects);
         tile = { x: r.x + this.rng.int(0, r.w - 1), y: r.y + this.rng.int(0, r.h - 1) };

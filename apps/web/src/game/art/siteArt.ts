@@ -327,7 +327,7 @@ export function licensedCar(name: string, len: number): HTMLCanvasElement | null
 }
 
 /** Staff cars in the lot: mostly dark, a few civilian colours. */
-const LOT_CARS = ['veh_sedan_black', 'veh_suv_black', 'veh_van_black', 'veh_sedan_white', 'veh_jeep_green', 'veh_luxury_black', 'veh_sedan_brown', 'veh_pickup_white', 'veh_civic_blue', 'veh_minivan_white', 'veh_hatch_green', 'veh_wagon_red'];
+const LOT_CARS = ['veh_sedan_black', 'veh_suv_black', 'veh_van_black', 'veh_sedan_white', 'veh_boxtruck_white', 'veh_luxury_black', 'veh_sedan_brown', 'veh_pickup_white', 'veh_police', 'veh_minivan_white', 'veh_ambulance', 'veh_wagon_red'];
 
 export function makeCar(color: string, len: number, seed: number): HTMLCanvasElement {
   // Horizontal car, nose to the right.
@@ -400,6 +400,7 @@ const groundCacheP = new WeakMap<FacilityFloor, SiteLayers>();
  * scenery as data, for the isometric renderer which draws everything that stands up itself.
  */
 export function paintSiteLayers(facility: Facility, floor: FacilityFloor, site: SitePlan = SITE, groundOnly = false): SiteLayers {
+  if (facility.site === 'open') return paintOpenSite(floor, site, groundOnly);
   // Once the grounds are pieces, their features are drawn by the pieces, not baked in here.
   const asPieces = !!facility.groundsInit;
   const cache = asPieces ? (groundOnly ? groundCacheP : siteCacheP) : groundOnly ? groundCache : siteCache;
@@ -1310,4 +1311,74 @@ export function rocks(): HTMLCanvasElement[] {
       }
     return c;
   }));
+}
+
+// ---------------------------------------------------------------- open ground (maps built from scratch)
+
+const openCache = new WeakMap<FacilityFloor, SiteLayers>();
+
+/** Open grass to the edge of the map, then a lush forest ring. Everything else is built by the Director. */
+function paintOpenSite(floor: FacilityFloor, site: SitePlan, groundOnly: boolean): SiteLayers {
+  const hit = openCache.get(floor);
+  if (hit && !groundOnly) return hit;
+  const B = site.bounds;
+  const W = B.w * T;
+  const H = B.h * T;
+  const OX = B.x * T;
+  const OY = B.y * T;
+  const base = canvas(W, H);
+  const ctx = base.getContext('2d')!;
+  const img = ctx.createImageData(W, H);
+  const d = img.data;
+  const set = (i: number, hex: string) => {
+    const n = parseInt(hex.slice(1), 16);
+    d[i] = n >> 16;
+    d[i + 1] = (n >> 8) & 255;
+    d[i + 2] = n & 255;
+    d[i + 3] = 255;
+  };
+  const gw = floor.width;
+  const gh = floor.height;
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const X = x + OX;
+      const Y = y + OY;
+      const tx = X / T;
+      const ty = Y / T;
+      // Forest floor beyond the cleared ground, lawn inside (same greens as the building's grass).
+      const out = Math.max(-tx, tx - gw, -ty, ty - gh);
+      const r = hash(X, Y, 1);
+      const i = (y * W + x) * 4;
+      if (out > 2 + vnoise(tx, ty, 6, 3) * 4) set(i, r < 0.1 ? '#2c4a24' : r > 0.96 ? '#456c34' : vnoise(X >> 2, Y >> 2, 3, 5) < 0.3 ? '#2f5226' : '#34582a');
+      else set(i, r < 0.06 ? '#5f9c3f' : r > 0.985 ? '#a6d872' : hash(X >> 2, Y >> 2, 2) < 0.12 && (X + Y) % 3 === 0 ? '#69a646' : '#79b752');
+    }
+  ctx.putImageData(img, 0, 0);
+  // The forest: licensed trees (or painted pines) packed beyond the clearing, back to front.
+  const lic = hasLicensed();
+  const step = lic ? 1.75 : 0.92;
+  const trees: { x: number; y: number; img: HTMLCanvasElement }[] = [];
+  const pines: HTMLCanvasElement[] = [];
+  for (let p = 0; p < PINE_PALETTES.length; p++) for (const sz of [20, 24, 28, 34]) pines.push(makePine(sz, PINE_PALETTES[p], p * 31 + sz));
+  for (let gy = B.y; gy < B.y + B.h; gy += step)
+    for (let gx = B.x; gx < B.x + B.w; gx += step) {
+      const r1 = hash(Math.round(gx * 10), Math.round(gy * 10), 1);
+      const r2 = hash(Math.round(gx * 10), Math.round(gy * 10), 2);
+      const x = gx + (r1 - 0.5) * step * 0.9;
+      const y = gy + (r2 - 0.5) * step * 0.9;
+      const out = Math.max(-x, x - gw, -y, y - gh);
+      if (out < 3 + vnoise(x, y, 6, 3) * 4) continue;
+      if (hash(Math.round(x * 7), Math.round(y * 7), 9) > 0.86) continue;
+      const v = vnoise(x, y, 11, 31);
+      const kind = v > 0.62 ? (r2 < 0.6 ? 'leaf' : 'moss') : 'pine';
+      const size = r1 > 0.7 ? 'l' : r1 > 0.35 ? 'm' : 's';
+      const t = lic ? tinted(`tree_${kind}_${size}`, '#0a1a14', r2 < 0.3 ? 0.14 : r2 < 0.65 ? 0.26 : 0.38) : null;
+      trees.push({ x, y, img: t ?? pines[Math.floor(r1 * pines.length) % pines.length] });
+    }
+  if (!groundOnly) {
+    trees.sort((a, b) => a.y - b.y);
+    for (const t of trees) ctx.drawImage(t.img, Math.round(t.x * T - OX) - (t.img.width >> 1), Math.round(t.y * T - OY) - t.img.height + 3);
+  }
+  const out: SiteLayers = { base, night: canvas(W, H), x: B.x, y: B.y, trees: [], cars: [], pieces: [] };
+  if (!groundOnly) openCache.set(floor, out);
+  return out;
 }

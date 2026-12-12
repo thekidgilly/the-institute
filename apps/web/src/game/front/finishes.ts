@@ -184,6 +184,29 @@ export function finishPx(id: string, X: number, Y: number): RGB | null {
       const m = h2(X >> 1, Y >> 1, 62) < 0.1;
       return C(m ? '#4a1718' : r < 0.4 ? '#5a1d1c' : '#621f1d');
     }
+    case 'packed-earth': {
+      // Trodden earth: browns with leaf litter, pebbles and the odd root.
+      const r = h2(X, Y, 71);
+      const m = h2(X >> 2, Y >> 2, 72);
+      if (r < 0.03) return C('#a08a5a');
+      if (r < 0.06) return C('#6a8a3a');
+      if (r > 0.985) return C('#c8b890');
+      if (h2(X >> 1, Y >> 1, 73) < 0.05) return C('#8a4a24');
+      return C(m < 0.3 ? '#4e3a26' : m < 0.7 ? '#58422c' : '#614a30');
+    }
+    case 'flagstone': {
+      // Irregular grey slabs, a 32 px running bond, moss in the joints.
+      const row = Y >> 4;
+      const off = (row % 2) * 11;
+      const cx = (X + off) % 32;
+      const joint = (Y & 15) === 15 || cx === 31;
+      if (joint) return C(h2(X, Y, 81) < 0.4 ? '#4a6a34' : '#3a4038');
+      if ((Y & 15) === 0 || cx === 0) return C('#b8bcb4');
+      const slab = h2((X + off) >> 5, row, 82);
+      const n = h2(X >> 1, Y >> 1, 83);
+      const base = slab < 0.33 ? '#8a8e86' : slab < 0.66 ? '#949890' : '#80847c';
+      return C(n < 0.06 ? '#6e726a' : base);
+    }
   }
   return null;
 }

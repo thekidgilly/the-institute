@@ -8,7 +8,7 @@
  * (x * T, y * T). Anything standing up rises up the screen from its floor line and sorts by it.
  */
 import Phaser from 'phaser';
-import { areaAt, isFlatObject, SITE, TILE, type CharacterFrame, type Facility, type FacilityFloor, type RenderFrame, type WorldView } from '@institute/shared';
+import { areaAt, isFlatObject, siteOf, TILE, type CharacterFrame, type Facility, type FacilityFloor, type RenderFrame, type WorldView } from '@institute/shared';
 import { castMember, frameBus, useStore } from '../store/store';
 import { CH as SPRITE_H, CW as SPRITE_W, drawIsoCharacterSheet as drawCharacterSheet, FOOT_Y, ISO_FACINGS as FACINGS, ISO_FRAMES as FRAMES_PER_FACING, POSE, SPRITE_SCALE } from './iso/isoCharacters';
 import { objectLights, paintLight, paintMote } from './art/facilityArt';
@@ -112,7 +112,7 @@ export class FacilityScene extends Phaser.Scene {
   private epoch = -1;
   private facilityRev = -1;
   private siteCache: ReturnType<typeof paintSiteLayers> | null = null;
-  private siteAsPieces = false;
+  private siteKey = '';
   private groundsAsked = false;
   private chars = new Map<string, CharView>();
   private doors = new Map<string, DoorView>();
@@ -371,12 +371,14 @@ export class FacilityScene extends Phaser.Scene {
     this.facility = facility;
     const floor = facility.floors[0];
     this.floor = floor;
-    this.presets = new Map(buildPresets(facility, SITE, { w: floor.width, h: floor.height }).map((p) => [p.id, p]));
+    this.presets = new Map(buildPresets(facility, siteOf(facility), { w: floor.width, h: floor.height }).map((p) => [p.id, p]));
 
     // The campus around the building (cut into chunks: GPU textures have size limits), and its
     // lamps and lit windows after dark.
-    if (this.siteCache && !!facility.groundsInit !== this.siteAsPieces) this.siteCache = null;
-    this.siteAsPieces = !!facility.groundsInit;
+    // A different map (or its grounds becoming pieces) needs its surroundings painted again.
+    const siteKey = `${facility.site ?? 'campus'}:${floor.width}x${floor.height}:${facility.groundsInit ?? 0}`;
+    if (this.siteCache && siteKey !== this.siteKey) this.siteCache = null;
+    this.siteKey = siteKey;
     const site = (this.siteCache ??= paintSiteLayers(facility, floor));
     // First run: the grounds' features become pieces you can tap, move, replace or remove.
     if (!facility.groundsInit && site.pieces.length && !this.groundsAsked) {
@@ -1354,6 +1356,24 @@ export class FacilityScene extends Phaser.Scene {
   }
 
   /** Frame a room in the visible part of the map (after the panels have opened). */
+  /** Glide the camera so a world point sits in the part of the map the panels leave visible. */
+  reveal(wx: number, wy: number): void {
+    const go = () => {
+      this.freeCache.at = 0;
+      const free = this.freeRect();
+      const cam = this.cameras.main;
+      const sx = (wx - cam.worldView.x) * cam.zoom;
+      const sy = (wy - cam.worldView.y) * cam.zoom;
+      const m = 40;
+      if (sx > free.x + m && sx < free.x + free.w - m && sy > free.y + m && sy < free.y + free.h - m) return;
+      const tx = wx - (free.x + free.w / 2 - cam.width / 2) / cam.zoom;
+      const ty = wy - (free.y + free.h * 0.55 - cam.height / 2) / cam.zoom;
+      cam.pan(tx, ty, 380, 'Sine.easeInOut');
+    };
+    // After the sheet has risen.
+    this.time.delayedCall(260, go);
+  }
+
   focusRoom(roomId: string): void {
     const room = this.facility?.rooms.find((r) => r.id === roomId);
     if (!room) return;

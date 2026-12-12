@@ -11,7 +11,7 @@
  * It also reports how bright each light is, so the renderer can draw matching additive halos.
  * Pure canvas code with no renderer dependency: the Phaser scene and the art preview both use it.
  */
-import { SITE, type Facility, type FacilityFloor, type LightDef, type Rect, type ScenarioEventState, type SitePlan } from '@institute/shared';
+import { SITE, siteOf, type Facility, type FacilityFloor, type LightDef, type Rect, type ScenarioEventState, type SitePlan } from '@institute/shared';
 import { fixtureLights, objectLights, paintLight, T, wallFixtures } from './facilityArt';
 import { hash, numToHex } from './palette';
 import { searchlights, siteLights } from './siteArt';
@@ -101,7 +101,7 @@ export class FacilityLighting {
   constructor(
     readonly facility: Facility,
     readonly floor: FacilityFloor,
-    readonly site: SitePlan = SITE,
+    readonly site: SitePlan = siteOf(facility),
   ) {
     this.originX = site.bounds.x;
     this.originY = site.bounds.y;
@@ -139,7 +139,7 @@ export class FacilityLighting {
       const area = floor.areas[Math.floor(f.y + 0.6) * floor.width + Math.floor(f.x)] ?? '';
       push(f, 'fixture', area);
     }
-    for (const l of siteLights(site, !!facility.groundsInit)) push(l, 'site', '', true);
+    if (facility.site !== 'open') for (const l of siteLights(site, !!facility.groundsInit)) push(l, 'site', '', true);
     // Red emergency lamps used during blackouts and alarms: every other corridor lamp.
     for (const h of facility.hallways)
       h.lights.forEach((l, i) => {
@@ -150,7 +150,8 @@ export class FacilityLighting {
       const ys = d.tiles.map((t) => t.y);
       this.doorCenters.push({ id: d.id, x: (Math.min(...xs) + Math.max(...xs) + 1) / 2, y: (Math.min(...ys) + Math.max(...ys) + 1) / 2 });
     }
-    this.towers = searchlights(site);
+    // No guard towers on a map built from scratch.
+    this.towers = facility.site === 'open' ? [] : searchlights(site);
     this.level = new Float32Array(this.sources.length);
   }
 

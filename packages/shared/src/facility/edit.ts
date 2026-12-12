@@ -13,6 +13,8 @@
  */
 import type { ActivityKind } from '../types/character';
 import type { Facing, ID } from '../types/core';
+import { OPEN_GROUND, ROOM_TEMPLATES, roomLights } from './blank';
+import type { Rect, Vec2 } from '../types/core';
 import { GROUNDS, TILE, type Door, type Facility, type FacilityFloor, type FacilityObject, type FacilityObjectType, type InteractionSpot, type Room, type RoomLighting } from '../types/facility';
 
 export interface NewObject {
@@ -46,7 +48,13 @@ export type FacilityEdit =
   | { op: 'addDoor'; x: number; y: number; kind?: Door['kind']; id?: ID }
   | { op: 'removeDoor'; id: ID }
   | { op: 'restoreDoor'; door: Door }
-  | { op: 'setDoorKind'; id: ID; kind: Door['kind'] };
+  | { op: 'setDoorKind'; id: ID; kind: Door['kind'] }
+  /** Swap in a whole map (new blank map, loading a saved one; undo swaps back). */
+  | { op: 'replace'; facility: Facility; label?: string }
+  /** Draw a room or outdoor area from a template over open ground (outer rect, walls included). */
+  | { op: 'buildRoom'; template: string; x: number; y: number; w: number; h: number; name?: string; furnish?: boolean }
+  /** Take a room down: back to the open ground around it (its furniture stays where it is). */
+  | { op: 'removeRoom'; id: ID };
 
 export interface EditResult {
   facility: Facility;
@@ -362,6 +370,15 @@ export function applyFacilityEdit(facility: Facility, e: FacilityEdit): EditResu
       const d = facility.doors.find((x) => x.id === e.id) ?? fail('No such door');
       return { facility: { ...next(facility.objects), doors: facility.doors.map((x) => (x.id === d.id ? { ...x, kind: e.kind } : x)) }, inverse: { op: 'setDoorKind', id: d.id, kind: d.kind }, summary: `Door changed to ${e.kind}`, tiles: [] };
     }
+    case 'replace': {
+      const f = e.facility;
+      if (!f?.floors?.[0]?.tiles?.length || !Array.isArray(f.rooms) || !Array.isArray(f.objects)) fail('That map is damaged');
+      return { facility: { ...f, rev: Math.max(facility.rev ?? 0, f.rev ?? 0) + 1 }, inverse: { op: 'replace', facility, label: 'previous map' }, summary: `Loaded ${e.label ?? 'a map'}`, tiles: [] };
+    }
+    case 'buildRoom':
+      return buildRoom(facility, e, fail);
+    case 'removeRoom':
+      return removeRoom(facility, e.id, fail);
     case 'initGrounds': {
       if (facility.groundsInit) fail('The grounds are already set up');
       const made: FacilityObject[] = e.objects.map((n, i) => {
@@ -496,4 +513,180 @@ export function applyFacilityEdit(facility: Facility, e: FacilityEdit): EditResu
       };
     }
   }
+}
+
+// ---------------------------------------------------------------- building rooms
+
+const DEFAULT_TEMPLATE = ROOM_TEMPLATES.find((t) => t.id === 'empty')!;
+
+function buildRoom(facility: Facility, e: Extract<FacilityEdit, { op: 'buildRoom' }>, fail: (m: string) => never): EditResult {
+  const floor = facility.floors[0];
+  const tpl = ROOM_TEMPLATES.find((t) => t.id === e.template) ?? DEFAULT_TEMPLATE;
+  const { x, y, w, h } = e;
+  if (!Number.isInteger(x) || !Number.isInteger(y) || w < tpl.min.w || h < tpl.min.h) fail(`${tpl.name} needs at least ${tpl.min.w}×${tpl.min.h} tiles`);
+  if (w > 60 || h > 40) fail('Too big: keep it under 60×40 tiles');
+  if (x < 1 || y < 1 || x + w > floor.width - 1 || y + h > floor.height - 1) fail('Keep it inside the map');
+  // Only on open outdoor ground (grass, paving): not across other rooms or walls.
+  const outdoorIds = new Set(facility.rooms.filter((r) => r.outdoor).map((r) => r.id));
+  const at = (tx: number, ty: number) => ty * floor.width + tx;
+  const parent = floor.areas[at(x, y)];
+  for (let ty = y; ty < y + h; ty++)
+    for (let tx = x; tx < x + w; tx++) {
+      const i = at(tx, ty);
+      if (floor.tiles[i] !== TILE.FLOOR || !outdoorIds.has(floor.areas[i])) fail('Build on open ground: this overlaps a building or wall');
+      if (floor.areas[i] !== parent) fail('Keep it inside one outdoor area');
+    }
+  for (const o of facility.objects)
+    if (o.roomId !== GROUNDS && !isFlatObject(o) && o.x < x + w && o.x + o.w > x && o.y < y + h && o.y + o.h > y) fail(`Move the ${o.label ?? label(o.type)} out of the way first`);
+  const id = `room-${Date.now().toString(36)}`;
+  const tiles = [...floor.tiles];
+  const areas = [...floor.areas];
+  const fin = floor.finish ? [...floor.finish] : new Array<string>(floor.width * floor.height).fill('');
+  const outdoor = !!tpl.outdoor;
+  const inner: Rect = outdoor ? { x, y, w, h } : { x: x + 1, y: y + 1, w: w - 2, h: h - 2 };
+  for (let ty = y; ty < y + h; ty++)
+    for (let tx = x; tx < x + w; tx++) {
+      const i = at(tx, ty);
+      const edge = !outdoor && (tx === x || ty === y || tx === x + w - 1 || ty === y + h - 1);
+      tiles[i] = edge ? TILE.WALL : TILE.FLOOR;
+      areas[i] = edge ? '' : id;
+      fin[i] = edge ? '' : (tpl.finish ?? '');
+    }
+  const doors = [...facility.doors];
+  if (!outdoor) {
+    // A double door in the middle of the front wall (or another wall with open ground outside).
+    const cx = x + Math.floor(w / 2) - 1;
+    const cy = y + Math.floor(h / 2) - 1;
+    const options: { tiles: Vec2[]; o: Door['orientation']; out: Vec2 }[] = [
+      { tiles: [{ x: cx, y: y + h - 1 }, { x: cx + 1, y: y + h - 1 }], o: 'horizontal', out: { x: cx, y: y + h } },
+      { tiles: [{ x: cx, y }, { x: cx + 1, y }], o: 'horizontal', out: { x: cx, y: y - 1 } },
+      { tiles: [{ x, y: cy }, { x, y: cy + 1 }], o: 'vertical', out: { x: x - 1, y: cy } },
+      { tiles: [{ x: x + w - 1, y: cy }, { x: x + w - 1, y: cy + 1 }], o: 'vertical', out: { x: x + w, y: cy } },
+    ];
+    const pick = options.find((d) => d.tiles.every((t) => {
+      const ox = d.o === 'horizontal' ? t.x : d.out.x;
+      const oy = d.o === 'horizontal' ? d.out.y : t.y;
+      return areas[at(ox, oy)] === parent && tiles[at(ox, oy)] === TILE.FLOOR;
+    }));
+    if (!pick) fail('No open ground outside for a door');
+    const did = `door-${id}`;
+    for (const t of pick!.tiles) {
+      tiles[at(t.x, t.y)] = TILE.DOOR;
+      areas[at(t.x, t.y)] = did;
+    }
+    doors.push({ id: did, floorId: floor.id, tiles: pick!.tiles, orientation: pick!.o, areaA: id, areaB: parent, locked: false, accessLevel: tpl.clearance ?? 0, kind: (tpl.clearance ?? 0) >= 2 ? 'security' : 'standard' });
+  }
+  const count = facility.rooms.filter((r) => r.id.startsWith('room-')).length + 1;
+  const room: Room = {
+    id,
+    code: `${outdoor ? 'O' : 'R'}-${String(count).padStart(2, '0')}`,
+    name: (e.name ?? '').trim().slice(0, 40) || tpl.name,
+    floorId: floor.id,
+    bounds: inner,
+    theme: tpl.theme,
+    purposes: [...tpl.purposes],
+    accessLevel: tpl.clearance ?? 0,
+    capacity: Math.max(2, Math.floor((inner.w * inner.h) / 4)),
+    lights: roomLights(inner, tpl.light.color, tpl.light.intensity, outdoor ? 8 : 6),
+    description: tpl.blurb + '.',
+    ...(outdoor ? { outdoor: true } : {}),
+  };
+  let next: Facility = {
+    ...facility,
+    floors: [{ ...floor, tiles, areas, finish: fin }, ...facility.floors.slice(1)],
+    rooms: [...facility.rooms, room],
+    doors,
+    cameras: [...facility.cameras, { id: `cam-${id}`, name: `CAM ${room.code} · ${room.name.toUpperCase()}`, floorId: floor.id, roomId: id, center: { x: inner.x + inner.w / 2, y: inner.y + inner.h / 2 }, zoom: 2, enabled: true }],
+    rev: (facility.rev ?? 0) + 1,
+    edited: true,
+  };
+  // Furnish: each piece in the first free place in its part of the room.
+  let placed = 0;
+  if (e.furnish !== false)
+    for (const p of tpl.furnish) {
+      const spots: Vec2[] = [];
+      const xs = [...Array(Math.max(0, inner.w - p.w + 1)).keys()].map((i) => inner.x + i);
+      const centre = (a: number[]) => a.sort((m, n) => Math.abs(m - (inner.x + inner.w / 2 - p.w / 2)) - Math.abs(n - (inner.x + inner.w / 2 - p.w / 2)));
+      const top = inner.y + (outdoor ? 0 : 0);
+      const bottom = inner.y + inner.h - p.h;
+      if (p.at === 'back') for (let ty = top; ty <= Math.min(bottom, top + 2); ty++) for (const tx of centre([...xs])) spots.push({ x: tx, y: ty });
+      else if (p.at === 'front') for (let ty = bottom; ty >= Math.max(top, bottom - 2); ty--) for (const tx of centre([...xs])) spots.push({ x: tx, y: ty });
+      else if (p.at === 'side') for (const tx of [inner.x, inner.x + inner.w - p.w, inner.x + 1, inner.x + inner.w - p.w - 1]) for (let ty = top + 1; ty <= bottom; ty++) spots.push({ x: tx, y: ty });
+      else {
+        const my = inner.y + Math.floor(inner.h / 2 - p.h / 2);
+        for (let d = 0; d < inner.h; d++) for (const ty of [my + d, my - d]) if (ty >= top && ty <= bottom) for (const tx of centre([...xs])) spots.push({ x: tx, y: ty });
+      }
+      for (const s of spots) {
+        const blocking = !isFlatObject(p);
+        if (placementProblem(next, { type: p.type, x: s.x, y: s.y, w: p.w, h: p.h, blocking, sprite: p.sprite })) continue;
+        const obj = finishObject(next, { id: `${id}-f${placed}`, floorId: floor.id, type: p.type, x: s.x, y: s.y, w: p.w, h: p.h, blocking, sprite: p.sprite, ...(p.sprite ? { label: label(p.type) } : {}) });
+        next = { ...next, objects: [...next.objects, obj] };
+        placed++;
+        break;
+      }
+    }
+  return { facility: next, inverse: { op: 'replace', facility, label: 'the map before' }, summary: `Built ${room.name}${placed ? ` with ${placed} pieces` : ''}`, tiles: [] };
+}
+
+function removeRoom(facility: Facility, id: ID, fail: (m: string) => never): EditResult {
+  const floor = facility.floors[0];
+  const room = facility.rooms.find((r) => r.id === id) ?? fail('No such room');
+  if (room.id === OPEN_GROUND) fail('The open ground cannot be removed');
+  const W = floor.width;
+  const tiles = [...floor.tiles];
+  const areas = [...floor.areas];
+  const fin = floor.finish ? [...floor.finish] : undefined;
+  // The outdoor area it stands in: the commonest outdoor area just outside its walls.
+  const outdoorIds = new Set(facility.rooms.filter((r) => r.outdoor && r.id !== id).map((r) => r.id));
+  const count = new Map<string, number>();
+  const b = room.bounds;
+  for (let ty = b.y - 2; ty < b.y + b.h + 2; ty++)
+    for (let tx = b.x - 2; tx < b.x + b.w + 2; tx++) {
+      const a = areas[ty * W + tx];
+      if (outdoorIds.has(a)) count.set(a, (count.get(a) ?? 0) + 1);
+    }
+  const parent = [...count.entries()].sort((m, n) => n[1] - m[1])[0]?.[0];
+  if (!parent) fail('Only rooms standing on open ground can be removed');
+  const mine = (i: number) => areas[i] === id;
+  const doorIds = new Set(facility.doors.filter((d) => d.areaA === id || d.areaB === id).map((d) => d.id));
+  const otherInside = (tx: number, ty: number) => {
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const a = areas[(ty + dy) * W + tx + dx];
+        if (a && a !== id && a !== parent && !doorIds.has(a) && !outdoorIds.has(a)) return true;
+      }
+    return false;
+  };
+  const wallsToOpen: number[] = [];
+  for (let ty = b.y - 1; ty <= b.y + b.h; ty++)
+    for (let tx = b.x - 1; tx <= b.x + b.w; tx++) {
+      const i = ty * W + tx;
+      if ((tiles[i] === TILE.WALL || tiles[i] === TILE.GLASS || doorIds.has(areas[i])) && !otherInside(tx, ty)) wallsToOpen.push(i);
+    }
+  for (let i = 0; i < areas.length; i++)
+    if (mine(i)) {
+      areas[i] = parent!;
+      if (fin) fin[i] = '';
+    }
+  for (const i of wallsToOpen) {
+    tiles[i] = TILE.FLOOR;
+    areas[i] = parent!;
+    if (fin) fin[i] = '';
+  }
+  const objects = facility.objects.map((o) => (o.roomId === id ? { ...o, roomId: parent! } : o));
+  return {
+    facility: {
+      ...facility,
+      floors: [{ ...floor, tiles, areas, ...(fin ? { finish: fin } : {}) }, ...facility.floors.slice(1)],
+      rooms: facility.rooms.filter((r) => r.id !== id),
+      doors: facility.doors.filter((d) => !doorIds.has(d.id)),
+      cameras: facility.cameras.filter((c) => c.roomId !== id),
+      objects,
+      rev: (facility.rev ?? 0) + 1,
+      edited: true,
+    },
+    inverse: { op: 'replace', facility, label: 'the map before' },
+    summary: `Took down ${room.name}`,
+    tiles: [],
+  };
 }

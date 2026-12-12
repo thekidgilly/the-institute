@@ -468,6 +468,29 @@ function RoomInspector({ id, onClose }: { id: string; onClose: () => void }) {
         ))}
       </div>
 
+      {room.id !== 'open-ground' && (
+        <>
+          <SectionTitle>Building</SectionTitle>
+          <button
+            className="btn danger"
+            onClick={() =>
+              confirmAction({
+                title: `Take down ${room.name}?`,
+                body: 'Its walls and doors come down and it becomes open ground again. The furniture stays where it is. You can undo this.',
+                confirmLabel: 'Take down',
+                danger: true,
+                onConfirm: () =>
+                  void run({ type: 'editFacility', edit: { op: 'removeRoom', id: room.id } }, `${room.name} taken down`).then((r) => {
+                    if (r.ok) onClose();
+                  }),
+              })
+            }
+          >
+            Take down this room
+          </button>
+        </>
+      )}
+
       <SectionTitle>About</SectionTitle>
       <dl className="kv">
         <dt>Used for</dt>

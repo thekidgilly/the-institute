@@ -5,8 +5,10 @@
 import { SPEED_LABELS, SPEED_MULTIPLIER, formatSimTime } from '@institute/shared';
 import { useEffect, useRef, useState } from 'react';
 import { focusMap, getScene } from '../game/PhaserGame';
-import { BUILDING_VIEWS, useStore } from '../store/store';
+import { useStore } from '../store/store';
 import { useEditor } from '../store/editor';
+import { newBlankMap, originalFacility, loadMap, useMaps } from '../store/maps';
+import { confirmAction } from './components/ui';
 
 const DISPLAY: { key: 'labels' | 'cinematic' | 'motes'; label: string }[] = [
   { key: 'cinematic', label: 'Cinematic look' },
@@ -71,6 +73,7 @@ export function MapMenu() {
       </button>
       {open && (
         <div className="menu-pop" role="menu">
+          <MapsSection onDone={close} />
           <div className="menu-sec">
             <button className={`btn menu-wide build-lock ${unlocked ? 'on' : ''}`} aria-pressed={unlocked} onClick={() => setUnlocked(!unlocked)}>
               <span className="grow">Map editor</span>
@@ -107,16 +110,6 @@ export function MapMenu() {
             </button>
           </div>
 
-          <div className="menu-sec">
-            <div className="menu-h">Building view</div>
-            <div className="menu-grid">
-              {BUILDING_VIEWS.map((v) => (
-                <button key={v.id} className={`btn ${visuals.building === v.id ? 'on' : ''}`} title={v.sub} onClick={() => setVisual('building', v.id)}>
-                  {v.label}
-                </button>
-              ))}
-            </div>
-          </div>
 
           <div className="menu-sec">
             <div className="menu-h">Map</div>
@@ -175,6 +168,101 @@ export function MapMenu() {
             {settings && !settings.aiEnabled && <span className="badge">AI off</span>}
             <span className={`badge ${mode === 'browser' ? 'amber' : connection === 'online' ? 'ok' : 'red'}`}>{mode === 'browser' ? 'On this device' : connection === 'online' ? 'Server online' : 'Server offline'}</span>
           </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Maps: start a blank one, save this one, load a saved one (or the original facility). */
+function MapsSection({ onDone }: { onDone: () => void }) {
+  const maps = useMaps((s) => s.maps);
+  const [mode, setMode] = useState<'' | 'save' | 'load'>('');
+  const [name, setName] = useState('');
+  const ask = (title: string, body: string, label: string, go: () => void) =>
+    confirmAction({ title, body: `${body} People stay where they are. You can undo this.`, confirmLabel: label, onConfirm: go });
+  return (
+    <div className="menu-sec">
+      <div className="menu-h">Maps</div>
+      <div className="menu-grid three">
+        <button
+          className="btn"
+          onClick={() =>
+            ask('Start a new map?', 'The map becomes open grass with forest around it, ready to build on. Save this one first if you want to keep it.', 'New map', () => {
+              void newBlankMap();
+              onDone();
+            })
+          }
+        >
+          ✚ New
+        </button>
+        <button className={`btn ${mode === 'save' ? 'on' : ''}`} onClick={() => setMode(mode === 'save' ? '' : 'save')}>
+          ⤓ Save
+        </button>
+        <button className={`btn ${mode === 'load' ? 'on' : ''}`} onClick={() => setMode(mode === 'load' ? '' : 'load')}>
+          ⤒ Load
+        </button>
+      </div>
+      {mode === 'save' && (
+        <form
+          className="map-save"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (useMaps.getState().save(name)) {
+              setName('');
+              setMode('');
+            }
+          }}
+        >
+          <input className="text" autoFocus placeholder="Name this map" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
+          <button className="btn primary" type="submit">
+            Save
+          </button>
+        </form>
+      )}
+      {mode === 'load' && (
+        <div className="map-list">
+          <button
+            className="map-row"
+            onClick={() =>
+              ask('Load the original facility?', 'The Institute as first built: the building, its rooms and the grounds.', 'Load', () => {
+                void originalFacility();
+                onDone();
+              })
+            }
+          >
+            <span className="grow">
+              <b>The Institute</b>
+              <small>The original facility</small>
+            </span>
+            <span className="chev">›</span>
+          </button>
+          {maps.map((m) => (
+            <div key={m.id} className="map-row">
+              <button
+                className="grow map-open"
+                onClick={() =>
+                  ask(`Load “${m.name}”?`, 'This map replaces the one on screen.', 'Load', () => {
+                    void loadMap(m.facility, `“${m.name}”`);
+                    onDone();
+                  })
+                }
+              >
+                <b>{m.name}</b>
+                <small>
+                  {m.rooms} rooms · {m.pieces} pieces · {new Date(m.savedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                </small>
+              </button>
+              <button
+                className="btn icon"
+                aria-label={`Delete ${m.name}`}
+                onClick={() => confirmAction({ title: `Delete “${m.name}”?`, body: 'The saved map is removed from this device. The map on screen is not affected.', confirmLabel: 'Delete', danger: true, onConfirm: () => useMaps.getState().remove(m.id) })}
+              >
+                ✕
+              </button>
+            </div>
+          ))}
+          {maps.length === 0 && <p className="small muted">No saved maps yet. Save this one to keep it.</p>}
         </div>
       )}
     </div>

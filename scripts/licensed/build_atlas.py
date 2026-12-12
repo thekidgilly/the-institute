@@ -114,8 +114,17 @@ density['lab_tank'] = 32
 
 Cy = Image.open(f'{src}/cyber/pixel_cyberpunk_interior_free_1.0.1/pixel-cyberpunk-interior.png').convert('RGBA')
 for k, box in {'cyber_terminal_cyan': (208, 65, 272, 93), 'cyber_terminal_orange': (208, 98, 272, 126), 'cyber_fridge_a': (226, 170, 254, 216),
-               'cyber_fridge_b': (258, 170, 286, 218), 'cyber_bed': (204, 294, 245, 342), 'cyber_desk': (387, 162, 446, 191)}.items():
+               'cyber_fridge_b': (258, 170, 286, 218), 'cyber_bed': (204, 294, 245, 342), 'cyber_desk': (387, 162, 446, 191),
+               # Library audit (2026-12-12): the rest of the front-facing pieces.
+               'cyber_wallterm_blue': (198, 3, 218, 29), 'cyber_wallterm_orange': (230, 3, 250, 29), 'cyber_fan_console': (260, 5, 317, 30),
+               'cyber_neon_a': (584, 4, 662, 29), 'cyber_neon_b': (584, 35, 662, 60), 'cyber_neon_c': (585, 67, 663, 92), 'cyber_info_panel': (353, 38, 383, 60),
+               'cyber_chair_red': (323, 64, 348, 94), 'cyber_chair_blue': (355, 64, 381, 94), 'cyber_poster': (611, 97, 637, 127),
+               'cyber_server_a': (322, 228, 350, 256), 'cyber_server_b': (354, 226, 382, 256), 'cyber_tv_blue': (392, 237, 438, 273), 'cyber_tv_pink': (456, 237, 502, 273),
+               'cyber_beanbag_blue': (264, 300, 310, 335), 'cyber_beanbag_orange': (330, 300, 376, 335)}.items():
     imgs.append((k, crop(Cy.crop(box))))
+for k, box in {'lab_green_screen_a': (370, 36, 399, 53), 'lab_green_screen_b': (400, 36, 422, 53), 'lab_vault_door': (333, 116, 371, 158),
+               'lab_lamp_post': (419, 131, 429, 176), 'lab_button_green': (402, 226, 413, 237), 'lab_button_red': (402, 242, 413, 253)}.items():
+    imgs.append((k, crop(L.crop(box))))
 
 SF = f'{src}/scifi/Scifi_Facility_Buider_Pack_1_ver 2.0/Props/'
 for k, (f, tw) in {'sf_crates_a': ('Small Props/plastic_crate_g2.png', 16), 'sf_crates_b': ('Small Props/plastic_crate_g5.png', 11),

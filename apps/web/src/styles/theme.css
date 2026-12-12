@@ -607,8 +607,9 @@ html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%
 .item-head img { width: 64px; height: 64px; image-rendering: pixelated; flex: none; background: #101410; outline: 1px solid var(--line-2); }
 .pad { display: grid; grid-template-columns: repeat(3, 46px); gap: 4px; justify-content: start; }
 .pad .btn { min-height: 38px; }
-.place-bar { position: absolute; left: 50%; transform: translateX(-50%); top: 52px; z-index: 30; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 20px); padding: 7px 8px 7px 12px; font-size: 12px; background: rgba(12,14,11,0.95); border: 1px solid #000; outline: 1px solid var(--amber-2); box-shadow: 0 10px 30px rgba(0,0,0,0.6); }
-.place-bar .grow { flex: 1; min-width: 0; }
+.place-bar { position: absolute; left: 50%; transform: translateX(-50%); bottom: 12px; z-index: 30; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; width: min(560px, calc(100% - 20px)); padding: 9px 10px 9px 12px; font-size: 12.5px; line-height: 1.35; background: rgba(8,12,14,0.94); border: 1px solid #000; outline: 1px solid rgba(100,236,226,0.55); box-shadow: 0 0 18px rgba(100,236,226,0.14), 0 10px 30px rgba(0,0,0,0.6); backdrop-filter: blur(6px); animation: barUp 0.18s cubic-bezier(.2,.8,.2,1); }
+.place-bar .grow { flex: 1 1 220px; min-width: 0; }
+@keyframes barUp { from { transform: translate(-50%, 12px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
 .place-bar .warn { color: var(--red-2); font-weight: 400; }
 
 /* ---- Command Center ---- */
@@ -680,3 +681,33 @@ html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%
 .lib-item.managing { border-color: #7a2a2a; }
 .lib-item .lib-x { position: absolute; top: 3px; right: 4px; width: 18px; height: 18px; display: grid; place-items: center; font-size: 11px; color: #fff; background: #a83232; border: 1px solid #000; }
 .chip.manage { border-style: dashed; }
+
+/* Maps in the burger menu. */
+.map-save { display: flex; gap: 6px; margin-top: 8px; }
+.map-save .text { flex: 1; min-width: 0; }
+.map-list { display: grid; gap: 4px; margin-top: 8px; max-height: 240px; overflow: auto; }
+.map-row { display: flex; align-items: center; gap: 6px; width: 100%; padding: 8px 10px; background: #0d110d; border: 1px solid var(--line-2); color: var(--text); text-align: left; cursor: pointer; }
+.map-row .grow, .map-open { flex: 1; display: grid; gap: 2px; background: none; border: 0; color: inherit; text-align: left; padding: 0; cursor: pointer; }
+.map-row b { font-family: var(--font-head); letter-spacing: 1px; text-transform: uppercase; font-size: 12px; }
+.map-row small { color: var(--muted); font-size: 10.5px; }
+.map-row .chev { color: var(--amber); font-size: 18px; }
+.map-row:hover { border-color: #64ece2; }
+
+/* Library: Build tab. */
+.lib-sub { margin: 12px 0 6px; font-family: var(--font-head); font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: var(--amber); }
+.lib-item.tpl { gap: 4px; padding: 8px 6px; }
+.lib-item.tpl small { font-size: 9.5px; line-height: 1.25; color: var(--muted); text-align: center; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.lib-item:active { transform: scale(0.97); }
+.lib-item { transition: transform 90ms ease, border-color 120ms ease, box-shadow 120ms ease; }
+.lib-item:hover { border-color: #64ece2; box-shadow: 0 0 0 1px rgba(100,236,226,0.25), 0 0 14px rgba(100,236,226,0.12); }
+
+/* Library: search with Manage, one row of tabs, headed sections. */
+.lib-search { display: flex; gap: 6px; margin-bottom: 8px; }
+.lib-search .text { flex: 1; min-width: 0; }
+.lib-tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; margin: 0 -2px 6px; padding: 2px; scroll-snap-type: x proximity; }
+.lib-tabs::-webkit-scrollbar { display: none; }
+.lib-tab { flex: 0 0 auto; display: grid; justify-items: center; gap: 2px; min-width: 66px; padding: 7px 8px 6px; background: #0d110d; border: 1px solid var(--line-2); color: var(--text-2); font-family: var(--font-head); font-size: 10px; letter-spacing: 1.2px; text-transform: uppercase; cursor: pointer; scroll-snap-align: start; transition: border-color 120ms ease, color 120ms ease, box-shadow 120ms ease; }
+.lib-tab .ico { font-size: 16px; line-height: 1; color: var(--muted); }
+.lib-tab.on { border-color: #64ece2; color: #e6fdff; box-shadow: inset 0 -2px 0 #64ece2, 0 0 12px rgba(100,236,226,0.15); }
+.lib-tab.on .ico { color: #64ece2; }
+.lib-sub .muted { font-family: var(--font-mono); letter-spacing: 0; margin-left: 4px; }

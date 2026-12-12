@@ -37,12 +37,13 @@ export interface Visuals {
 
 const VISUALS_KEY = 'institute.visuals.v1';
 function loadVisuals(): Visuals {
-  const d: Visuals = { cinematic: true, motes: true, labels: true, building: 'auto', thoughts: 'experiments' };
+  const d: Visuals = { cinematic: true, motes: true, labels: true, building: 'interior', thoughts: 'experiments' };
   try {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(VISUALS_KEY) : null;
     const v = raw ? { ...d, ...(JSON.parse(raw) as Partial<Visuals>) } : d;
     // "Cutaway" was removed with the front-facing camera: show those players the interior.
-    if ((v.building as string) === 'cutaway') v.building = 'interior';
+    // The map always shows the walls with no roofs (the exterior and dynamic views are gone).
+    v.building = 'interior';
     return v;
   } catch {
     return d;

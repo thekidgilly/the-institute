@@ -8,7 +8,7 @@
  * on top, and that output canvas is what MediaRecorder encodes. The Head Doctor's streaming
  * camera is the exception: it is painted straight into the output canvas at full size.
  */
-import { areaAt, formatSimTime, HEAD_DOCTOR_ID, newId, SITE } from '@institute/shared';
+import { areaAt, formatSimTime, HEAD_DOCTOR_ID, newId, siteOf } from '@institute/shared';
 import { buildPresets, type CameraPreset } from '../game/camera/shots';
 import { inView } from '../game/camera/surveillance';
 import { getScene } from '../game/PhaserGame';
@@ -54,7 +54,7 @@ function presets() {
   const facility = useStore.getState().world?.facility;
   if (!facility) return { list: [] as CameraPreset[], ids: new Set<string>(), broll: [] as string[] };
   if (presetCache?.key !== facility) {
-    const list = buildPresets(facility, SITE, { w: facility.floors[0].width, h: facility.floors[0].height });
+    const list = buildPresets(facility, siteOf(facility), { w: facility.floors[0].width, h: facility.floors[0].height });
     presetCache = { key: facility, list, ids: new Set(list.map((p) => p.id)), broll: list.filter((p) => p.group === 'broll').map((p) => p.id) };
   }
   return presetCache;

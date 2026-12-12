@@ -138,3 +138,47 @@ export function siteCameras(): SurveillanceCamera[] {
     cam(8, 'pond', 'EAST WOODS', { x: s.pond.x, y: s.pond.y }, 1.2),
   ];
 }
+
+/**
+ * The plan around a map built from scratch: open grass with forest beyond. Only the bounds and the
+ * cleared zone matter for drawing; the rest are camera targets inside the map.
+ */
+const openCache = new Map<string, SitePlan>();
+export function openSitePlan(w: number, h: number): SitePlan {
+  const key = `${w}x${h}`;
+  const hit = openCache.get(key);
+  if (hit) return hit;
+  const plan: SitePlan = {
+    bounds: { x: -40, y: -36, w: w + 80, h: h + 72 },
+    outerFence: { x: -2, y: -2, w: w + 4, h: h + 4 },
+    innerZone: { x: 0, y: 0, w, h },
+    road: [
+      { x: -30, y: h + 30 },
+      { x: -24, y: h + 20 },
+      { x: -20, y: h + 10 },
+    ],
+    roadWidth: 4,
+    plaza: { x: w / 2 - 6, y: h / 2 - 6, w: 12, h: 12 },
+    parking: { x: 2, y: 2, w: 4, h: 4 },
+    helipad: { x: w / 2, y: h / 2, r: 5 },
+    pond: { x: w / 2, y: h / 2, rx: 6, ry: 4 },
+    entrance: { x: w / 2, y: h / 2, w: 2, h: 2 },
+    towers: [
+      { x: 2, y: 2 },
+      { x: w - 4, y: 2 },
+      { x: 2, y: h - 4 },
+      { x: w - 4, y: h - 4 },
+    ],
+    booths: [],
+    trails: [],
+    paving: [],
+    outbuildings: [],
+  };
+  openCache.set(key, plan);
+  return plan;
+}
+
+/** The site plan a facility sits in: the original campus, or open ground for a map built from scratch. */
+export function siteOf(f: { site?: 'campus' | 'open'; floors: { width: number; height: number }[] }): SitePlan {
+  return f.site === 'open' ? openSitePlan(f.floors[0].width, f.floors[0].height) : SITE;
+}
