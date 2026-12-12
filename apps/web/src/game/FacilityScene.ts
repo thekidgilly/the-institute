@@ -1013,7 +1013,7 @@ export class FacilityScene extends Phaser.Scene {
         }
         const k = d / this.pinch.d;
         if (this.rig.on) {
-          useCamera.getState().setPose({ ...this.rig.pose, span: clamp(this.pinch.span / k, SPAN_MIN, SPAN_MAX) });
+          useCamera.getState().setPose({ ...this.rig.pose, pitch: 0, roll: 0, span: clamp(this.pinch.span / k, SPAN_MIN, SPAN_MAX) });
           return;
         }
         const c = cam();
@@ -1093,7 +1093,7 @@ export class FacilityScene extends Phaser.Scene {
       const c = cam();
       if (this.rig.on) {
         const pose = this.rig.pose;
-        useCamera.getState().setPose({ ...pose, span: clamp(pose.span * (dy > 0 ? 1.12 : 0.89), SPAN_MIN, SPAN_MAX) });
+        useCamera.getState().setPose({ ...pose, pitch: 0, roll: 0, span: clamp(pose.span * (dy > 0 ? 1.12 : 0.89), SPAN_MIN, SPAN_MAX) });
         return;
       }
       const before = c.getWorldPoint(p.x, p.y);
