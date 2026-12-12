@@ -188,13 +188,43 @@ function Flooring() {
   );
 }
 
+const HIDDEN_KEY = 'institute.library.hidden.v1';
+function readHidden(): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? '[]') as string[];
+  } catch {
+    return [];
+  }
+}
+function writeHidden(ids: string[]): void {
+  try {
+    localStorage.setItem(HIDDEN_KEY, JSON.stringify(ids));
+  } catch {
+    /* private mode */
+  }
+}
+
 export function LibrarySection() {
   const replacing = useEditor((s) => s.replacing);
   const selectedId = useEditor((s) => s.selectedId);
   const pick = useEditor((s) => s.pick);
   const [q, setQ] = useState('');
   const [tab, setTab] = useState<Tab>(replacing ? 'All' : 'Characters');
-  const items = useMemo(() => catalog(), []);
+  // Pieces removed from the library (Manage → ✕); they can be put back at the bottom.
+  const [hidden, setHidden] = useState<string[]>(readHidden);
+  const [manage, setManage] = useState(false);
+  const all = useMemo(() => catalog(), []);
+  const items = useMemo(() => all.filter((i) => !hidden.includes(i.id)), [all, hidden]);
+  const hide = (it: CatalogItem) => {
+    const next = [...hidden, it.id];
+    setHidden(next);
+    writeHidden(next);
+    useStore.getState().toast(`${it.name} removed from the library`, 'info');
+  };
+  const restore = () => {
+    setHidden([]);
+    writeHidden([]);
+  };
   const shown = useMemo(() => searchCatalog(items, q, tab === 'Characters' || tab === 'Walls' || tab === 'Flooring' ? 'All' : tab), [items, q, tab]);
   const tabs: Tab[] = replacing ? ['All', ...CATEGORIES.filter((k) => items.some((i) => i.category === k))] : ['Characters', 'All', ...CATEGORIES.filter((k) => items.some((i) => i.category === k)), 'Flooring', 'Walls'];
   const choose = (it: CatalogItem) => {
@@ -208,6 +238,11 @@ export function LibrarySection() {
       {replacing && <p className="small">Pick what should stand there instead.</p>}
       <input className="text" style={{ width: '100%', marginBottom: 6 }} placeholder="Search: desk, plant, monitor, car…" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="chips">
+        {!replacing && (
+          <button className={`chip manage ${manage ? 'on' : ''}`} onClick={() => setManage(!manage)}>
+            {manage ? '✓ Done' : '✎ Manage'}
+          </button>
+        )}
         {tabs.map((c) => (
           <button key={c} className={`chip ${tab === c ? 'on' : ''}`} onClick={() => setTab(c)}>
             {c}
@@ -223,13 +258,25 @@ export function LibrarySection() {
       ) : (
         <div className="lib-grid">
           {shown.map((it) => (
-            <button key={it.id} className="lib-item" onClick={() => choose(it)} title={`${it.name} · ${it.w}×${it.h} tiles`}>
+            <button
+              key={it.id}
+              className={`lib-item ${manage ? 'managing' : ''}`}
+              onClick={() => (manage ? hide(it) : choose(it))}
+              title={manage ? `Remove ${it.name} from the library` : `${it.name} · ${it.w}×${it.h} tiles`}
+            >
+              {manage && <b className="lib-x" aria-hidden>✕</b>}
               <img src={thumbOf(it)} alt="" />
               <span>{it.name}</span>
             </button>
           ))}
           {shown.length === 0 && <p className="muted small">Nothing matches.</p>}
         </div>
+      )}
+      {manage && <p className="small muted">Tap a piece to remove it from the library. Pieces already on the map stay where they are.</p>}
+      {hidden.length > 0 && (
+        <button className="btn menu-wide" style={{ marginTop: 8 }} onClick={restore}>
+          Restore {hidden.length} removed piece{hidden.length === 1 ? '' : 's'}
+        </button>
       )}
     </div>
   );

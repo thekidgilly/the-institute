@@ -673,3 +673,9 @@ html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%
 /* Room sheet. */
 .room-rename { display: grid; gap: 4px; margin-bottom: 8px; }
 .chip .swatch { display: inline-block; width: 9px; height: 9px; margin-right: 5px; border: 1px solid #000; vertical-align: -1px; }
+
+/* Library: Manage mode removes pieces. */
+.lib-item { position: relative; }
+.lib-item.managing { border-color: #7a2a2a; }
+.lib-item .lib-x { position: absolute; top: 3px; right: 4px; width: 18px; height: 18px; display: grid; place-items: center; font-size: 11px; color: #fff; background: #a83232; border: 1px solid #000; }
+.chip.manage { border-style: dashed; }
