@@ -823,7 +823,8 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor): Bu
     for (let tx = r.x; tx < r.x + r.w; tx++) {
       if (!solid(tx, r.y - 1) || tile(tx, r.y - 1) === TILE.DOOR || tile(tx, r.y - 1) === TILE.GLASS) continue;
       const h = tile(tx, r.y - 2) === TILE.ROCK ? TH + TALL_EXTRA : TH;
-      if (sci && st.stripe) s.glow(tx * T, r.y * T - h + 2, T, 1, st.stripe);
+      // Painted into the wall itself (not the glow layer), so furniture in front of the wall covers it.
+      if (sci && st.stripe) s.r(tx * T, r.y * T - h + 2, T, 1, st.stripe);
     }
     if (!sci) continue;
     for (let ty = r.y + 1; ty < r.y + r.h - 1; ty += 3) {
