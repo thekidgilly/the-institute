@@ -2,6 +2,7 @@ import { formatSimTime, SPEED_LABELS, SPEED_MULTIPLIER, type Incident } from '@i
 import type { ReactNode } from 'react';
 import { focusMap } from '../game/PhaserGame';
 import { useStore, type SectionId } from '../store/store';
+import { BRAND } from '../brand/assets';
 
 const ICONS: Record<SectionId, ReactNode> = {
   facility: <path d="M3 21V8l9-5 9 5v13M7 21v-6h4v6M13 12h4v4h-4z" />,
@@ -51,10 +52,12 @@ export function TopBar() {
   return (
     <header className="topbar">
       <div className="brand">
-        <div className="brand-mark">TI</div>
+        <img className="brand-symbol" src={BRAND.symbol} alt="" />
       </div>
       <div className="title">
-        <h1>The Institute</h1>
+        <h1>
+          <img className="brand-wordmark" src={BRAND.wordmark} alt="AK-Ultra" />
+        </h1>
         <small>Level B-3 · Director Console</small>
       </div>
       <div className="spacer" />

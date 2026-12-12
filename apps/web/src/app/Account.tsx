@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { playOffline, resolveConflict, signIn, signOut, signUp, syncNow, useCloud } from '../cloud/cloud';
 import { apply, check, useUpdates } from '../cloud/updates';
 import { SectionTitle } from './components/ui';
+import { BRAND } from '../brand/assets';
 
 export function SignInScreen() {
   const [mode, setMode] = useState<'in' | 'up'>('in');
@@ -31,8 +32,7 @@ export function SignInScreen() {
   return (
     <div className="signin" role="dialog" aria-label="Sign in">
       <form className="signin-card" onSubmit={(e) => void submit(e)}>
-        <div className="brand-mark">TI</div>
-        <h2>The Institute</h2>
+        <img className="signin-logo" src={BRAND.logo} alt="AK-Ultra" />
         <p className="muted small mono">LEVEL B-3 · DIRECTOR ACCESS</p>
         <p className="signin-lead">Sign in to keep your facility in sync between your phone and your computer.</p>
         <div className="seg signin-tabs" role="tablist">

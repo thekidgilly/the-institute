@@ -7,9 +7,9 @@ import type { CapacitorConfig } from '@capacitor/cli';
  */
 const config: CapacitorConfig = {
   appId: 'com.thekidgilly.institute',
-  appName: 'The Institute',
+  appName: 'AK-Ultra',
   webDir: 'dist-standalone',
-  backgroundColor: '#0b0c0a',
+  backgroundColor: '#141414',
   android: { allowMixedContent: false },
   plugins: {
     CapacitorUpdater: { autoUpdate: false, statsUrl: '', resetWhenUpdate: true, appReadyTimeout: 15000 },

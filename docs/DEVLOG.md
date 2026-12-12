@@ -2,6 +2,10 @@
 
 Newest entries at the top.
 
+## 2026-12-12 — AK-Ultra brand
+
+The app is now called AK-Ultra. Mike approved a logo: a sleek AK symbol (lightly pixelated, faint scanlines, soft glow) over a blue rule, the AK-ULTRA pixel wordmark and the tagline. The symbol alone is the app, desktop and browser icon; the full logo is the boot screen (matte black, shown while the facility starts), the sign-in screen and the Android splash; the top bar shows the symbol and wordmark. Brand images live in `apps/web/public/brand`, with a web manifest so the desktop site installs as an app with the icon. The facility inside the game is still the Institute.
+
 ## 2026-12-12 — Phone fit, a sheet you can put away, updates that install themselves
 
 From a screenshot of the phone (still on version 1.0.1, the eight-section menu): text and buttons were cut off at the right edge, and the room sheet could not be closed or pulled down.
