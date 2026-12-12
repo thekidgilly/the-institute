@@ -10,7 +10,7 @@ import { Simulation } from '@institute/sim';
 const DECISION = '{"activity":"read","reason":"Quiet time","mood":"focused","say":""}';
 
 function ctxFor(first: string, trigger: DecisionContext['trigger'] = 'idle'): DecisionContext {
-  const sim = new Simulation(createSeedWorld(), {});
+  const sim = new Simulation(createSeedWorld(), { fallback: new LocalBrain(1) });
   const c = sim.world.characters.find((x) => x.firstName === first)!;
   c.ai = { ...c.ai, providerId: 'kimi', modelId: 'auto', decisionFrequency: 'high' };
   c.autonomy = 'autonomous';

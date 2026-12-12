@@ -2,6 +2,17 @@
 
 Newest entries at the top.
 
+## 2026-12-12 — Front-facing art finished, reference palette, chibi characters, lush forest, Kimi brain
+
+- **Reference palette everywhere.** Floors are slate-blue tiles with navy grout and a lit bevel (`refTile` in `front/building.ts`), each room tinted within that family; corridors are lighter, the cafeteria and clinic pale. Walls are light grey sci-fi panels with grey coping; furniture is cream over navy with red accents in every room (the wood and red-carpet looks are gone). Each room gets one widening path of light from its main door, banded and dithered.
+- **Characters** (`iso/isoCharacters.ts` `chibi`): new painter in the style of Mike's sprite sheet. A big round head with glossy eyes, brows by expression and hair painted as locks; a compact body with outfit details (lapels and pockets, zips, quilted hoodies, vests and badges); short legs and chunky shoes; soft outlines tinted by what they surround. Real side profiles (stride, swinging arm, nose and one eye) and backs (hood, coat vent, ponytail or bun). Sheet layout unchanged.
+- **Forest:** tighter spacing so the canopy closes, broadleaf stands mixed into the pines, undergrowth in the gaps, mostly green (few autumn trees).
+- **Views:** Cutaway removed (saved values map to Interior); Automatic, Full exterior, Dynamic, Interior remain.
+- **Cameras:** wall feeds never roll and take a gentle shared tilt (`WALL_PITCH` 0.22) with room framing that includes the back wall. B-roll: the aerial is now a crane down onto the courtyard; the facade shot runs along the courtyard facade.
+- **Clean-up:** deleted `iso.ts`, `isoBuilding.ts`, `isoFurniture.ts`, `isoSite.ts`, `isoPaint.ts` and `test/iso.test.ts`; asset keys renamed (`building`, `buildingEmissive`, `exterior`, `exteriorNight`, `frontDoor`). The stream cam set draws the new decor types.
+- **Kimi brain:** `packages/ai/src/providers/tiers.ts` picks Kimi K3.1 Pro when the Director is working with a character (selected, filmed, ordered, in an experiment, talking with the Head Doctor, directed or controlled) and K3.1 Pro Highspeed otherwise, for characters on the "auto" model. Server: `KIMI_API_KEY` / `MOONSHOT_API_KEY`, `KIMI_FOCUS_MODEL`, `KIMI_AMBIENT_MODEL`. Phone app: `RelayAdapter` → Supabase function `supabase/functions/kimi-chat` (deployed, verify_jwt on, model allow-list, key in the `MOONSHOT_API_KEY` secret). Characters still on local behaviour move to Kimi "auto" once per device. Prices are unknown, so costs show $0 until `KIMI_PRICES` / `AI_PRICING` are filled in.
+- Checks: 92 tests pass, typecheck clean; screenshots at desktop and 390×844, interior, exterior and dynamic, day and night.
+
 ## 2026-12-12 — AK-Ultra brand
 
 The app is now called AK-Ultra. Mike approved a logo: a sleek AK symbol (lightly pixelated, faint scanlines, soft glow) over a blue rule, the AK-ULTRA pixel wordmark and the tagline. The symbol alone is the app, desktop and browser icon; the full logo is the boot screen (matte black, shown while the facility starts), the sign-in screen and the Android splash; the top bar shows the symbol and wordmark. Brand images live in `apps/web/public/brand`, with a web manifest so the desktop site installs as an app with the icon. The facility inside the game is still the Institute.
