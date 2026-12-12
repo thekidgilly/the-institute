@@ -66,11 +66,14 @@ describe('facility scene', () => {
       type: Phaser.CANVAS, parent, width: 800, height: 600, pixelArt: true, banner: false,
       scene: [scene], fps: { target: 30, forceSetTimeOut: true }, audio: { noAudio: true },
     });
-    // Painting the whole property takes a moment before the first frame.
-    await new Promise((r) => setTimeout(r, 6000));
+    // Painting the whole property takes a moment before the first frame (longer on slow machines):
+    // wait for the scene, then let it run for two seconds.
+    for (let i = 0; i < 120 && !created && !errors.length; i++) await new Promise((r) => setTimeout(r, 250));
+    const before = updates;
+    await new Promise((r) => setTimeout(r, 2000));
     expect(errors).toEqual([]);
     expect(created).toBe(true);
-    expect(updates).toBeGreaterThan(10);
+    expect(updates - before).toBeGreaterThan(10);
     // Something was actually drawn.
     expect((calls.get('drawImage') ?? 0) + (calls.get('fillRect') ?? 0)).toBeGreaterThan(100);
     // Selecting a character and following works.
@@ -81,5 +84,5 @@ describe('facility scene', () => {
     game.destroy(true);
     await new Promise((r) => setTimeout(r, 400));
     expect(errors).toEqual([]);
-  }, 30000);
+  }, 60000);
 });
