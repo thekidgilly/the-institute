@@ -26,6 +26,7 @@ import { SurveillanceRig } from './SurveillanceRig';
 import { useStudio } from '../store/studio';
 import { FACE_H, proj as iso, ROOF_H, SPAN_PX, T, tileBounds, unproj as fromIso } from './front/front';
 import { DOOR_TOP, paintBuildingFront } from './front/building';
+import { paintRoomSign, SIGN_UNIT } from './front/roomSign';
 import { FLAT_TYPES, objectKey, paintFrontDoor, paintFrontObject } from './front/furniture';
 import { outlineSheet } from './front/paint';
 
@@ -121,6 +122,9 @@ export class FacilityScene extends Phaser.Scene {
   private emergencyGlow: Phaser.GameObjects.Image[] = [];
   private motes: Phaser.GameObjects.Particles.ParticleEmitter[] = [];
   private plates: Phaser.GameObjects.Container[] = [];
+  /** Room signs show from a floor tap until this time (scene ms). */
+  private signsUntil = 0;
+  private signsFrom = 0;
   private roof: Phaser.GameObjects.Image[] = [];
   private roofNight: Phaser.GameObjects.Image[] = [];
   private roofGlow: Phaser.GameObjects.Image[] = [];
@@ -275,7 +279,9 @@ export class FacilityScene extends Phaser.Scene {
     let h = 0;
     for (let i = 0; i < fl.tiles.length; i++) h = (Math.imul(h, 31) + fl.tiles[i] * (i % 7 + 1)) | 0;
     const lights = f.objects.map((o) => objectLights(o).map((l) => `${l.x},${l.y},${l.radius}`).join(';')).filter(Boolean).join('|');
-    return `${h}:${f.doors.map((d) => d.id + d.tiles.map((t) => `${t.x},${t.y}`).join('.')).join('|')}:${lights}`;
+    const finish = (fl.finish ?? []).map((x, i) => (x ? `${i}=${x}` : '')).filter(Boolean).join(',');
+    const rooms = f.rooms.map((r) => `${r.code}/${r.name}/${r.lighting ? JSON.stringify(r.lighting) : ''}`).join('|');
+    return `${h}:${f.doors.map((d) => d.id + d.tiles.map((t) => `${t.x},${t.y}`).join('.')).join('|')}:${lights}:${finish}:${rooms}`;
   }
 
   private clearObjects(): void {
@@ -393,22 +399,17 @@ export class FacilityScene extends Phaser.Scene {
     this.buildingRect = b.rect;
     this.setupHole();
 
-    // Room plates: a dark tab with an amber edge, the room code and its name, at the room's
-    // north corner.
+    // Room signs: backlit glass panels at each room's centre, hidden until a tap on the floor.
     for (const r of facility.rooms) {
-      const p = iso(r.bounds.x + 0.25, r.bounds.y + 0.3);
-      const code = this.add.text(5, 2.5, r.code, { fontFamily: FONT_UI, fontSize: '5px', color: '#b88a3e' }).setResolution(6);
-      const name = this.add.text(code.width + 9, 1, r.name.toUpperCase(), { fontFamily: FONT_LABEL, fontSize: '8px', fontStyle: '600', color: '#ece4c8' }).setResolution(6);
-      const w = Math.ceil(code.width + name.width + 13);
-      const h = 11;
-      const bg = this.add.graphics();
-      bg.fillStyle(0x0a0b09, 0.74).fillRect(0, 0, w, h);
-      bg.fillStyle(0xe6a93c, 1).fillRect(0, 0, 1.5, h);
-      bg.lineStyle(0.5, 0x3c4133, 0.9).strokeRect(0, 0, w, h);
-      const plate = this.add.container(Math.round(p.x), Math.round(p.y), [bg, code, name]).setDepth(DEPTH.PLATES).setAlpha(0.92);
+      const p = iso(r.bounds.x + r.bounds.w / 2, r.bounds.y + r.bounds.h / 2);
+      const key = `sign-${r.id}-${r.code}-${r.name}`;
+      if (!this.textures.exists(key)) this.textures.addCanvas(key, paintRoomSign(r.code, r.name));
+      const img = this.add.image(0, 0, key).setOrigin(0.5);
+      const plate = this.add.container(Math.round(p.x), Math.round(p.y), [img]).setDepth(DEPTH.PLATES).setAlpha(0);
       this.plates.push(plate);
       this.staticLayer.push(plate);
     }
+    this.signsUntil = 0;
 
     // Doors: a leaf in the back wall's face, or a slab in a side wall; open doors fade to a ghost.
     for (const d of facility.doors) {
@@ -750,9 +751,12 @@ export class FacilityScene extends Phaser.Scene {
         cam.centerOn(cam.midPoint.x + (tx - cam.midPoint.x) * 0.15, cam.midPoint.y + (ty - cam.midPoint.y) * 0.15);
       }
     }
-    // Room name plates keep a readable size whatever the zoom.
-    const ps = Phaser.Math.Clamp(1.4 / zoom, 0.5, 1.5);
-    for (const p of this.plates) p.setScale(ps);
+    // Room signs keep one readable size on screen whatever the zoom (a sign pixel is ~2.4 CSS px),
+    // and fade out after a few seconds.
+    const ps = (2.4 * this.scale.displayScale.x) / (zoom * SIGN_UNIT);
+    const left = this.signsUntil - time;
+    const sa = left <= 0 ? 0 : Math.min(1, left / 350, (time - this.signsFrom) / 180);
+    for (const p of this.plates) p.setScale(ps).setAlpha(sa);
     if (this.glowRoom && !cine) this.drawRoomGlow(time);
     this.updateRoof();
     this.drawLighting(time);
@@ -1001,7 +1005,7 @@ export class FacilityScene extends Phaser.Scene {
 
     const vis = useStore.getState().visuals;
     for (const m of this.motes) m.setVisible(vis.motes && !blackout && this.roofAlpha < 0.5);
-    for (const p of this.plates) p.setVisible(vis.labels && !this.rig.on && seen({ x: p.x + 20, y: p.y + 6 }) > 0.5);
+    for (const p of this.plates) p.setVisible(vis.labels && !this.rig.on && this.signsUntil > this.time.now && seen({ x: p.x, y: p.y }) > 0.5);
     for (const d of this.doors.values()) d.light.setVisible(seen(d.light) > 0.5);
     // People's labels and bubbles float above everything: hide them where the exterior covers them.
     if (this.facility) {
@@ -1204,27 +1208,30 @@ export class FacilityScene extends Phaser.Scene {
     const area = areaAt(this.floor, tx, ty);
     const room = st.world?.facility.rooms.find((r) => r.id === area);
     if (!room) {
-      st.select(null);
+      // Corridors and outside: show the signs, or put them away.
+      if (sel?.kind === 'room') st.select(null);
       st.setHighlight(null);
+      this.tapRoom(null);
       return;
     }
-    if (touch) {
-      // Touch: the first tap only lights the room up; a second tap opens it, framed above the sheet.
-      const open = sel?.kind === 'room' && sel.id === room.id;
-      if (open) {
-        this.focusRoom(room.id);
-        return;
-      }
-      if (st.highlight !== room.id) {
-        if (sel) st.select(null);
-        st.setHighlight(room.id);
-        return;
-      }
-      st.select({ kind: 'room', id: room.id });
-      this.focusRoom(room.id);
+    void touch;
+    this.tapRoom(room.id);
+  }
+
+  /** A tap on the floor: the first shows every room's sign; a tap while they show opens that room. */
+  private tapRoom(roomId: string | null): void {
+    const st = useStore.getState();
+    const now = this.time.now;
+    if (this.signsUntil <= now) {
+      this.signsFrom = now;
+      this.signsUntil = now + 2600;
+      if (st.highlight) st.setHighlight(null);
       return;
     }
-    st.select({ kind: 'room', id: room.id });
+    this.signsUntil = Math.min(this.signsUntil, now + 300);
+    if (!roomId) return;
+    st.select({ kind: 'room', id: roomId });
+    this.focusRoom(roomId);
   }
 
   private updateSelectionVisuals(): void {

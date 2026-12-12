@@ -6,6 +6,7 @@ import { SPEED_LABELS, SPEED_MULTIPLIER, formatSimTime } from '@institute/shared
 import { useEffect, useRef, useState } from 'react';
 import { focusMap, getScene } from '../game/PhaserGame';
 import { BUILDING_VIEWS, useStore } from '../store/store';
+import { useEditor } from '../store/editor';
 
 const DISPLAY: { key: 'labels' | 'cinematic' | 'motes'; label: string }[] = [
   { key: 'labels', label: 'Room name plates' },
@@ -59,6 +60,8 @@ export function MapMenu() {
   const events = world?.activeEvents ?? [];
   const minutes = sim || world?.clock.simMinutes || 0;
   const close = () => setOpen(false);
+  const unlocked = useEditor((s) => s.unlocked);
+  const setUnlocked = useEditor((s) => s.setUnlocked);
 
   return (
     <div className="map-menu" ref={box}>
@@ -69,6 +72,11 @@ export function MapMenu() {
       </button>
       {open && (
         <div className="menu-pop" role="menu">
+          <div className="menu-sec">
+            <button className={`btn menu-wide build-lock ${unlocked ? 'on' : ''}`} aria-pressed={unlocked} onClick={() => setUnlocked(!unlocked)}>
+              <span aria-hidden>{unlocked ? '🔓' : '🔒'}</span> Build {unlocked ? 'unlocked: tap furniture to edit' : 'locked: furniture ignores taps'}
+            </button>
+          </div>
           <div className="menu-sec">
             <div className="menu-h">
               Time <b className="mono">{formatSimTime(minutes)}</b>

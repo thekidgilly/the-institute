@@ -13,6 +13,7 @@ import { PixelBuffer, type RGB } from '../art/pixelBuffer';
 import { FACE_DROP, FACE_H, ROOF_H, T, tileAtF, walkable } from './front';
 void FACE_H;
 import { canvas, dk, h2, lt, OUT, Spr } from './paint';
+import { finishPx } from './finishes';
 const rgbHex = (c: RGB): string => '#' + [c[0], c[1], c[2]].map((n) => n.toString(16).padStart(2, '0')).join('');
 
 const rgbCache = new Map<string, RGB>();
@@ -527,6 +528,16 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor): Bu
       if (!walkable(t)) continue;
       let kind = kindAt(tx, ty);
       if (t === TILE.DOOR) kind = 'hall';
+      const fin = t === TILE.DOOR ? '' : (floor.finish?.[ty * W + tx] ?? '');
+      if (fin) {
+        for (let v = 0; v < T; v++)
+          for (let u = 0; u < T; u++) {
+            const X = tx * T + u;
+            const Y = ty * T + v;
+            buf.set(X, Y, finishPx(fin, X, Y) ?? floorPx(kind, X, Y));
+          }
+        continue;
+      }
       const court = area(tx, ty) === 'yard' && tx >= YARD_COURT.x && ty >= YARD_COURT.y && tx < YARD_COURT.x + YARD_COURT.w && ty < YARD_COURT.y + YARD_COURT.h;
       for (let v = 0; v < T; v++)
         for (let u = 0; u < T; u++) {

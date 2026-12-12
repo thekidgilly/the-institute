@@ -30,6 +30,38 @@ export interface FacilityFloor {
   tiles: number[];
   /** Row-major area index: room id, hallway id or '' for none. */
   areas: string[];
+  /** Row-major floor finish chosen in the Library ('' or missing = the room's own floor). */
+  finish?: string[];
+}
+
+/** Floors the Director can lay from the Library (drawn as 32 px patterns). */
+export const FLOOR_FINISHES = [
+  { id: 'lodge-checker', name: 'Lodge checkerboard', note: 'Black and white marble, the Masonic floor' },
+  { id: 'obsidian-gold', name: 'Obsidian with gold inlay', note: 'Polished black stone, gold grid' },
+  { id: 'eye-mosaic', name: 'Gilded diamond mosaic', note: 'Navy stone with gold diamonds' },
+  { id: 'crimson-carpet', name: 'Crimson lodge carpet', note: 'Red carpet with a gold key border' },
+  { id: 'marble-white', name: 'White marble', note: 'Veined Carrara slabs' },
+  { id: 'terrazzo', name: 'Terrazzo', note: 'Grey stone chips, polished' },
+  { id: 'herringbone', name: 'Walnut herringbone', note: 'Dark parquet' },
+  { id: 'tread-plate', name: 'Diamond tread plate', note: 'Military steel decking' },
+  { id: 'hex-grate', name: 'Hex grating', note: 'Dark metal grate over the sub-floor' },
+  { id: 'raised-panels', name: 'Raised floor panels', note: 'Perforated server-room tiles' },
+  { id: 'bunker-concrete', name: 'Bunker concrete', note: 'Sealed slabs with expansion joints' },
+  { id: 'hazard-stripe', name: 'Hazard stripes', note: 'Yellow and black warning floor' },
+  { id: 'rubber-stud', name: 'Studded rubber', note: 'Olive drab anti-slip matting' },
+  { id: 'epoxy-white', name: 'White lab epoxy', note: 'Seamless clean-room floor' },
+  { id: 'command-navy', name: 'Command navy tiles', note: 'The facility standard, darker' },
+  { id: 'oxblood-tile', name: 'Oxblood quarry tile', note: 'Deep red clay tiles' },
+] as const;
+export type FloorFinish = (typeof FLOOR_FINISHES)[number]['id'];
+
+/** The Director's light settings for a room. */
+export interface RoomLighting {
+  off?: boolean;
+  /** Brightness multiplier, 0.2..1.6 (1 = as built). */
+  level?: number;
+  /** Colour override (0xRRGGBB). */
+  color?: number;
 }
 
 export type RoomTheme =
@@ -92,6 +124,8 @@ export interface Room {
   description: string;
   /** Open-air area (courtyard, yard, garden): lit by the sky, bounded by hedges rather than walls. */
   outdoor?: boolean;
+  /** The Director's light settings. */
+  lighting?: RoomLighting;
 }
 
 export interface Hallway {

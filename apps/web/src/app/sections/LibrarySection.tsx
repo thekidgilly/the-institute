@@ -3,10 +3,11 @@
  * person) and then tap the map where it should go. Pieces already on the map are edited by tapping
  * them on the map (ItemPanel); people by tapping them (the inspector).
  */
-import { CHARACTER_PRESETS, displayName, type FacilityObject } from '@institute/shared';
+import { CHARACTER_PRESETS, FLOOR_FINISHES, displayName, type FacilityObject } from '@institute/shared';
 import { useEffect, useMemo, useState } from 'react';
 import { CATEGORIES, catalog, searchCatalog, type CatalogCategory, type CatalogItem } from '../../editor/catalog';
 import { paintFrontObject } from '../../game/front/furniture';
+import { finishSwatch } from '../../game/front/finishes';
 import { getScene } from '../../game/PhaserGame';
 import { useEditor } from '../../store/editor';
 import { useStore } from '../../store/store';
@@ -37,7 +38,7 @@ export function thumbOf(item: Pick<CatalogItem, 'id' | 'type' | 'w' | 'h' | 'var
   return url;
 }
 
-type Tab = 'Characters' | 'Walls' | CatalogCategory | 'All';
+type Tab = 'Characters' | 'Walls' | 'Flooring' | CatalogCategory | 'All';
 
 /** Close the library so the map is free for the tap that places the choice. */
 const closeLibrary = () => useStore.getState().openSection(null);
@@ -147,6 +148,46 @@ function Walls() {
   );
 }
 
+const swatches = new Map<string, string>();
+function Flooring() {
+  const pickFinish = useEditor((s) => s.pickFinish);
+  return (
+    <>
+      <p className="small muted">Pick a floor, then tap or drag over floor tiles. After the first tile, Apply to entire room lays it across that whole room.</p>
+      <div className="lib-grid">
+        {FLOOR_FINISHES.map((f) => {
+          let src = swatches.get(f.id);
+          if (!src) swatches.set(f.id, (src = finishSwatch(f.id)));
+          return (
+            <button
+              key={f.id}
+              className="lib-item"
+              title={f.note}
+              onClick={() => {
+                pickFinish({ id: f.id, name: f.name, whole: false });
+                closeLibrary();
+              }}
+            >
+              <img src={src} alt="" style={{ imageRendering: 'pixelated' }} />
+              <span>{f.name}</span>
+            </button>
+          );
+        })}
+        <button
+          className="lib-item"
+          onClick={() => {
+            pickFinish({ id: '', name: 'Original floor', whole: false });
+            closeLibrary();
+          }}
+        >
+          <span style={{ fontSize: 26 }}>↺</span>
+          <span>Original floor</span>
+        </button>
+      </div>
+    </>
+  );
+}
+
 export function LibrarySection() {
   const replacing = useEditor((s) => s.replacing);
   const selectedId = useEditor((s) => s.selectedId);
@@ -154,8 +195,8 @@ export function LibrarySection() {
   const [q, setQ] = useState('');
   const [tab, setTab] = useState<Tab>(replacing ? 'All' : 'Characters');
   const items = useMemo(() => catalog(), []);
-  const shown = useMemo(() => searchCatalog(items, q, tab === 'Characters' || tab === 'Walls' ? 'All' : tab), [items, q, tab]);
-  const tabs: Tab[] = replacing ? ['All', ...CATEGORIES.filter((k) => items.some((i) => i.category === k))] : ['Characters', 'All', ...CATEGORIES.filter((k) => items.some((i) => i.category === k)), 'Walls'];
+  const shown = useMemo(() => searchCatalog(items, q, tab === 'Characters' || tab === 'Walls' || tab === 'Flooring' ? 'All' : tab), [items, q, tab]);
+  const tabs: Tab[] = replacing ? ['All', ...CATEGORIES.filter((k) => items.some((i) => i.category === k))] : ['Characters', 'All', ...CATEGORIES.filter((k) => items.some((i) => i.category === k)), 'Flooring', 'Walls'];
   const choose = (it: CatalogItem) => {
     if (replacing && selectedId) void getScene()?.mapEditor?.replaceSelected(it);
     else pick(it);
@@ -177,6 +218,8 @@ export function LibrarySection() {
         <Characters />
       ) : tab === 'Walls' && !searching ? (
         <Walls />
+      ) : tab === 'Flooring' && !searching ? (
+        <Flooring />
       ) : (
         <div className="lib-grid">
           {shown.map((it) => (

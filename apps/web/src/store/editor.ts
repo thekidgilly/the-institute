@@ -10,7 +10,7 @@ import { create } from 'zustand';
 import type { CatalogItem } from '../editor/catalog';
 
 /** select: tap pieces. place: the next tap adds `item` or `character`. wall/floor: paint walls. */
-export type EditorTool = 'select' | 'place' | 'wall' | 'floor';
+export type EditorTool = 'select' | 'place' | 'wall' | 'floor' | 'finish';
 
 interface EditorState {
   /** Off only while the cinematic camera or a full-screen view owns the map. */
@@ -20,6 +20,13 @@ interface EditorState {
   /** A character from the library waiting to be placed. */
   character: { draft: CharacterDraft; name: string } | null;
   selectedId: string | null;
+  /** Building unlocked: furniture can be tapped, moved and changed. Locked by default. */
+  unlocked: boolean;
+  setUnlocked(on: boolean): void;
+  /** The floor finish being laid, and whether a tap covers the whole room or one tile. */
+  finish: { id: string; name: string; whole: boolean } | null;
+  /** The last tile a floor was laid on (for "Apply to entire room"). */
+  lastLaid: { x: number; y: number } | null;
   /** Choosing a library piece swaps out the selected piece instead of placing a new one. */
   replacing: boolean;
   /** Last problem shown under the pointer (why a placement is not allowed). */
@@ -31,9 +38,22 @@ interface EditorState {
   select(id: string | null): void;
   setHint(h: string): void;
   setReplacing(on: boolean): void;
+  pickFinish(f: { id: string; name: string; whole: boolean } | null): void;
   /** Back to tapping pieces: drop whatever was being placed or painted. */
   cancel(): void;
 }
+
+const UNLOCK_KEY = 'institute.build.unlocked';
+function readUnlocked(): boolean {
+  try {
+    return localStorage.getItem(UNLOCK_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/** Picking something to place or paint means editing: unlock building. */
+const unlock = (on: boolean) => (on ? { unlocked: true } : {});
 
 export const useEditor = create<EditorState>((set) => ({
   active: true,
@@ -41,14 +61,26 @@ export const useEditor = create<EditorState>((set) => ({
   item: null,
   character: null,
   selectedId: null,
+  unlocked: readUnlocked(),
+  setUnlocked: (unlocked) => {
+    try {
+      localStorage.setItem(UNLOCK_KEY, unlocked ? '1' : '0');
+    } catch {
+      /* private mode */
+    }
+    set({ unlocked, ...(unlocked ? {} : { selectedId: null, tool: 'select' as EditorTool, item: null, character: null, finish: null }) });
+  },
+  finish: null,
+  lastLaid: null,
   replacing: false,
   hint: '',
   setActive: (active) => set({ active, hint: '', ...(active ? {} : { item: null, character: null, tool: 'select' as EditorTool, selectedId: null }) }),
-  setTool: (tool) => set({ tool, ...(tool !== 'place' ? { item: null, character: null } : {}), hint: '', selectedId: null }),
-  pick: (item) => set({ item, character: null, tool: item ? 'place' : 'select', selectedId: null, replacing: false, hint: '' }),
+  setTool: (tool) => set({ ...unlock(tool !== 'select'), tool, ...(tool !== 'place' ? { item: null, character: null } : {}), ...(tool !== 'finish' ? { finish: null } : {}), hint: '', selectedId: null }),
+  pick: (item) => set({ ...unlock(!!item), item, character: null, tool: item ? 'place' : 'select', selectedId: null, replacing: false, hint: '' }),
   pickCharacter: (character) => set({ character, item: null, tool: character ? 'place' : 'select', selectedId: null, replacing: false, hint: '' }),
   select: (selectedId) => set({ selectedId, replacing: false }),
   setReplacing: (replacing) => set({ replacing }),
+  pickFinish: (finish) => set({ ...unlock(!!finish), finish, lastLaid: null, tool: finish ? 'finish' : 'select', item: null, character: null, selectedId: null, hint: '' }),
   setHint: (hint) => set({ hint }),
-  cancel: () => set({ tool: 'select', item: null, character: null, hint: '' }),
+  cancel: () => set({ tool: 'select', item: null, character: null, finish: null, hint: '' }),
 }));

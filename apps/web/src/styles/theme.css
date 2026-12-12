@@ -665,3 +665,11 @@ html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%
   .clock { font-size: 12px; padding: 6px 8px; }
   .burger { width: 38px; height: 32px; }
 }
+
+/* Build lock in the burger menu. */
+.build-lock { justify-content: flex-start; gap: 8px; text-align: left; }
+.build-lock.on { border-color: #64ece2; color: #d6f6f4; box-shadow: inset 0 0 10px rgba(100, 236, 226, 0.18); }
+
+/* Room sheet. */
+.room-rename { display: grid; gap: 4px; margin-bottom: 8px; }
+.chip .swatch { display: inline-block; width: 9px; height: 9px; margin-right: 5px; border: 1px solid #000; vertical-align: -1px; }

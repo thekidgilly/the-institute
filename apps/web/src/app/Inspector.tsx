@@ -1,7 +1,7 @@
 import { ModelPicker } from './components/ModelPicker';
 import { MemoryEditor, RelationshipSliders, WhyPanel, AddRelationship } from './MindEditors';
 import { openEditor } from './sections/CharactersSection';
-import { AUTONOMY_MODES, CLEARANCE_LABELS, areaAt, displayName, formatSimTime, type AutonomyMode, type Character, type Clearance } from '@institute/shared';
+import { AUTONOMY_MODES, CLEARANCE_LABELS, FLOOR_FINISHES, areaAt, displayName, formatSimTime, type AutonomyMode, type Character, type Clearance } from '@institute/shared';
 import { useState } from 'react';
 import { focusMap } from '../game/PhaserGame';
 import { useStore } from '../store/store';
@@ -241,45 +241,151 @@ function CharacterInspector({ id, onClose }: { id: string; onClose: () => void }
   );
 }
 
+const LIGHT_COLOURS: { label: string; color?: number }[] = [
+  { label: 'As built' },
+  { label: 'Warm', color: 0xffc98a },
+  { label: 'Daylight', color: 0xf4f6ff },
+  { label: 'Cool blue', color: 0x7fb8ff },
+  { label: 'Cyan', color: 0x64ece2 },
+  { label: 'Red alert', color: 0xff3b30 },
+  { label: 'Violet', color: 0xa070ff },
+];
+const ROOM_EVENTS: { kind: 'alarm' | 'lockdown' | 'announcement' | 'strange-noise' | 'power-flicker' | 'blackout'; label: string }[] = [
+  { kind: 'alarm', label: 'Alarm' },
+  { kind: 'lockdown', label: 'Lockdown' },
+  { kind: 'announcement', label: 'Announcement' },
+  { kind: 'strange-noise', label: 'Strange noise' },
+  { kind: 'power-flicker', label: 'Lights flicker' },
+  { kind: 'blackout', label: 'Blackout' },
+];
+
 function RoomInspector({ id, onClose }: { id: string; onClose: () => void }) {
   const world = useStore((s) => s.world);
   const run = useStore((s) => s.run);
   const select = useStore((s) => s.select);
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState('');
+  const [code, setCode] = useState('');
+  const [send, setSend] = useState<string[]>([]);
+  const [level, setLevel] = useState<number | null>(null);
   const room = world?.facility.rooms.find((r) => r.id === id);
   if (!world || !room) return null;
   const floor = world.facility.floors[0];
   const occ = world.characters.filter((c) => c.status === 'active' && areaAt(floor, c.position.x, c.position.y) === room.id);
+  const away = world.characters.filter((c) => c.status === 'active' && c.kind !== 'director' && !occ.includes(c));
   const doors = world.facility.doors.filter((d) => d.areaA === room.id || d.areaB === room.id);
+  const allLocked = doors.length > 0 && doors.every((d) => d.locked);
+  const lighting = room.lighting ?? {};
+  const setLighting = (patch: { off?: boolean; level?: number; color?: number | undefined }) => {
+    const next = { ...lighting, ...patch };
+    if (patch.color === undefined && 'color' in patch) delete next.color;
+    const empty = !next.off && (next.level ?? 1) === 1 && next.color === undefined;
+    void run({ type: 'editFacility', edit: { op: 'setRoom', id: room.id, patch: { lighting: empty ? null : next } } });
+  };
   const other = (a: string, b: string) => {
     const o = a === room.id ? b : a;
     return world.facility.rooms.find((r) => r.id === o)?.name ?? world.facility.hallways.find((h) => h.id === o)?.name ?? o;
   };
+  const roomCells = () => {
+    const cells: { x: number; y: number; finish: string }[] = [];
+    for (let y = 0; y < floor.height; y++) for (let x = 0; x < floor.width; x++) if (floor.areas[y * floor.width + x] === room.id) cells.push({ x, y, finish: '' });
+    return cells;
+  };
+  const currentFinish = (() => {
+    const f = floor.finish;
+    if (!f) return '';
+    const b = room.bounds;
+    return f[(b.y + Math.floor(b.h / 2)) * floor.width + b.x + Math.floor(b.w / 2)] ?? '';
+  })();
+  const sendAll = async (now: boolean) => {
+    for (const cid of send) {
+      if (now) await run({ type: 'teleport', id: cid, roomId: room.id });
+      else await run({ type: 'overrideActivity', id: cid, activity: 'idle', roomId: room.id });
+    }
+    setSend([]);
+  };
   return (
     <Panel side="right" title={room.name} code={`${room.code} · ${room.theme.toUpperCase()}`} onClose={onClose}>
-      <p>{room.description}</p>
-      {world.facility.objects.some((o) => o.roomId === room.id && o.type === 'stream-desk') && (
-        <div className="btn-row" style={{ margin: '4px 0 10px' }}>
-          <button className="btn primary" onClick={() => openStreamCam()}>
-            ● Streaming camera
+      {editing ? (
+        <div className="room-rename">
+          <label className="small muted">Name</label>
+          <input className="text" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
+          <label className="small muted">Code</label>
+          <input className="text mono" value={code} maxLength={8} onChange={(e) => setCode(e.target.value.toUpperCase())} />
+          <div className="btn-row">
+            <button
+              className="btn primary"
+              onClick={() =>
+                void run({ type: 'editFacility', edit: { op: 'setRoom', id: room.id, patch: { name, code } } }, 'Room renamed').then((r) => r.ok && setEditing(false))
+              }
+            >
+              Save
+            </button>
+            <button className="btn" onClick={() => setEditing(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="btn-row" style={{ marginBottom: 6 }}>
+          <button
+            className="btn"
+            onClick={() => {
+              setName(room.name);
+              setCode(room.code);
+              setEditing(true);
+            }}
+          >
+            ✎ Rename room
           </button>
-          <span className="small muted">Front-facing webcam view of the Head Doctor at his desk.</span>
+          {world.facility.objects.some((o) => o.roomId === room.id && o.type === 'stream-desk') && (
+            <button className="btn primary" onClick={() => openStreamCam()}>
+              ● Streaming camera
+            </button>
+          )}
         </div>
       )}
-      <dl className="kv">
-        <dt>Used for</dt>
-        <dd>{room.purposes.join(', ')}</dd>
-        <dt>Capacity</dt>
-        <dd>{room.capacity}</dd>
-      </dl>
-      <SectionTitle>Clearance required</SectionTitle>
-      <select value={room.accessLevel} onChange={(e) => run({ type: 'setRoomAccess', roomId: room.id, accessLevel: Number(e.target.value) as Clearance })}>
-        {([0, 1, 2, 3] as const).map((l) => (
-          <option key={l} value={l}>
-            Level {l} · {CLEARANCE_LABELS[l]}
-          </option>
+      <p className="small">{room.description}</p>
+
+      <SectionTitle>Inside now · {occ.length}</SectionTitle>
+      {occ.length === 0 && <p className="muted small">Empty.</p>}
+      <div className="list">
+        {occ.map((c) => (
+          <button key={c.id} className="row" onClick={() => select({ kind: 'character', id: c.id })}>
+            <Portrait c={c} />
+            <span className="grow">
+              <div className="name">{displayName(c)}</div>
+              <div className="sub">{c.activity?.label ?? (c.autonomy === 'frozen' ? 'Frozen' : 'Standing by')}</div>
+            </span>
+          </button>
         ))}
-      </select>
+      </div>
+
+      <SectionTitle>Send people here</SectionTitle>
+      <div className="chips">
+        {away.map((c) => (
+          <button key={c.id} className={`chip ${send.includes(c.id) ? 'on' : ''}`} onClick={() => setSend(send.includes(c.id) ? send.filter((x) => x !== c.id) : [...send, c.id])}>
+            {displayName(c)}
+          </button>
+        ))}
+      </div>
+      <div className="btn-row">
+        <button className="btn primary" disabled={!send.length} onClick={() => void sendAll(false)}>
+          Walk here{send.length ? ` (${send.length})` : ''}
+        </button>
+        <button className="btn" disabled={!send.length} onClick={() => void sendAll(true)}>
+          Bring here now
+        </button>
+      </div>
+
       <SectionTitle>Doors · {doors.length}</SectionTitle>
+      {doors.length > 0 && (
+        <div className="btn-row">
+          <button className={`btn ${allLocked ? '' : 'danger'}`} onClick={() => doors.forEach((d) => d.locked === allLocked && void run({ type: 'setDoorLocked', doorId: d.id, locked: !allLocked }))}>
+            {allLocked ? '🔓 Unlock all doors' : '🔒 Lock all doors'}
+          </button>
+        </div>
+      )}
       <div className="list">
         {doors.map((d) => (
           <div key={d.id} className="row" style={{ cursor: 'default' }}>
@@ -295,19 +401,80 @@ function RoomInspector({ id, onClose }: { id: string; onClose: () => void }) {
           </div>
         ))}
       </div>
-      <SectionTitle>Inside now · {occ.length}</SectionTitle>
-      {occ.length === 0 && <p className="muted">Empty.</p>}
-      <div className="list">
-        {occ.map((c) => (
-          <button key={c.id} className="row" onClick={() => select({ kind: 'character', id: c.id })}>
-            <Portrait c={c} />
-            <span className="grow">
-              <div className="name">{displayName(c)}</div>
-              <div className="sub">{c.activity?.label ?? (c.autonomy === 'frozen' ? 'Frozen' : 'Standing by')}</div>
-            </span>
+      <SectionTitle>Clearance required</SectionTitle>
+      <select value={room.accessLevel} onChange={(e) => run({ type: 'setRoomAccess', roomId: room.id, accessLevel: Number(e.target.value) as Clearance })}>
+        {([0, 1, 2, 3] as const).map((l) => (
+          <option key={l} value={l}>
+            Level {l} · {CLEARANCE_LABELS[l]}
+          </option>
+        ))}
+      </select>
+
+      <SectionTitle>Lights</SectionTitle>
+      <div className="btn-row">
+        <button className={`btn ${lighting.off ? '' : 'on'}`} onClick={() => setLighting({ off: !lighting.off })}>
+          {lighting.off ? '○ Lights off' : '● Lights on'}
+        </button>
+      </div>
+      <label className="small muted">Brightness · {Math.round((level ?? lighting.level ?? 1) * 100)}%</label>
+      <input
+        type="range"
+        min={0.2}
+        max={1.6}
+        step={0.05}
+        disabled={lighting.off}
+        value={level ?? lighting.level ?? 1}
+        onChange={(e) => setLevel(Number(e.target.value))}
+        onPointerUp={() => {
+          if (level !== null) setLighting({ level });
+          setLevel(null);
+        }}
+        onKeyUp={() => {
+          if (level !== null) setLighting({ level });
+          setLevel(null);
+        }}
+        style={{ width: '100%' }}
+      />
+      <div className="chips">
+        {LIGHT_COLOURS.map((l) => (
+          <button key={l.label} className={`chip ${lighting.color === l.color ? 'on' : ''}`} disabled={lighting.off} onClick={() => setLighting({ color: l.color })}>
+            {l.color !== undefined && <span className="swatch" style={{ background: `#${l.color.toString(16).padStart(6, '0')}` }} />}
+            {l.label}
           </button>
         ))}
       </div>
+
+      <SectionTitle>Floor</SectionTitle>
+      <select
+        value={currentFinish}
+        onChange={(e) =>
+          void run({ type: 'editFacility', edit: { op: 'paintFloor', cells: roomCells().map((c) => ({ ...c, finish: e.target.value })) } }, 'New floor laid')
+        }
+      >
+        <option value="">Original floor</option>
+        {FLOOR_FINISHES.map((f) => (
+          <option key={f.id} value={f.id}>
+            {f.name}
+          </option>
+        ))}
+      </select>
+
+      <SectionTitle>Room events</SectionTitle>
+      <div className="chips">
+        {ROOM_EVENTS.map((ev) => (
+          <button key={ev.kind} className="chip" onClick={() => run({ type: 'triggerEvent', kind: ev.kind, roomId: room.id }, `${ev.label}: ${room.name}`)}>
+            {ev.label}
+          </button>
+        ))}
+      </div>
+
+      <SectionTitle>About</SectionTitle>
+      <dl className="kv">
+        <dt>Used for</dt>
+        <dd>{room.purposes.join(', ')}</dd>
+        <dt>Capacity</dt>
+        <dd>{room.capacity}</dd>
+      </dl>
     </Panel>
   );
 }

@@ -60,14 +60,35 @@ export function PlaceBar() {
   const hint = useEditor((s) => s.hint);
   const run = useStore((s) => s.run);
   if (tool === 'select') return null;
-  const what = character ? `Tap a room to bring in ${character.name}` : item ? `Tap the map to place: ${item.name}` : tool === 'wall' ? 'Tap or drag over floor to build walls' : 'Tap or drag over walls to open them';
-  const painting = tool === 'wall' || tool === 'floor';
+  const finish = useEditor((s) => s.finish);
+  const lastLaid = useEditor((s) => s.lastLaid);
+  const roomName = useStore((s) => {
+    const fl = s.world?.facility.floors[0];
+    if (!lastLaid || !fl) return '';
+    const a = fl.areas[lastLaid.y * fl.width + lastLaid.x];
+    return s.world!.facility.rooms.find((r) => r.id === a)?.name ?? s.world!.facility.hallways.find((h) => h.id === a)?.name ?? '';
+  });
+  const what = character
+    ? `Tap a room to bring in ${character.name}`
+    : item
+      ? `Tap the map to place: ${item.name}`
+      : finish
+        ? `${finish.name}: tap or drag over floor tiles`
+        : tool === 'wall'
+          ? 'Tap or drag over floor to build walls'
+          : 'Tap or drag over walls to open them';
+  const painting = tool === 'wall' || tool === 'floor' || tool === 'finish';
   return (
     <div className="place-bar">
       <span className="grow">
         {what}
         {hint && <b className="warn"> · {hint}</b>}
       </span>
+      {finish && lastLaid && (
+        <button className="btn primary" onClick={() => getScene()?.mapEditor?.layWholeRoom()}>
+          Apply to entire room{roomName ? ` · ${roomName}` : ''}
+        </button>
+      )}
       {painting && (
         <button className="btn" onClick={() => void run({ type: 'undo' }, 'Undone')}>
           Undo

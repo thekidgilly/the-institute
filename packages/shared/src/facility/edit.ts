@@ -13,7 +13,7 @@
  */
 import type { ActivityKind } from '../types/character';
 import type { Facing, ID } from '../types/core';
-import { TILE, type Facility, type FacilityFloor, type FacilityObject, type FacilityObjectType, type InteractionSpot } from '../types/facility';
+import { TILE, type Facility, type FacilityFloor, type FacilityObject, type FacilityObjectType, type InteractionSpot, type Room, type RoomLighting } from '../types/facility';
 
 export interface NewObject {
   id?: ID;
@@ -34,7 +34,11 @@ export type FacilityEdit =
   | { op: 'remove'; id: ID }
   /** Put back an exact object (the undo of a remove). */
   | { op: 'restore'; object: FacilityObject }
-  | { op: 'setTile'; x: number; y: number; tile: 'wall' | 'floor' };
+  | { op: 'setTile'; x: number; y: number; tile: 'wall' | 'floor' }
+  /** Lay floor finishes ('' = back to the room's own floor). */
+  | { op: 'paintFloor'; cells: { x: number; y: number; finish: string }[] }
+  /** Rename a room or change its lights. */
+  | { op: 'setRoom'; id: ID; patch: { name?: string; code?: string; lighting?: RoomLighting | null } };
 
 export interface EditResult {
   facility: Facility;
@@ -256,6 +260,44 @@ export function applyFacilityEdit(facility: Facility, e: FacilityEdit): EditResu
       const id = n.id && !facility.objects.some((o) => o.id === n.id) ? n.id : freshId();
       const obj = finishObject(facility, { id, floorId: floor.id, type: n.type, x: n.x, y: n.y, w: n.w, h: n.h, blocking, variant: n.variant, sprite: n.sprite, label: n.label });
       return { facility: next([...facility.objects, obj]), inverse: { op: 'remove', id }, summary: `Placed ${obj.label ?? label(obj.type)}`, object: obj, tiles: [] };
+    }
+    case 'paintFloor': {
+      const fin = floor.finish ? [...floor.finish] : new Array<string>(floor.width * floor.height).fill('');
+      const before: { x: number; y: number; finish: string }[] = [];
+      for (const c of e.cells) {
+        if (c.x < 0 || c.y < 0 || c.x >= floor.width || c.y >= floor.height) continue;
+        const i = c.y * floor.width + c.x;
+        const t = floor.tiles[i];
+        if (t !== TILE.FLOOR && t !== TILE.HALL) continue;
+        if ((fin[i] ?? '') === c.finish) continue;
+        before.push({ x: c.x, y: c.y, finish: fin[i] ?? '' });
+        fin[i] = c.finish;
+      }
+      if (!before.length) fail('That floor is already laid there');
+      return {
+        facility: next(facility.objects, { ...floor, finish: fin }),
+        inverse: { op: 'paintFloor', cells: before },
+        summary: `Laid new floor on ${before.length} tile${before.length === 1 ? '' : 's'}`,
+        tiles: before.map(({ x, y }) => ({ x, y })),
+      };
+    }
+    case 'setRoom': {
+      const room = facility.rooms.find((r) => r.id === e.id);
+      if (!room) fail('No such room');
+      const r = room!;
+      const p = e.patch;
+      const name = p.name !== undefined ? p.name.trim().slice(0, 40) : r.name;
+      const code = p.code !== undefined ? p.code.trim().toUpperCase().slice(0, 8) : r.code;
+      if (!name) fail('The room needs a name');
+      if (!code) fail('The room needs a code');
+      const lighting = p.lighting === undefined ? r.lighting : (p.lighting ?? undefined);
+      const nr: Room = { ...r, name, code, lighting };
+      return {
+        facility: { ...next(facility.objects), rooms: facility.rooms.map((x) => (x.id === r.id ? nr : x)) },
+        inverse: { op: 'setRoom', id: r.id, patch: { name: r.name, code: r.code, lighting: r.lighting ?? null } },
+        summary: p.lighting !== undefined && p.name === undefined ? `Changed the lights in ${name}` : `Renamed ${r.name} to ${name}`,
+        tiles: [],
+      };
     }
     case 'restore': {
       const o = e.object;

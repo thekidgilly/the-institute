@@ -129,7 +129,13 @@ export class MapEditor {
       this.paint(tx, ty, st.tool);
       return true;
     }
-    if (st.tool === 'select' && st.selectedId && !this.pending) {
+    if (st.tool === 'finish' && st.finish) {
+      this.painting = true;
+      this.painted.clear();
+      this.lay(tx, ty);
+      return true;
+    }
+    if (st.tool === 'select' && st.unlocked && st.selectedId && !this.pending) {
       // Press on the selected piece (its picture or its footprint) to pick it up.
       const o = this.host.facility()?.objects.find((x) => x.id === st.selectedId);
       if (o && (this.objectAt(wx, wy)?.id === o.id || (tx >= o.x && tx < o.x + o.w && ty >= o.y && ty < o.y + o.h))) {
@@ -150,6 +156,10 @@ export class MapEditor {
     const st = useEditor.getState();
     if (this.painting && (st.tool === 'wall' || st.tool === 'floor')) {
       this.paint(tx, ty, st.tool);
+      return true;
+    }
+    if (this.painting && st.tool === 'finish') {
+      this.lay(tx, ty);
       return true;
     }
     if (this.dragging) {
@@ -221,6 +231,8 @@ export class MapEditor {
       return true;
     }
     // Select: a tap on a piece opens its settings; anywhere else goes on to the room or person.
+    // With building locked (the burger menu), furniture ignores taps.
+    if (!st.unlocked) return false;
     const o = this.objectAt(wx, wy, true);
     if (o) {
       st.select(o.id);
@@ -248,6 +260,38 @@ export class MapEditor {
     if (!r.ok) return;
     useEditor.getState().cancel();
     if (r.createdId) useStore.getState().select({ kind: 'character', id: r.createdId });
+  }
+
+  /** Lay the chosen floor finish: the whole room or corridor under the finger, or one tile. */
+  private lay(tx: number, ty: number): void {
+    const st = useEditor.getState();
+    const f = this.host.facility();
+    if (!st.finish || !f) return;
+    const fl = f.floors[0];
+    const area = fl.areas[ty * fl.width + tx];
+    if (!area) return;
+    useEditor.setState({ lastLaid: { x: tx, y: ty } });
+    const k = st.finish.whole ? `area:${area}` : `${tx},${ty}`;
+    if (this.painted.has(k)) return;
+    this.painted.add(k);
+    const cells: { x: number; y: number; finish: string }[] = [];
+    if (st.finish.whole) {
+      for (let y = 0; y < fl.height; y++) for (let x = 0; x < fl.width; x++) if (fl.areas[y * fl.width + x] === area) cells.push({ x, y, finish: st.finish.id });
+    } else cells.push({ x: tx, y: ty, finish: st.finish.id });
+    void this.send({ op: 'paintFloor', cells });
+  }
+
+  /** "Apply to entire room": the chosen floor over the whole room of the last tile laid. */
+  layWholeRoom(): void {
+    const st = useEditor.getState();
+    const f = this.host.facility();
+    if (!st.finish || !st.lastLaid || !f) return;
+    const fl = f.floors[0];
+    const area = fl.areas[st.lastLaid.y * fl.width + st.lastLaid.x];
+    if (!area) return;
+    const cells: { x: number; y: number; finish: string }[] = [];
+    for (let y = 0; y < fl.height; y++) for (let x = 0; x < fl.width; x++) if (fl.areas[y * fl.width + x] === area) cells.push({ x, y, finish: st.finish.id });
+    void this.send({ op: 'paintFloor', cells }, false);
   }
 
   private paint(tx: number, ty: number, tool: 'wall' | 'floor'): void {

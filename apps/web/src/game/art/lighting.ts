@@ -120,11 +120,17 @@ export class FacilityLighting {
     for (const h of facility.hallways) if (!h.outdoor) for (const r of h.rects) this.interior.push(expand(r, 1, 1, 1, 1));
 
     let id = 0;
-    const push = (l: LightDef, kind: LightKind, areaId: string, outdoor = outdoorRoom.has(areaId)) =>
-      this.sources.push({ ...l, id: id++, kind, areaId, clip: outdoor ? [] : areaClip.get(areaId) ?? [], outdoor });
+    // The Director's light settings per room: off, brighter or dimmer, another colour.
+    const setting = new Map(facility.rooms.filter((r) => r.lighting).map((r) => [r.id, r.lighting!]));
+    const push = (l: LightDef, kind: LightKind, areaId: string, outdoor = outdoorRoom.has(areaId)) => {
+      const set = setting.get(areaId);
+      if (set?.off && kind !== 'site') return;
+      const lit = set && kind !== 'site' ? { ...l, intensity: Math.min(1, l.intensity * (set.level ?? 1)), radius: l.radius * Math.sqrt(Math.max(0.4, set.level ?? 1)), color: set.color ?? l.color } : l;
+      this.sources.push({ ...lit, id: id++, kind, areaId, clip: outdoor ? [] : areaClip.get(areaId) ?? [], outdoor });
+    };
     for (const r of facility.rooms) {
       for (const l of r.lights) push(l, 'room', r.id);
-      if (!r.outdoor) this.roomFill.push({ clip: expand(r.bounds), color: r.lights[0]?.color ?? 0xffffff, id: r.id });
+      if (!r.outdoor && !r.lighting?.off) this.roomFill.push({ clip: expand(r.bounds), color: r.lighting?.color ?? r.lights[0]?.color ?? 0xffffff, id: r.id });
     }
     for (const h of facility.hallways) for (const l of h.lights) push(l, 'hall', h.id);
     for (const o of facility.objects) for (const l of objectLights(o)) push(l, 'object', o.roomId);

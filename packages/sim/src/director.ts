@@ -432,7 +432,7 @@ function handle(sim: Simulation, cmd: DirectorCommand): Outcome {
       // Solid furniture or a new wall never lands on someone.
       const covered: { x: number; y: number }[] = [...res.tiles];
       if (res.object?.blocking) for (let y = res.object.y; y < res.object.y + res.object.h; y++) for (let x = res.object.x; x < res.object.x + res.object.w; x++) covered.push({ x, y });
-      if (cmd.edit.op === 'setTile' && cmd.edit.tile === 'floor') covered.length = 0;
+      if ((cmd.edit.op === 'setTile' && cmd.edit.tile === 'floor') || cmd.edit.op === 'paintFloor') covered.length = 0;
       for (const t of covered) if (sim.occupancy.has(sim.grid.idx(t.x, t.y))) fail('Someone is standing there');
       sim.applyFacilityChange(res.facility);
       return { summary: res.summary, inverse: { type: 'editFacility', edit: res.inverse }, createdId: res.object?.id };
