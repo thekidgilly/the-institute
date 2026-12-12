@@ -1,0 +1,85 @@
+// @vitest-environment jsdom
+/**
+ * Boots the real Phaser facility scene against the browser-mode simulation (canvas renderer with a
+ * stub 2D context, since jsdom cannot draw) and checks it builds the map, characters and lighting
+ * and keeps updating without throwing.
+ */
+import { describe, expect, it } from 'vitest';
+
+const calls = new Map<string, number>();
+const fakeCtx: object = new Proxy({}, {
+  get: (_t, k) => {
+    if (k === 'canvas') return document.createElement('canvas');
+    if (k === 'getImageData' || k === 'createImageData') return (w = 1, h = 1) => ({ data: new Uint8ClampedArray(4 * (w || 1) * (h || 1)), width: w, height: h });
+    if (k === 'measureText') return () => ({ width: 10, actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 2 });
+    if (k === 'createLinearGradient' || k === 'createRadialGradient' || k === 'createPattern') return () => ({ addColorStop: () => {} });
+    if (k === 'getTransform') return () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 });
+    return (..._a: unknown[]) => { calls.set(String(k), (calls.get(String(k)) ?? 0) + 1); };
+  },
+  set: () => true,
+});
+HTMLCanvasElement.prototype.getContext = function (type: string) { return type === '2d' ? fakeCtx : null; } as never;
+HTMLCanvasElement.prototype.toDataURL = () => 'data:image/png;base64,';
+(window as unknown as Record<string, unknown>).CanvasRenderingContext2D ??= function () {};
+
+// jsdom never decodes images, so Phaser's built-in textures would never finish loading.
+Object.defineProperty(HTMLImageElement.prototype, 'src', {
+  configurable: true,
+  get() { return (this as { _src?: string })._src ?? ''; },
+  set(v: string) {
+    (this as { _src?: string })._src = v;
+    setTimeout(() => this.dispatchEvent(new Event('load')), 0);
+  },
+});
+Object.defineProperty(HTMLImageElement.prototype, 'complete', { configurable: true, get: () => true });
+for (const k of ['width', 'height', 'naturalWidth', 'naturalHeight'])
+  Object.defineProperty(HTMLImageElement.prototype, k, { configurable: true, get: () => 32, set: () => {} });
+
+window.focus = () => {};
+
+describe('facility scene', () => {
+  it('boots, renders frames and follows the simulation', async () => {
+    const errors: unknown[] = [];
+    window.addEventListener('error', (e) => errors.push(e.error ?? e.message));
+    const Phaser = (await import('phaser')).default;
+    const { FacilityScene } = await import('../src/game/FacilityScene');
+    const { LocalHost } = await import('../src/host/LocalHost');
+    const { connectHost, useStore } = await import('../src/store/store');
+    connectHost(new LocalHost());
+    await new Promise((r) => setTimeout(r, 200));
+    expect(useStore.getState().world).toBeTruthy();
+
+    const parent = document.createElement('div');
+    document.body.appendChild(parent);
+    const scene = new FacilityScene();
+    let created = false;
+    const origCreate = scene.create.bind(scene);
+    scene.create = () => {
+      try { origCreate(); created = true; } catch (e) { errors.push(e); }
+    };
+    const origUpdate = scene.update.bind(scene);
+    let updates = 0;
+    scene.update = (t: number, d: number) => {
+      try { origUpdate(t, d); updates++; } catch (e) { errors.push(e); }
+    };
+    const game = new Phaser.Game({
+      type: Phaser.CANVAS, parent, width: 800, height: 600, pixelArt: true, banner: false,
+      scene: [scene], fps: { target: 30, forceSetTimeOut: true }, audio: { noAudio: true },
+    });
+    // Painting the whole property takes a moment before the first frame.
+    await new Promise((r) => setTimeout(r, 6000));
+    expect(errors).toEqual([]);
+    expect(created).toBe(true);
+    expect(updates).toBeGreaterThan(10);
+    // Something was actually drawn.
+    expect((calls.get('drawImage') ?? 0) + (calls.get('fillRect') ?? 0)).toBeGreaterThan(100);
+    // Selecting a character and following works.
+    const c = useStore.getState().world!.characters[1];
+    useStore.getState().select({ kind: 'character', id: c.id }, true);
+    await new Promise((r) => setTimeout(r, 500));
+    expect(errors).toEqual([]);
+    game.destroy(true);
+    await new Promise((r) => setTimeout(r, 400));
+    expect(errors).toEqual([]);
+  }, 30000);
+});

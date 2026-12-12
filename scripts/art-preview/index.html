@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Institute — Level B-3 look preview</title>
+<meta name="claude:search" content="A live, pannable pixel-art view of a fictional 1970s underground research facility, with characters moving through lit rooms. Buttons trigger alarms, blackouts and power flickers, skip to night, and toggle a cinematic film grade. A look-development preview for a Sims-style AI simulation game.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5.1.0/700.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.1.0/500.css">
+<style>
+html,body{margin:0;height:100%;background:#060708;color:#ece4c8;overflow:hidden;font:14px/1.4 "IBM Plex Mono",ui-monospace,monospace}
+#screen{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+header{position:fixed;left:12px;top:10px;pointer-events:none;text-shadow:0 1px 2px #000}
+h1{margin:0;font:700 22px/1 "Barlow Condensed","Arial Narrow",sans-serif;letter-spacing:5px;text-transform:uppercase}
+header p{margin:4px 0 0;font-size:11px;color:#b9b199;letter-spacing:1px}
+nav{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;gap:4px;padding:4px;background:rgba(7,8,6,.85);border:1px solid #262a22;max-width:calc(100% - 16px)}
+nav button{min-height:40px;padding:0 12px;background:linear-gradient(#22261e,#161913);border:1px solid #000;color:#b9b199;font:500 12px "IBM Plex Mono",monospace;letter-spacing:1px;cursor:pointer}
+nav button:hover,nav button:focus-visible{color:#ffd27a;outline:1px solid #e6a93c}
+nav .red{color:#ff6a52}
+@media (max-width:600px){nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:calc(100% - 16px)}nav button{padding:0 4px;font-size:11px;letter-spacing:0}h1{font-size:18px;letter-spacing:3px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head>
+<body>
+<canvas id="screen"></canvas>
+<header><h1>The Institute</h1><p>Level B-3 &middot; look preview &middot; live simulation, local behaviour</p></header>
+<nav>
+<button data-ev="alarm" class="red">Alarm</button>
+<button data-ev="blackout" class="red">Blackout</button>
+<button data-ev="power-flicker">Flicker</button>
+<button data-ev="clear">Clear</button>
+<button data-ev="night">+6 h</button>
+<button data-ev="zoom">Close-up</button>
+<button data-ev="aerial">Aerial</button>
+<button data-ev="fit">Building</button>
+<button data-ev="fx">Grade on/off</button>
+</nav>
+<script src="preview.js"></script>
+<script>{ window.live(); }</script>
+</body></html>

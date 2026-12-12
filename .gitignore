@@ -1,0 +1,9 @@
+node_modules
+dist
+dist-standalone
+*.tsbuildinfo
+.env
+data/*.sqlite*
+apps/server/data
+.DS_Store
+scripts/art-preview/preview.js

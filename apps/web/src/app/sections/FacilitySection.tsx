@@ -1,0 +1,61 @@
+import { CLEARANCE_LABELS, areaAt } from '@institute/shared';
+import { focusMap } from '../../game/PhaserGame';
+import { useStore } from '../../store/store';
+import { SectionTitle } from '../components/ui';
+
+export function FacilitySection() {
+  const world = useStore((s) => s.world);
+  const selection = useStore((s) => s.selection);
+  const select = useStore((s) => s.select);
+  if (!world) return null;
+  const floor = world.facility.floors[0];
+  const occupants = (roomId: string) => world.characters.filter((c) => c.status === 'active' && areaAt(floor, c.position.x, c.position.y) === roomId);
+  return (
+    <>
+      <p className="muted small">
+        {floor.name} · {world.facility.rooms.length} rooms · {world.facility.doors.length} doors. Select a room to inspect it, change its clearance or lock its doors. Drag the map to pan, scroll to zoom.
+      </p>
+      <SectionTitle>Rooms</SectionTitle>
+      <div className="list">
+        {world.facility.rooms.map((r) => {
+          const occ = occupants(r.id);
+          const locked = world.facility.doors.filter((d) => (d.areaA === r.id || d.areaB === r.id) && d.locked).length;
+          return (
+            <button
+              key={r.id}
+              className={`row ${selection?.kind === 'room' && selection.id === r.id ? 'on' : ''}`}
+              onClick={() => {
+                select({ kind: 'room', id: r.id });
+                focusMap(r.bounds.x + r.bounds.w / 2, r.bounds.y + r.bounds.h / 2, 2);
+              }}
+            >
+              <span className="mono small muted" style={{ width: 44 }}>
+                {r.code}
+              </span>
+              <span className="grow">
+                <div className="name">{r.name}</div>
+                <div className="sub">
+                  {occ.length ? occ.map((c) => c.firstName).join(', ') : 'Empty'}
+                </div>
+              </span>
+              {locked > 0 && <span className="tag red">{locked} locked</span>}
+              <span className={`tag ${r.accessLevel >= 2 ? 'director' : ''}`} title={CLEARANCE_LABELS[r.accessLevel]}>
+                L{r.accessLevel}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <SectionTitle>Clearance levels</SectionTitle>
+      <div className="kv">
+        {([0, 1, 2, 3] as const).map((l) => (
+          <div key={l} style={{ display: 'contents' }}>
+            <dt>Level {l}</dt>
+            <dd>{CLEARANCE_LABELS[l]}</dd>
+          </div>
+        ))}
+      </div>
+      <p className="muted small">Characters can only path through doors at or below their clearance. Locked doors stop everyone.</p>
+    </>
+  );
+}

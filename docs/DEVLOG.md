@@ -1,0 +1,393 @@
+# THE INSTITUTE — Development Log
+
+Newest entries at the top.
+
+## 2026-12-12 — Android app, accounts and in-app updates
+
+Mike asked for an Android APK optimised for phones, in portrait and landscape, with the same features, an account he can also sign in to on desktop, and an Update button that pulls in new edits.
+
+- Phones: portrait has a bottom tab bar, full-screen sections and a bottom-sheet inspector; landscape has a slim icon rail, compact top bar and side sheets. Pinch to zoom and two-finger pan on the map; on tall screens the view zooms out until the building fits across. A compact "View" button cycles building views. Opening the streaming camera on a phone closes the inspector so the shot gets the screen. Touch targets are at least 34 px; the keyboard hint is hidden on touch screens.
+- Accounts (`src/cloud/cloud.ts`, Supabase project `the-institute`): email and password. The facility runs on the device in use and saves to `public.saves` (one row per account, row-level security, server-side timestamps) every minute and when the app goes to the background. On start, a save made by another device since this one last synced is loaded. If two devices both changed the facility, a banner asks which to keep. "Play on this device only" skips the account. Studio clips stay on the device that recorded them.
+- Updates (`src/cloud/updates.ts`): every push to main runs `.github/workflows/build.yml`, which tests, builds the browser bundle and the APK, publishes the desktop site to GitHub Pages with `updates/latest.json` and a zip of the bundle, puts the latest APK at `download/the-institute.apk`, and makes a release. The app checks for a newer version on start, every 15 minutes and on resume; "Update" downloads the bundle and switches to it (Capgo updater in manual mode, which rolls back a bundle that fails to start). On the desktop site, Update reloads the page. Settings → App updates shows the version and has Check / Update now.
+- Android project: `apps/web/android` (Capacitor 7), app id `com.thekidgilly.institute`, any orientation, new launcher icon and splash. Signed with `android/app/institute.keystore` so every APK installs over the last.
+- Characters use local behaviour on the phone and the desktop site (no AI keys in an app). Real AI still needs the Node server.
+
+## 2026-12-12 — The Head Doctor's streaming lounge and camera
+
+Mike asked for the Head Doctor's desk to become a streamer's setup with a large wall of screens, lounge furniture in the Director's Command, and a view mode for that room: a front-facing webcam shot of the doctor at his desk, looking into the camera, for videos where he appears to present them himself. He chose a male Head Doctor and lines from both live speech and a typed script.
+
+- Head Doctor is now Dr. Victor Holloway (masculine, grey side-part hair, goatee, glasses, lab coat, burgundy tie). Same id, surname and seat in the command room; edit him in the character editor as before.
+- Director's Command (`layout.ts`): the dais is replaced by a broadcast wall of flat panels (`monitor-wall`, with the Institute seal on the centre screens), a streaming desk (`stream-desk`: ultrawide plus side and vertical monitors, ring light around the webcam, boom mic, RGB keyboard and edge light, speakers, headphones), a racing-style `gaming-chair`, a `server-rack`, and a lounge by the gallery glass: L-shaped `sectional`, `coffee-table`, rug, two arc `floor-lamp`s, a `mini-bar` with a lit fridge. The security monitors, console, globe and plants stay. New isometric art in `isoFurniture.ts`, new lights in `objectLights`.
+- The chair at the desk is his: the engine keeps others off it and he prefers it whenever he works in the room. People in front of long furniture (desks, counters, monitor walls) now draw over it, so he reads clearly at the desk.
+- Streaming camera (`apps/web/src/streamcam/`, `app/StreamCamView.tsx`, `store/streamcam.ts`): opened from the room's inspector, from the Head Doctor's inspector, or with the "● Stream cam" button beside the view switch while either is selected (Esc closes).
+  - The background is projected from the real layout behind his chair as seen from the webcam on the desk: ceiling panels, the gallery glass over the Training Hall with its grid and targets, the sectional and coffee table on the right, the bar and fridge on the left, lamps. Move furniture in the layout and the shot follows. Night dims it, blackouts and power flickers darken it, alarms and lockdowns wash it red.
+  - He is painted every frame from his appearance (so customising him changes the shot): breathing, blinking, glancing at a side monitor when quiet, mouth shapes from the letters he is saying, brows up for questions and exclamations, a hand coming up into frame on longer lines, ring-light catchlights and glare on his glasses, LED rim light on his shoulders, boom mic beside his chin.
+  - Lines: his live in-game speech (toggle) and a script box ("Say on camera", Ctrl+Enter; each line one subtitle; long paragraphs split at sentences). One queue, script lines first; live chatter never piles up. Pace slider. Subtitles reveal word by word.
+  - Overlays: LIVE badge and timer, camera name and sim clock, lower-third name plate, subtitles (each toggleable). 16:9, 9:16 and 1:1 frames.
+  - Recording: "● Record" in the view, or Studio → Record → "Head Doctor's stream camera". The recorder paints the camera straight into the output canvas at full size (REC badge instead of LIVE); the Studio title card still applies. Clips are named "Head Doctor on camera".
+  - "Seat him at the desk" brings him into the room and to his chair in the simulation; the view says where he is.
+- Tests: `apps/web/test/streamcam.test.ts` (script splitting, queue, mouth shapes, frame sizes, portrait painting, blinking/talking/gesture), `packages/sim/test/streamdesk.test.ts` (his chair). 89/89 in 17 files, typecheck clean, both builds succeed.
+- Checked in Chromium: the room in cutaway, the camera in 16:9, 9:16 and 1:1, a script read with subtitles, live speech arriving through the store in server mode, seating him at the desk, a 1:1 recording saved to the library (1080×1080 WebM), Esc to close, no page errors.
+
+## 2026-12-11 — Building views and a new exterior
+
+Mike asked for views that show the exterior, a dynamic part-exterior/part-interior view that follows the focus, a view with no exterior, the regular partial view, and a full exterior, with the exterior looking like a secret, futuristic CIA facility.
+
+- Five building views (Settings → Display, the switch at the top left of the map, or V to cycle):
+  - Automatic: as before (cut away up close, exterior when zoomed far out or filming the campus).
+  - Full exterior: the whole building closed up.
+  - Dynamic: the exterior everywhere except a soft-edged x-ray opening into the interior around the focus: the selected room (sized to it), the selected person, or else the middle of the view. Done with an inverted WebGL bitmap mask on the exterior layers and a normal one on the interior glow; lamp halos, screens, room plates, door lights and people's labels show only inside the opening.
+  - Cutaway (the regular partial view): back walls up, front walls cut low, no exterior.
+  - Interior only (no exterior): a third building layer with every wall cut low, door leaves hidden and scenery in front of the building made see-through.
+  - The surveillance wall still forces cutaway (or exterior when Full exterior is chosen).
+- New exterior (`isoBuilding.ts`): a black smoked-glass curtain wall with anodised mullions, transoms, sky reflections and solid black panels, on a concrete plinth; a parapet with a cyan light line and a second line above the plinth (a new glow layer, faint by day, bright at night); lit offices at night in cool or warm white. Roof: panelled dark membrane with service walkways; black-glass rooftop pavilions over the command, security, lecture, memory-lab and archive wings, each with its own light line; a radome on the command pavilion; satellite dishes; an antenna farm with red beacons; sensor arrays; louvred plant with status lights; flush light wells framed in cyan; a rooftop landing pad with an H and cyan edge lights over the training hall; cameras with red tally lights on the corners.
+- Checked in Chromium: all five views by day, Dynamic following a selected room, exterior close-ups by day and night. Tests 82/82, typecheck clean, both builds succeed.
+
+## 2026-12-11 — Stage 7: polish, acceptance, full test pass
+
+- Poses were done with the new sprites (Stage 6 entry). The 404 in every browser run was the missing favicon; fixed.
+- Performance (Chromium, SwiftShader software rendering, 1440×900): about 8.6 fps in both the whole-building and close-up views (previously 6–7 fps for the top-down renderer), with `scene.update` at about 1.4 ms per frame; the rest is the software GPU. 664 display objects. Start-up to first characters about 4.6 s, most of it painting the campus once.
+- Full test pass:
+  - `npm test`: 82 of 82 in 15 files. `npm run typecheck`: clean. `npm run build` and `npm run build:standalone`: both succeed. `scripts/sim-soak.ts`: 24 simulated hours, no rejections.
+  - Built server: health, `/api/ai/status`, `/api/ai/test` (refuses unconfigured providers); browser in server mode opened all eight sections, ran commands over the socket, started an experiment and recorded a clip (1280×720 WebM), no page errors.
+  - Restart: a character created through the server was still there after restarting it.
+  - Live AI round trip: the built server pointed at a local OpenAI-compatible mock; "Test" call succeeded; two subjects switched to the mock model made decisions labelled with the model, with tokens and estimated cost recorded per model.
+  - Standalone build: opens, seven characters, surveillance wall, no errors.
+- `docs/ACCEPTANCE.md` maps every §22 item and the Studios list to evidence and lists known limits.
+
+## 2026-12-11 — Stage 6: character creator, editors, detailed sprites (+ Mike's sprite request)
+
+- New character art (`game/iso/isoCharacters.ts`), at Mike's request for more detailed sprites: 22×38 cells (about 31 px heel to crown under 42 px walls; walls were raised from 34), three-quarter views turned to the isometric diagonals, three-tone shading lit from the upper left, selective navy outline. Outfit detail (lab-coat lapels, pockets and pen; jumpsuit zip, belt and pocket; security vest with patch and radio; suit lapels and shirt; scrubs V-neck; ribbed sweater with roll collar; uniform buttons, epaulettes and belt), faces with eye whites, brows by expression, nose shading and mouth, ten hair styles front and back, facial hair, and all eight accessories (glasses, badge, clipboard, headset, cap, tie, stethoscope, wristband). Subjects wear a number tag; staff a badge; the Head Doctor a gold one.
+- Poses (Stage 7 item, done here with the sprites): stand, two walk steps, a slow breath while standing (each person on their own phase), sitting (eating, reading, working, resting, experiments, when there is furniture in front of them; the figure moves onto the seat), and lying under a blanket when sleeping in a bed.
+- Portraits are now drawn from the new sprites (head and shoulders, security-file backdrop).
+- Character creator (`app/CharacterEditor.tsx`): identity, background, clearance, skin/hair/clothing/accent swatches plus colour pickers, hair, face, facial hair, clothing, accessories, eight personality sliders and decision tendencies, provider and model, Director's notes for the AI, where they sleep, work and enter. Live preview: portrait plus the sprite turning through all four facings, walking, breathing, sitting and sleeping. The same editor edits anyone and customises the Head Doctor ("Customise the Head Doctor" in Characters and in the inspector).
+- Inspector: "Why" panel (latest decision, its source and model, the inner thought, any engine refusal, and the memories most likely on their mind); memory editor (plant, search, edit content/epistemic state/category/importance/privacy, erase; all logged and undoable); relationship sliders for all six values and "make them know someone".
+- Checked in Chromium: created "Elsie Marrow" (long hair, glasses) in the UI, she appeared on the map; planted a memory (1 → 2); gave the Head Doctor a stethoscope.
+
+## 2026-12-11 — Stage 5: experiments
+
+- Engine (`packages/sim/src/experiments.ts`), all through Director commands (`saveExperiment`, `deleteExperiment`, `startExperiment`, `pauseExperiment`, `resumeExperiment`, `endExperiment` (with abort), `restartExperiment`, `saveTemplate`, `deleteTemplate`), validated and logged:
+  - start: participant count per template, nobody in two runs, a location; participants are placed in the room and escorted (clearance raised for the run), each thinks with the run's provider/model; starting conditions per template (Stranger resets familiarity; Conflicting Records plants different "told" accounts; Doppelgänger creates a duplicate with an inverted personality; Empty Room schedules a blackout, noise or flicker a few minutes in; Collective sets a shared problem; Mystery triggers an unexplained noise; New Director makes a PA announcement).
+  - running: incidents involving participants are linked to the experiment automatically; one partner of each pair seeks the other (so they do not chase each other), the other waits interruptibly; every 12 sim-minutes pairs are prompted again; the run ends by itself after its duration.
+  - pause freezes participants; resume restores; end puts back models, clearance, autonomy and objectives, removes the duplicate, measures the run (dialogue lines, conversations, decisions by AI / local / rejected, memories formed, linked incidents, relationship changes between participants), judges success per template with the evidence shown, and writes a Markdown report. Every run is kept (`Experiment.runs`).
+- Interface (Experiments section): list, design from a template or blank, editor (name, category, duration, location, description, scenario, starting conditions, success criteria, variables, participants with role and model each, recording settings), save as template, run controls with a progress bar, live events and dialogue, runs table comparing runs of the experiment and of other experiments from the same template (models, lines, conversations, AI/local decisions, memories, result), report view with Markdown and JSON export.
+- Recordings: "record every run" starts Institute Studios when a run starts (room camera, follow the first participant, or the automatic director) and stops it at the end; the clip carries the experiment and run and is listed with the run. The Studio title overlay uses the running experiment's name.
+- Tests: `packages/sim/test/experiments.test.ts` (4). All seven templates were run headless once: every one produced interaction (e.g. Stranger 11 lines, New Director 22). Checked in Chromium: designed The Stranger in the UI, started it, advanced time, read the report.
+
+## 2026-12-11 — Stage 4: real AI providers
+
+- `packages/ai/src/providers/adapters.ts`: Anthropic (Messages API), OpenAI (chat completions, JSON mode, `max_completion_tokens`), any OpenAI-compatible endpoint (`max_tokens`, optional key), Gemini (`generateContent`, system instruction, JSON output). Injectable fetch; HTTP errors carry status and whether to retry.
+- `prompts.ts`: decision and conversation prompts built only from what the character perceives and remembers (personality, needs, mood, people, reachable rooms, memories with private flags, Director's notes). Replies are one JSON object, parsed from prose or code fences, checked with zod (activities must be allowed now; relationship changes clamped to ±15; only the two participants may speak or share facts). The engine then validates against the world as before.
+- `scheduler.ts` (`AIScheduler`, the Brain for AI characters): routes to each character's provider and model; queue with concurrency limit, requests per minute, per-character hourly limit; timeouts (AbortController), retries with backoff on 408/409/425/429/5xx and network errors, no retry on bad keys; spending cap (0 = off); decision frequency (low 1 in 3, normal 1 in 2, high every time; events, objectives and rejections always go to the model). Unconfigured provider, cap, limits or a full queue → answered locally at once with the reason in the decision. Any failure rejects → engine falls back for that turn.
+- Server: `providers.ts` builds the catalogue (Anthropic Haiku/Sonnet/Opus 5.5, GPT-5 mini/GPT-5, Gemini 2.5 Flash/Pro, compatible models; lists and estimated prices overridable by env), adapters and scheduler. `SimHost.recordUsage` keeps totals and per-model requests, failures, tokens, cost and average latency in `aiUsage.byModel` (persisted). `GET /api/ai/status` (limits, usage, recent errors, never keys) and `POST /api/ai/test` (one small live call to check a key).
+- Interface: model picker per character in the inspector (provider, model, decision frequency, speech style), Settings shows per-model usage, limits, recent errors and "Test <provider>" buttons in server mode.
+- Tests: `packages/ai/test/providers.test.ts` (12) against mocked HTTP, including an engine run where AI characters act on mocked model decisions and local ones stay local. A live call needs a key in .env; this build environment has none, so live calls are not verified here.
+
+## 2026-12-11 — Isometric art direction (Mike's brief, inserted after Stage 3)
+
+Mike asked to move from the flat overhead view to detailed three-quarter isometric pixel art (reference: a fantasy iso diorama, translated into a classified research campus in Minnesota woodland), keeping every system working. The simulation is untouched; only the renderer changed.
+
+- Projection (`game/iso/iso.ts`): 2:1 diamonds, 32×16 px per tile; +x runs down-right, +y down-left; lines along either axis are clean 2:1 stair steps. `fromIso` for picking. Depth = x + y.
+- Drawing kit (`game/iso/isoPaint.ts`): pixel-exact boxes with lit tops, mid south faces, darker east faces (light from the north-west), navy outline, highlight on the near corner, per-pixel face textures.
+- Building (`game/iso/isoBuilding.ts`): floors resampled from the existing room finishes into diamonds; walls extruded per tile with each room's wall finish (wainscot, rails, block, panelling, tile, steel, padding, wallpaper, shelving); back walls full height, front walls cut low (the cut-away rule: a wall with walkable floor to its north, west or north-west stands low), clipped hedges, glass partitions, contact shadows. A second exterior layer: board-formed concrete facades with window bands, a parapeted roof, skylights over the big halls, HVAC units with fans, exhaust stacks, an antenna mast with a beacon; windows lit at night.
+- Automatic cut-away: up close the building is open; zoomed out past the whole building (or in exterior B-roll) it cross-fades into the exterior. Settings → Display → "The main building": Automatic, Cut away, Exterior. The roof and front scenery are lit by the sky colour directly, above the lightmap.
+- Furniture (`game/iso/isoFurniture.ts`): all 46 object types redrawn natively in iso (monitor banks with live phosphor text, consoles with LED rows, bookshelves with spines, beds with blankets and pillows, bunks, lockers, reel computers with tape reels, vending, elevator, medical beds with IV and monitor, memory chair, sim pods, fireplace with fire, globe, training rigs, seating, planters and trees...). Emissive copies glow above the lighting. Door leaves fade when open; status lights stay.
+- Campus (`game/iso/isoSite.ts`): ground resampled from the top-down site art (`paintSiteLayers(..., groundOnly)` now skips standing things and reports them); tall layered northern pines (new generator), broadleaf trees (mostly summer green), bushes, rocks, parked cars, lamp poles and floodlights, chain-link perimeter with barbed wire and a boom gate, guard towers with cabins and searchlights, gatehouse, research annex, power plant with stacks, glasshouse, radio mast with dish, entrance canopy, granite marker, the building's cast shadow. Cut into ≤2048 px chunks; a front layer holds what stands in front of the building; a night layer holds lamps and lit windows.
+- Ground-plane overlays painted in tile space (lightmap, dust, hover tile, room outline, alarm wash) sit in an "iso group": a container rotated 45°, scaled √2 and squashed by half, which maps tile space exactly onto the iso ground.
+- Camera: shots keep position and framing in tile units (span converts with `ISO_SPAN_PX`); roll and the perspective warp are retired because iso art has one angle (Q/E and R/F, and the tilt and turn sliders, are gone). Surveillance monitors pan and zoom; the CCTV look is unchanged apart from the warp. Studios projection for name overlays is now the iso projection.
+- Tests: new `iso.test.ts` (4). Shell test mock updated for `getScene` and ResizeObserver.
+- Checked in Chromium: default view, close-up, exterior, night (near and far), alarm, a cinematic preset, the 2×2 wall.
+
+## 2026-12-11 — Stage 3: Institute Studios
+
+- Recording (`studio/controller.ts`): on every Phaser `postrender` the recorded part of the game canvas (the composition frame, or one surveillance monitor) is copied into an output canvas at the format size, overlays are drawn on it, and `captureStream(30)` + `MediaRecorder` encode it (VP9 WebM; MP4 offered only where the browser records it). Pause and resume. Graceful messages when captureStream or MediaRecorder is missing.
+- Formats (`studio/formats.ts`): 16:9, 9:16, 1:1, 4:5 at 720p, 1080p, 4K (quality = short side). Each aspect is composed separately: the main camera gets a viewport of that aspect (`FacilityScene.applyFrame`), shown on screen as the composition frame. The perspective and cinematic shaders now work inside a camera viewport (uRect), like the CCTV shader.
+- Overlays (`studio/overlays.ts`), drawn on the recording only: title card then corner title (or the running experiment's name), subtitles of the visible speaker, floating names projected through the camera and tilt (`FacilityScene.projectMain`), sim timestamp with seconds, latest flagged incident, CCTV bug for monitor recordings.
+- Modes: manual (the cinematic camera), automatic director (`studio/director.ts`, rules: dialogue → two shot / over the shoulder / reverse in turn; serious incident → that room after 1.5 s; other incidents → that room; quiet → occupied rooms, follow shots, B-roll every third quiet cut; shots last 3–11 s), surveillance (one wall monitor; "Record monitor N" in the Surveillance section).
+- Clip library in IndexedDB (`studio/library.ts`, memory fallback): thumbnail, play in a modal, rename, export file, delete with confirmation, re-shoot.
+- Session replay (`studio/session.ts`): each recording keeps its render frames, the incidents logged and the cast; sessions can also be captured on their own. A replay feeds the frames back through `frameBus` (live frames keep arriving and go to live listeners only), so camera, director and recorder work on it as live, with no AI calls. Seek, speed, loop, back to live.
+- Checked in Chromium: recorded 16:9 manual (1280×720, VP9), 9:16 with the director cutting, a 1:1 re-shoot of the first take from its replay, and a surveillance monitor; the first clip was decoded back in a <video> element and its frame captured (picture, names, title card, timestamp all present). New `studio.test.ts` (7 checks).
+
+## 2026-12-11 — Stage 2: surveillance wall
+
+- `game/camera/surveillance.ts` (pure): `wallPose` (fixed CCTV position per camera with a slow sweep, shared pitch 0.45, roll at most 0.1 so the shared sprites can stand up for every monitor), `cameraFor` (room under a person, else nearest camera), `inView`, `defaultFeeds` (busy rooms, main corridor, entrance and gate).
+- `store/surveillance.ts`: layout 1 / 4 / 9, feed per monitor, selected monitor, zoom per monitor, custom camera names, tracked person (saved in localStorage) and the measured monitor rectangles.
+- `CctvPipeline` + `art/cctvShader.ts`: one post-process per monitor camera. It clips itself to its monitor rectangle (a camera post pipeline draws a full-canvas quad), tilts like the cinematic camera, then adds barrel distortion, phosphor monochrome, contrast, noise, scanlines, a rolling interference bar with tearing, vignette, alarm tint, and static when a monitor has no camera.
+- `SurveillanceRig` in the scene: one Phaser camera per monitor at the measured rectangle; the main camera is hidden while the wall is up; names, rings, plates, bubbles and hover outlines are ignored by monitor cameras; sprites stand up for the shared tilt.
+- `SurveillanceWall.tsx`: bezel grid with transparent windows; captions per monitor (REC, camera name, sim timestamp with seconds, people in view, the line being spoken, event badges from incidents in that room in the last 30 s by severity, zoom). Click selects a monitor, scroll zooms it.
+- Surveillance section (replaces the placeholder): layout, camera per monitor, rename, zoom, open a room in the cinematic camera, track a person, camera list by Rooms / Corridors / Exterior with event and monitor tags, flagged events with "show on monitor".
+- Checked in Chromium (WebGL): 2×2 and 3×3 walls show the live facility; tracking four people picked their rooms' cameras; teleporting the tracked person to the Library switched monitor 1 to CAM 08. New `surveillance.test.ts` (5 checks).
+
+## 2026-12-11 — Stage 2 (part): incident archive
+
+- Shared `archive.ts`: query matching, CSV export, Markdown reports (totals, most involved, busiest locations, notable moments with dialogue, conversations).
+- Server: `searchIncidents` filters in SQL then on the stored records, paging until enough match; `/api/incidents` takes the full query, validated with zod.
+- Hosts: `SimulationHost.searchIncidents` (HTTP for the server, in memory for preview mode).
+- Archive section rebuilt: search box, category, period, person and location filters, exports, daily report.
+- Handoff point: tests 50/50 in 10 files, typecheck clean, build OK. Surveillance wall not started; design in BUILD_PLAN.md.
+
+## 2026-12-11 — Stage 1: cinematic camera mode (Option B)
+
+- `game/camera/shots.ts`: camera poses in tile units (centre, span, pitch, roll), keyframed presets evaluated on a Catmull-Rom spline, path moves with smoothed heading, and character shots (follow, over the shoulder, reverse, two shot). 11 B-roll presets, 10 detail close-ups, and 8 positions for every room (overview, wide establishing, medium, close up on the room's key furniture, high angle, low angle, first person from the door, security camera).
+- `PerspectivePipeline` + `art/perspectiveShader.ts`: a projective warp of the rendered map with vertical foreshortening, horizon haze tinted by the time of day, and a soft focus falloff. Runs before the cinematic grade. Characters and speech bubbles stand upright and stay upright when the camera turns.
+- `store/camera.ts`: camera state, playback (pause, speed), saved positions in localStorage. `liveCamera` carries the pose actually on screen.
+- Studio section → camera controls: presets by group and room, character shots, free camera sliders, saved positions, letterbox, soft focus, hide interface (H / Esc). Keyboard flying: WASD, Q/E turn, R/F tilt, Z/X zoom. Far preset changes cut instead of flying across the property.
+- `window.__INSTITUTE__` exposes the stores and scene for debugging and the browser checks (renderer state only).
+- Verified in Chromium with WebGL: roll convention, every preset group, character shots. Fixed: zustand selectors returning new arrays (render loop), and the hidden-interface grid collapsing the stage to zero height (incomplete framebuffer).
+
+## 2026-12-12 — Full test pass with network access
+
+First run with real dependencies installed (`npm install`, 274 packages).
+
+- `npm test`: 42 of 42 tests pass in 9 files, including the real Phaser scene booting in jsdom.
+- `npm run typecheck`: clean in every package, including `FacilityScene.ts` and `CinematicPipeline.ts`.
+- `npm run build` and `npm run build:standalone`: both succeed.
+- `scripts/sim-soak.ts`: 24 simulated hours in under half a second, zero tile collisions, 8 conversations.
+- Server: `/api/health` ok, commands over HTTP work (night skip, security alarm, overrides).
+- Real browser (Playwright Chromium, WebGL through SwiftShader): the server build and the standalone build both load with no page errors; the cinematic shader runs; the aerial, zoomed, night and alarm views look right; the Characters list opens the inspector; "Call an assembly" sends 6 of 6 to the Lecture Hall; the 3 Display toggles work.
+
+Fixes from this pass:
+- The lightmap canvas now uses `willReadFrequently`, which removes a GPU stall warning on every repaint.
+- Keyboard shortcuts (space to pause and so on) were ignored while a Settings toggle had focus, because toggles are checkboxes. Shortcuts are now blocked only while typing in a text field.
+
+Frame rate in the test machine's software renderer was 6–7 fps at 1440×900, about 24 fps at 720×450. A CPU profile put the game's own JavaScript at about 2% of frame time; the rest is the software GPU, so a real graphics card should run it smoothly. Turning effects off barely changed it there.
+
+## 2026-12-12 — Service road and loading dock removed
+
+At Mike's request the service road across the front lawn and the loading dock it served (paved pad,
+truck, pallets, dock lamp) are removed; the lawn is open there now. The main access drive, entrance
+plaza and visitor parking remain. Exterior cameras renumbered EXT 01-08 (the loading dock camera is
+gone).
+
+## 2026-12-12 — Grounds revision: realistic road, single perimeter, no lawn loop
+
+Mike's feedback: the roads looked cartoonish, he did not like the second wall system, and the tan
+oval on the front lawn had to go.
+
+- **Road:** warm weathered asphalt instead of flat blue-grey; fine aggregate and darker repair
+  patches; a crumbling edge where asphalt breaks into gravel and needles; a thin muted verge instead of
+  a wide tan shoulder; faint lighter wheel paths and an oil-dark centre; a faded, broken centre line;
+  white edge lines removed. The drive now ends at the entrance plaza (no turning circle). Parking
+  bays use the same asphalt with fainter stall lines.
+- **One perimeter:** the inner double fence, its gravel strips, inner gate, checkpoint booth and sign
+  are gone, and so is the patrol track that made the outer fence read as a double wall. A single
+  perimeter fence with a narrow cleared strip remains, with the gatehouse at the gate and the guard
+  towers (and their searchlights) moved to its corners. Security floodlights stay on poles around the
+  cleared grounds.
+- **Grounds edge:** the lawn now ends in an irregular forest edge (no ruled line) and the terrain rises
+  smoothly into the woods; pockets of forest near the edge grow trees.
+- **Front lawn:** the oval walk and its path lights are removed; the lawn keeps its tree groves.
+- Site plan: `walkLoop` removed; exterior camera EXT 02 is now ACCESS DRIVE.
+
+## 2026-12-12 — Facility redesign, assembly control, reference pixel style
+
+Mike's direction: a premium training institute in the spirit of X-Men academies and MK Ultra-era
+research rooms, with an ultimate control room for the Head Doctor, sleeping quarters, a hall for
+speeches, a library, experiment and simulation rooms; and an art style closer to his reference
+images (authentic premium pixel art: clean clusters, coloured outlines, hue-shifted ramps), keeping
+the lighting and the day/night cycle.
+
+Floor plan (the building is now 124 tiles wide; existing room ids kept so seeds, memories,
+templates and tests still hold):
+- New rooms: **Lecture Hall** (stage, lectern, projection screen, 48 tiered seats), **Training Hall**
+  (steel deck with a glowing grid, mats, targets, obstacle blocks), **Director's Command** (monitor
+  wall, walnut command dais, glass gallery looking down into the Training Hall), **Director's
+  Quarters** (fireplace, writing desk, armchairs, bed; the Head Doctor now sleeps here),
+  **Library** (shelves, reading tables, fireplace lounge), **Experiment Chamber A** (restraint chair,
+  drain) and **Experiment Chamber B** (sensory pod).
+- Reworked: Memory Laboratory, Simulation Suite, Medical Bay and Isolation Room moved to the east
+  wing off a new lab corridor; Observation and Interview face each other through one-way glass;
+  Dormitories A and B; the Inner Courtyard now runs the full width between the wings; the Classified
+  Archive opens only into the Director's Command.
+- New furniture types: podium, seat row, stage, projection screen, command dais, training rig
+  (mat, target, obstacle), armchair, fireplace, globe.
+- Grounds east of the building moved 40 tiles to make room (annex, helipad, pond, towers).
+
+Assembly: Director Control has a **Call an assembly** button. It makes an announcement, sends the
+Head Doctor to the lectern and everyone else who is not frozen to a seat in the Lecture Hall. Built
+from existing, validated Director commands (announcement + activity overrides).
+
+Art style (renderer only):
+- Floors, walls, hedges, facades: clean pixel clusters instead of per-pixel noise; each surface is a
+  small hue-shifted ramp with crisp seams and a lit edge. Outlined stone pavers, grass with tufts and
+  smooth-edged darker patches, planks with seams and knots, steel deck plates with rivets.
+- Shading: `shade()` now cools shadows toward teal-blue and warms highlights toward yellow. Contact
+  shadows are solid two-step shapes, not gradients.
+- Outlines: deep navy instead of near-black on furniture, trees, rocks and characters.
+- Grounds: scalloped layered pines and clumped broadleaf trees in the reference style, outlined rocks
+  and bushes, brighter grass, turquoise pond with a stone bank and foam line, banded hill shading.
+- Lighting and grade: kept, with brighter interior ambient so colours read, and a lighter film grade
+  (less vignette, grain and contrast, no desaturation).
+
+Tests: simulation suite 26/26 (the async-decision test now waits for a live request instead of a
+fixed tick count, which the new layout's timing broke; same behaviour checked); lighting tests 9/9
+in Chromium; art modules type-check; the web app bundles.
+
+## 2026-12-12 — The campus: forest, perimeter, open-air areas, day and night
+
+Mike's direction: a massive classified research compound hidden deep in pine forest; peaceful nature
+against an intimidating, expensive, secure institution. Layers from the edge inward: forest, outer
+perimeter, a second forest belt, inner security zone, then the building. Plus functional outdoor
+areas for the subjects. (Stage 1 of the "Environment and Camera Expansion" brief. Cinematic camera
+mode, the surveillance wall and Institute Studios are the next stages.)
+
+Simulation (small, contained changes):
+- Three open-air rooms that the engine treats like any other room: **Inner Courtyard** (B3-13, an
+  atrium enclosed by the building, reached from both corridors and the cafeteria), **Recreation Yard**
+  (B3-14, lawn, games court, picnic tables) and **Contemplation Garden** (B3-15), joined by the
+  **Garden Walk** path. Benches, picnic tables, a fountain and planters have interaction spots for
+  resting, reading, eating and socialising. Rooms and hallways gained an optional `outdoor` flag.
+- The floor grid grew from 84x51 to 84x64 tiles at the bottom only, so every existing coordinate,
+  seed position and test is unchanged.
+- Engine: in daylight (7:00 to 20:00) leisure activities are often drawn outdoors even when it is a
+  longer walk; after dark almost nobody chooses the yard. Deterministic per person and hour; it does
+  not consume the engine's RNG, so existing seeded behaviour is unchanged. In a simulated day the
+  seven demo characters now spend real time in the courtyard and yard.
+- `WORLD_SCHEMA_VERSION` is now 2. Saved worlds from v1 are replaced by the new demonstration state on
+  load (the server already logs and falls back; the browser ignores old saves).
+
+The property (`packages/shared/src/facility/site.ts`, new): the site plan, in floor-tile coordinates
+that extend past the grid (208x176 tiles in all). Only the grid is walkable; the rest is scenery and
+camera territory. Contents: outer forest on rolling hills; outer chain-link fence with barbed wire and
+patrol track; gatehouse and boom gate where the winding private road enters; second forest belt with a
+pond, jetty and trails; double inner fence with sterile gravel strips, four guard towers, floodlights
+and a checkpoint; cleared lawn with an entrance plaza and canopy, granite marker, parking with cars,
+tree-lined drive, lawn walk with path lights, helipad, loading dock with truck, research annex,
+power and utility plant, botany glasshouse and communications mast. Nine exterior surveillance cameras
+(EXT 01 to 09) are added to the facility's camera list.
+
+Rendering:
+- `game/art/siteArt.ts` (new) paints the property once: material map drawn as vector shapes and
+  thresholded to crisp 2px cells; ground painted per pixel with hill shading and edge haze; generated
+  pine, broadleaf, bush, rock and car sprites; fences, gates, signs, towers, booths, lamps, roofs. A
+  separate night layer holds lamps, lit windows and beacons. About 1.2 s once at load in headless
+  Chromium (software rendering).
+- The building now reads as architecture from outside: outer walls have pale concrete coping, south
+  faces above open ground are board-formed concrete fins with dark tinted glass (warm window glow after
+  dusk), and the open-air areas are bounded by clipped hedges. It casts a shadow on the grounds. Outdoor
+  floors: stone pavers, mown lawn with a painted court, raked gravel. New furniture art: benches,
+  planters (boxwood or flowers), specimen trees, picnic tables, lamp posts, fountain.
+- Lighting covers the whole property (lightmap now 1/8 resolution, repainted every other frame): a sky
+  colour through the day (full daylight, warm dawn and dusk, blue moonlight), cloud shadows drifting
+  over the grounds by day, the building keeping its own interior ambient, outdoor lamps fading on at
+  dusk, searchlights sweeping from the towers at night and during alarms. Blackouts leave the grounds
+  on generator lighting.
+- Phaser scene: the property is drawn beneath the floor; night layers fade with the sky; camera bounds
+  are the whole property and zooming out stops when it fills the view (the aerial shot).
+
+Checks:
+- Simulation tests (26) run here with a minimal vitest stand-in under tsx: all pass, including
+  reachability of every room (the new outdoor ones too) and the full-day collision test.
+- `apps/web/test/lighting.test.ts` now 9 checks (adds sky and lamp timing, and site placement: gates
+  on the fences, lamps, exterior cameras): all pass in Chromium through the shim.
+- `scene.test.ts` waits longer before its first assertions because the property is painted at start.
+- Shared, sim and ai packages type-check; the art modules type-check under strict mode; the web app
+  bundles. Look verified in headless Chromium through `scripts/art-preview/` (aerial day, dusk and
+  night, gate, checkpoint, entrance, courtyard and yard).
+
+Still not run here (no network for `npm install`): the full `npm test`, the server and web
+type-checks with real dependencies, and the Phaser scene in a browser.
+
+## 2026-12-12 — Visual overhaul: premium pixel art and cinematic lighting
+
+Goal from Mike: keep the pixel style, but make it look premium, lit and cinematic.
+
+What changed (renderer and interface only; the simulation, engine, server and data are untouched):
+- **Facility art** (`game/art/facilityArt.ts`, `palette.ts`, `pixelBuffer.ts`): every room has its own
+  floor finish (poured-concrete slabs, green terrazzo, carpet weave, glossy clinical tile, raised
+  access-floor panels, quilted padding, staggered planks, herringbone parquet, checkerboard) and its own
+  wall finish on the 3/4 front faces (two-tone institutional paint with chair rail, concrete block, wood
+  panelling, acoustic panels, tile, steel with LED strip, wallpaper over wainscot). Wall tops get rim
+  light and an outer outline; floors get dithered ambient occlusion along walls. Wall fixtures are placed
+  deterministically: brass room plates beside doors, corridor sconces, signs, extinguishers, clocks,
+  vents, posters. Furniture was redrawn as shaded 3/4 blocks with hue-shifted outlines and detail
+  (phosphor CRTs with text lines, tape reels, books, map table grid, pods with a figure inside).
+  Floors are painted per pixel into an ImageData buffer (fast) and cached.
+- **Emissive layers**: screens, LEDs, lamps and strip lights are also painted into separate "emissive"
+  canvases, drawn additively above the lighting so they glow in the dark.
+- **Lighting** (`game/art/lighting.ts`, new): a coloured quarter-resolution lightmap multiplied over the
+  world. Each lamp is clipped to its room or corridor, so walls stop light; rooms get a faint bounce of
+  their own colour; screens, pods, vending machines and desk lamps cast small coloured lights; open doors
+  spill light. Night dims the dormitories to near dark. Power flickers are deterministic bursts. Blackouts
+  leave only screens on backup power and red emergency lamps; alarms pulse those lamps. Every lamp also
+  gets an additive halo whose strength follows the lightmap. Replaces the old darkness-with-holes layer.
+- **Cinematic grade** (`game/art/cinematicShader.ts`, `game/CinematicPipeline.ts`, new): a WebGL camera
+  post-process with bright-pass bloom, contrast curve, cool-shadow/warm-highlight split tone, vignette,
+  faint chromatic fringe, scanlines, film grain and an alarm wash. It runs on the camera, so canvas
+  recordings (Phase 9) include it. Skipped on the Canvas renderer, which falls back to a red overlay for
+  alarms.
+- **Dust motes** drifting through each room (Phaser particles, additive).
+- **Characters** (`game/art/characterArt.ts`): redrawn as chibi 3/4 sprites with three-tone shading,
+  coloured selective outline, proper side profiles (mirrored for left), clothing details per outfit, and
+  hair styles that read from every side. Walking adds a 1px bob. Sheet layout unchanged (3x4 of 16x24),
+  so finished art can still replace it. Portraits are framed like security-file photos.
+- **Scene**: room plates restyled (amber edge, code + name) and moved above the lighting with names,
+  bubbles and hover outlines, so the interface stays readable in the dark.
+- **Interface** (`styles/theme.css`): enclosure finish with grain, a VFD-style clock, hardware push-buttons
+  with LED dots, glowing active rail item, frosted panels with an amber hairline, metal-key buttons, LED
+  meters, styled toggles. The CSS scanline/vignette overlays were removed (the shader does that now and,
+  unlike CSS, it is captured in recordings); a thin monitor bezel with a "live feed" label replaces them.
+- **Settings > Display** (new, working): toggles for the cinematic grade, dust and room plates, saved in
+  the browser (`visuals` in the store).
+- **Art preview** (`scripts/art-preview/`, new): a look-dev page that runs the real simulation and draws
+  it with the same art and lighting modules, for iterating on visuals outside the app.
+
+Checks:
+- New `apps/web/test/lighting.test.ts` (7 checks): light sources and clipping, day/night dimming,
+  blackout and backup power, alarm pulses, deterministic flicker, floor/emissive layer sizes, sprite
+  sheet layout. Run here in Chromium through a minimal test shim: all pass.
+- The art modules type-check cleanly under strict mode. The whole web app bundles with esbuild
+  (syntax and imports verified).
+- Look verified in headless Chromium through the art preview: full map, close-ups, night, alarm,
+  blackout, every character sheet.
+
+Not verified in this pass (the build environment had no network, so `npm install` could not run):
+`npm test` and `npm run typecheck` for the whole repo, and the Phaser scene in a real browser. The scene
+changes use standard Phaser 3.60+ APIs (CanvasTexture.refresh, MULTIPLY/ADD blend modes, PostFXPipeline,
+camera setPostPipeline, the 3.60 particle API); risky calls (post pipeline, particles) are wrapped so a
+failure degrades the look instead of breaking the map. Run `npm install && npm test && npm run dev` first.
+
+## 2026-12-12 — Phase 1 complete
+
+What works:
+- Monorepo with npm workspaces: `shared`, `sim`, `ai`, `server`, `web`. Everything installs, type-checks and builds.
+- Simulation engine (`packages/sim`): fixed 0.1 sim-minute steps, needs and emotions, activities with
+  travel and perform phases, A* pathfinding with door clearance and locks, tile occupancy and reservations
+  (no two characters share a tile), head-on passing, interaction spots, spontaneous and directed
+  conversations, first meetings, relationship changes, memories with relevance retrieval and pruning,
+  incidents, scenario events (power flicker, blackout, alarm, lockdown, announcement, strange noise).
+- Autonomy modes: autonomous, directed (objectives), controlled (moves only when ordered), frozen.
+- Director commands for all of the above, each validated, logged and undoable where it makes sense.
+- Local brain (`packages/ai`): utility-scored decisions and procedural dialogue, so the app is fully
+  usable without any AI provider. AI decisions are validated; invalid ones are logged and overruled,
+  and a failing or slow provider falls back to local behaviour without stalling the simulation.
+- Server: Fastify REST + WebSocket, SQLite (node:sqlite) with migrations, autosave every 5 s, resumes
+  after restart, serves the built interface.
+- Interface: 8 sections in the nav rail, top bar with clock and speed, incident ticker, character and
+  room inspectors, Director controls, handcrafted 12-room map drawn as procedural pixel art with doors,
+  lighting, flicker, blackout and alarm effects, speech bubbles, follow camera.
+- Browser mode (`LocalHost`) runs the same engine in the page; used for the private preview.
+
+Checks: 33 automated tests (`npm test`) covering reachability of all 12 rooms, a full simulated day with
+zero tile collisions, corridor passing, autonomy modes, director commands and undo, decision validation and
+fallback, memory retrieval, conversations and relationships, database round trip, and smoke tests that render
+the interface and boot the real Phaser scene in jsdom. The server was also run and exercised over HTTP and WebSocket.
+
+Bugs found and fixed during testing:
+- Two walkers passing head-on could briefly be recorded on the same tile; both steps now finish together.
+- Memory pruning could drop personal history memories with low importance; they are now always kept.
+- The map scene kept listening for frames after the game was destroyed (would throw under React StrictMode).
+- The server only found the built interface when started from `apps/server`; it now finds it from anywhere.
+
+Not yet verified: pixel-level look of the map in a real browser (no browser is available in the build
+environment; the scene was booted against a stub canvas).
+
+Placeholders that say which phase delivers them: character editor (2), memory editing UI (3),
+AI providers (5), surveillance (6), experiments (7), archive search and export (8), studio (9).
+
+## 2026-12-12 — Project start
+
+- Saved Mike's build prompt verbatim to `docs/BUILD_PROMPT.md`.
+- No existing repository, assets or code to inspect; the spec's default stack is used.
+- Wrote `docs/IMPLEMENTATION_PLAN.md`: three decoupled packages (`shared`, `sim`, `ai`) plus `server` and `web` apps, phase breakdown and data model.
+- Decisions: built-in `node:sqlite` (no native install step), fetch-based AI adapters, procedural pixel art behind a replaceable asset manifest, a `LocalHost` so the app runs in the browser with no server for previews.

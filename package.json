@@ -1,0 +1,33 @@
+{
+  "name": "the-institute",
+  "private": true,
+  "version": "0.1.0",
+  "description": "THE INSTITUTE — an AI character simulation set in a fictional underground research facility.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,web -c yellow,cyan \"npm run dev -w @institute/server\" \"npm run dev -w @institute/web\"",
+    "dev:web": "npm run dev -w @institute/web",
+    "dev:standalone": "npm run dev:standalone -w @institute/web",
+    "dev:server": "npm run dev -w @institute/server",
+    "build": "npm run build -w @institute/web && npm run build -w @institute/server",
+    "build:standalone": "npm run build:standalone -w @institute/web",
+    "start": "npm run start -w @institute/server",
+    "typecheck": "tsc -p packages/shared && tsc -p packages/sim && tsc -p packages/ai && tsc -p apps/server && tsc -p apps/web",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "concurrently": "^9.1.0",
+    "jsdom": "^26.1.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
+  }
+}

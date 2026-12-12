@@ -1,0 +1,51 @@
+import Phaser from 'phaser';
+import { useEffect, useRef } from 'react';
+import { FacilityScene } from './FacilityScene';
+
+let sceneRef: FacilityScene | null = null;
+
+/** The live scene, if mounted (used by recording and the end-to-end checks). */
+export function getScene(): FacilityScene | null {
+  return sceneRef;
+}
+
+/** Centre the map on a tile (used by panels). */
+export function focusMap(x: number, y: number, zoom?: number): void {
+  sceneRef?.focus({ x, y }, zoom);
+}
+
+/** The Phaser canvas. Mounted once and kept alive while panels open and close around it. */
+export function PhaserGame() {
+  const host = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!host.current) return;
+    let game: Phaser.Game | null = null;
+    let cancelled = false;
+    const el = host.current;
+    // Wait for the bundled fonts so map labels render in the right typeface.
+    const fontsReady = document.fonts?.ready ?? Promise.resolve();
+    void Promise.race([fontsReady, new Promise((r) => setTimeout(r, 1500))]).then(() => {
+      if (cancelled) return;
+      const scene = new FacilityScene();
+      game = new Phaser.Game({
+      type: Phaser.AUTO,
+      parent: el,
+      backgroundColor: '#0b0c0a',
+      pixelArt: true,
+      antialias: false,
+      scale: { mode: Phaser.Scale.RESIZE, width: el.clientWidth || 800, height: el.clientHeight || 600 },
+      scene: [scene],
+      banner: false,
+      fps: { target: 60 },
+      input: { mouse: { preventDefaultWheel: true }, activePointers: 3 },
+    });
+      sceneRef = scene;
+    });
+    return () => {
+      cancelled = true;
+      sceneRef = null;
+      game?.destroy(true);
+    };
+  }, []);
+  return <div className="canvas-host" ref={host} />;
+}

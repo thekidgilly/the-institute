@@ -1,0 +1,1151 @@
+/**
+ * The renderer. Draws the facility, its doors, furniture, lights and characters from the world
+ * view and render frames, in isometric pixel art (see iso/). It never changes the simulation
+ * itself: clicks become selections in the store or Director commands sent to the host.
+ *
+ * The simulation works on a square tile grid; this scene projects every tile position into a 2:1
+ * isometric diamond (iso/iso.ts). Ground-plane layers that are painted in tile space (the
+ * lightmap, dust, hover and room outlines) sit in an "iso group": a container skewed exactly onto
+ * the ground plane, so they line up with the art without being redrawn.
+ */
+import Phaser from 'phaser';
+import { areaAt, SITE, TILE, type CharacterFrame, type Facility, type FacilityFloor, type RenderFrame, type WorldView } from '@institute/shared';
+import { castMember, frameBus, useStore } from '../store/store';
+import { CH as SPRITE_H, drawIsoCharacterSheet as drawCharacterSheet, FOOT_Y, ISO_FACINGS as FACINGS, ISO_FRAMES as FRAMES_PER_FACING, POSE } from './iso/isoCharacters';
+import { paintFloorLayers, paintLight, paintMote, T } from './art/facilityArt';
+import { FacilityLighting, LIGHTMAP_SCALE, skyAt } from './art/lighting';
+import { numToHex } from './art/palette';
+import { ASSET_KEYS, ASSET_OVERRIDES } from './assets/manifest';
+import { CINEMATIC_KEY, CinematicPipeline } from './CinematicPipeline';
+import { PERSPECTIVE_KEY, PerspectivePipeline } from './PerspectivePipeline';
+import { buildPresets, clamp, evalPreset, lerpPose, SPAN_MAX, SPAN_MIN, trackPose, type CameraPreset, type CamPose } from './camera/shots';
+import { liveCamera, presetTime, useCamera } from '../store/camera';
+import { SurveillanceRig } from './SurveillanceRig';
+import { useStudio } from '../store/studio';
+import { fromIso, HW, iso, isoBounds, ISO_SPAN_PX, tileAtF, WALL_H, WALL_LOW, wallIsTall } from './iso/iso';
+import { paintBuilding } from './iso/isoBuilding';
+import { paintIsoDoor, paintIsoObject } from './iso/isoFurniture';
+import { paintSiteIso } from './iso/isoSite';
+
+interface CharView {
+  id: string;
+  sprite: Phaser.GameObjects.Sprite;
+  ring: Phaser.GameObjects.Ellipse;
+  name: Phaser.GameObjects.Text;
+  status: Phaser.GameObjects.Text;
+  bubble: Phaser.GameObjects.Container;
+  bubbleText: Phaser.GameObjects.Text;
+  bubbleTag: Phaser.GameObjects.Text;
+  bubbleBg: Phaser.GameObjects.Graphics;
+  bubbleKey: string;
+  textureKey: string;
+  /** Tile coordinates (centre of the tile), interpolated between frames. */
+  from: { x: number; y: number };
+  to: { x: number; y: number };
+  tile: { x: number; y: number };
+  frame: CharacterFrame;
+}
+
+interface DoorView {
+  img: Phaser.GameObjects.Image;
+  light: Phaser.GameObjects.Rectangle;
+}
+
+/** Draw order. The world sits below the lightmap; interface sits above it. */
+const DEPTH = {
+  SITE: -20,
+  BUILDING: -10,
+  LIGHTMAP: 3000,
+  /** Above the lightmap: the roof is lit by the sky directly (see drawLighting). */
+  ROOF: 3000.5,
+  /** Scenery standing in front of the building, also lit by the sky directly. */
+  FRONT: 3000.6,
+  EMISSIVE: 3001,
+  GLOW: 3002,
+  MOTES: 3003,
+  ALARM: 3004,
+  PLATES: 4000,
+  HOVER: 4100,
+  NAMES: 4200,
+  STATUS: 4201,
+  BUBBLES: 4300,
+} as const;
+
+const FONT_UI = '"IBM Plex Mono", monospace';
+const FONT_LABEL = '"Barlow Condensed", sans-serif';
+const FRAME_MS = 100;
+/** Activities done sitting down (when performing them). */
+const SEATED = new Set(['eat', 'read', 'work', 'rest', 'experiment']);
+const BEDS = new Set(['bed', 'bunk', 'cot', 'medical-bed']);
+/** Presets that look at the campus from outside: the building shows its roof and facades. */
+const EXTERIOR_PRESETS = new Set(['broll:aerial', 'broll:establishing', 'broll:approach', 'broll:facade', 'broll:perimeter', 'broll:helipad', 'broll:pond', 'broll:plaza']);
+
+export class FacilityScene extends Phaser.Scene {
+  private facility?: Facility;
+  private floor?: FacilityFloor;
+  private epoch = -1;
+  private chars = new Map<string, CharView>();
+  private doors = new Map<string, DoorView>();
+  private staticLayer: Phaser.GameObjects.GameObject[] = [];
+  private lighting?: FacilityLighting;
+  private lightTex?: Phaser.Textures.CanvasTexture;
+  private glow: Phaser.GameObjects.Image[] = [];
+  private emergencyGlow: Phaser.GameObjects.Image[] = [];
+  private motes: Phaser.GameObjects.Particles.ParticleEmitter[] = [];
+  private plates: Phaser.GameObjects.Container[] = [];
+  private roof: Phaser.GameObjects.Image[] = [];
+  private roofNight: Phaser.GameObjects.Image[] = [];
+  private front: Phaser.GameObjects.Image[] = [];
+  private roofGlow: Phaser.GameObjects.Image[] = [];
+  private cutawayImg?: Phaser.GameObjects.Image;
+  private cutawayEm?: Phaser.GameObjects.Image;
+  private openImg?: Phaser.GameObjects.Image;
+  roofAlpha = 0;
+  /** Dynamic view: an x-ray opening through the exterior around the focus (world pixels). */
+  private hole = { on: false, x: 0, y: 0, rx: 1, ry: 1, mask: null as Phaser.GameObjects.Image | null, out: null as Phaser.Display.Masks.BitmapMask | null, in: null as Phaser.Display.Masks.BitmapMask | null, applied: false };
+  private outdoorAreas = new Set<string>();
+  private cinematic?: CinematicPipeline;
+  private perspective?: PerspectivePipeline;
+  /** Cinematic camera rig (see camera/shots.ts and store/camera.ts). */
+  private rig = { on: false, pose: { x: 0, y: 0, span: 40, pitch: 0, roll: 0 } as CamPose, lastT: 0, presetId: null as string | null };
+  private presets = new Map<string, CameraPreset>();
+  private keys?: Record<string, Phaser.Input.Keyboard.Key>;
+  private lightFrame = 0;
+  private siteRect = { x: 0, y: 0, w: 1, h: 1 };
+  private buildingRect = { x: 0, y: 0, w: 1, h: 1 };
+  /** Furniture type on each tile it covers ("x,y"), for seating and beds. */
+  private objTiles = new Map<string, string>();
+  /** Long furniture (desks, counters, monitor walls): a person standing in front of one draws over it. */
+  private longObjects: { x0: number; x1: number; y0: number; y1: number; depth: number }[] = [];
+  private alarmOverlay?: Phaser.GameObjects.Rectangle;
+  private hoverTile?: Phaser.GameObjects.Rectangle;
+  private roomHighlight?: Phaser.GameObjects.Rectangle;
+  private lastFrame: RenderFrame | null = null;
+  private lastFrameAt = 0;
+  private drag = { down: false, moved: false, x: 0, y: 0, sx: 0, sy: 0 };
+  /** Two-finger pinch on touch screens: zoom about the midpoint and pan with it. */
+  private pinch: { d: number; zoom: number; mx: number; my: number; span: number } | null = null;
+  private unsub: (() => void)[] = [];
+  private fitted = false;
+  /** Surveillance wall monitors (extra cameras while the Surveillance section is open). */
+  wall?: SurveillanceRig;
+
+  constructor() {
+    super('facility');
+  }
+
+  preload(): void {
+    for (const [key, url] of Object.entries(ASSET_OVERRIDES)) this.load.image(key, url);
+  }
+
+  create(): void {
+    this.cameras.main.setBackgroundColor('#0c120e');
+    this.cameras.main.setRoundPixels(true);
+    if (!this.textures.exists(ASSET_KEYS.light)) this.textures.addCanvas(ASSET_KEYS.light, paintLight(128));
+    if (!this.textures.exists(ASSET_KEYS.mote)) this.textures.addCanvas(ASSET_KEYS.mote, paintMote());
+    this.setupCinematic();
+    this.wall = new SurveillanceRig({
+      scene: this,
+      facility: () => this.facility,
+      floor: () => this.floor,
+      decor: () => this.decor(),
+      alarm: () => (this.lighting?.mood.alarm ? 1 : 0),
+    });
+
+    this.setupInput();
+    const st = useStore.getState();
+    if (st.world) this.syncWorld(st.world);
+    this.unsub.push(
+      useStore.subscribe((s, prev) => {
+        if (s.world && s.world !== prev.world) this.syncWorld(s.world);
+        if (s.selection !== prev.selection) this.updateSelectionVisuals();
+      }),
+    );
+    this.unsub.push(frameBus.subscribe((f) => this.onFrame(f)));
+    if (frameBus.latest) this.onFrame(frameBus.latest);
+    this.scale.on('resize', () => this.fitCamera(false));
+    const stop = () => {
+      this.unsub.forEach((u) => u());
+      this.unsub = [];
+      this.wall?.destroy();
+    };
+    // A destroyed game fires 'destroy' rather than 'shutdown'; stop listening either way.
+    this.events.once('shutdown', stop);
+    this.events.once('destroy', stop);
+  }
+
+  // ---------------------------------------------------------------- world sync
+
+  private syncWorld(world: WorldView): void {
+    const epoch = useStore.getState().epoch;
+    if (!this.facility || epoch !== this.epoch) {
+      this.epoch = epoch;
+      this.buildStatic(world.facility);
+    }
+    this.facility = world.facility;
+    for (const c of world.characters) {
+      const v = this.chars.get(c.id);
+      if (v && c.status !== 'active') this.removeChar(c.id);
+    }
+  }
+
+  /**
+   * A container that maps tile-space pixels (16 per tile, the old top-down layout) exactly onto
+   * the isometric ground plane: rotate 45°, scale by √2, then squash vertically by half.
+   */
+  private isoGroup(depth: number): Phaser.GameObjects.Container {
+    const inner = this.add.container(0, 0).setRotation(Math.PI / 4).setScale(Math.SQRT2 * (HW / T));
+    const outer = this.add.container(0, 0, [inner]).setScale(1, 0.5).setDepth(depth);
+    this.staticLayer.push(outer);
+    return inner;
+  }
+
+  private addTexture(key: string, c: HTMLCanvasElement): string {
+    if (this.textures.exists(key)) this.textures.remove(key);
+    this.textures.addCanvas(key, c);
+    return key;
+  }
+
+  private buildStatic(facility: Facility): void {
+    for (const o of this.staticLayer) o.destroy();
+    this.staticLayer = [];
+    for (const d of this.doors.values()) d.img.destroy(), d.light.destroy();
+    this.doors.clear();
+    for (const id of [...this.chars.keys()]) this.removeChar(id);
+    for (const g of [...this.glow, ...this.emergencyGlow]) g.destroy();
+    this.glow = [];
+    this.emergencyGlow = [];
+    this.motes = [];
+    this.plates = [];
+    this.roof = [];
+    this.roofNight = [];
+    this.front = [];
+    this.roofGlow = [];
+    this.hole.applied = false;
+
+    this.facility = facility;
+    const floor = facility.floors[0];
+    this.floor = floor;
+    this.presets = new Map(buildPresets(facility, SITE, { w: floor.width, h: floor.height }).map((p) => [p.id, p]));
+
+    // The campus: back layer under the building, front layer over it, lamps and windows at night.
+    const site = paintSiteIso(facility, floor);
+    site.back.forEach((c, i) => this.staticLayer.push(this.add.image(c.x, c.y, this.addTexture(ASSET_KEYS.isoSite('back', i), c.canvas)).setOrigin(0, 0).setDepth(DEPTH.SITE)));
+    site.front.forEach((c, i) => {
+      const img = this.add.image(c.x, c.y, this.addTexture(ASSET_KEYS.isoSite('front', i), c.canvas)).setOrigin(0, 0).setDepth(DEPTH.FRONT);
+      this.front.push(img);
+      this.staticLayer.push(img);
+    });
+    site.night.forEach((c, i) =>
+      this.staticLayer.push(this.add.image(c.x, c.y, this.addTexture(ASSET_KEYS.isoSite('night', i), c.canvas)).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0).setData('night', true)),
+    );
+    this.siteRect = site.bounds;
+
+    // The building: cut-away floors and walls, and the exterior (facades and roof) for far views.
+    const fl = paintFloorLayers(facility, floor);
+    const b = paintBuilding(facility, floor, fl.base, fl.emissive);
+    this.cutawayImg = this.add.image(b.x, b.y, this.addTexture(ASSET_KEYS.isoBuilding, b.cutaway)).setOrigin(0, 0).setDepth(DEPTH.BUILDING);
+    this.openImg = this.add.image(b.x, b.y, this.addTexture(`${ASSET_KEYS.isoBuilding}-open`, b.open)).setOrigin(0, 0).setDepth(DEPTH.BUILDING).setVisible(false);
+    this.cutawayEm = this.add.image(b.x, b.y, this.addTexture(ASSET_KEYS.isoBuildingEmissive, b.cutawayEmissive)).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.9);
+    this.staticLayer.push(this.cutawayImg, this.openImg, this.cutawayEm);
+    const roofGlow = this.add.image(b.x, b.y, this.addTexture(`${ASSET_KEYS.isoExterior}-glow`, b.exteriorGlow)).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
+    this.roofGlow.push(roofGlow);
+    this.staticLayer.push(roofGlow);
+    const roof = this.add.image(b.x, b.y, this.addTexture(ASSET_KEYS.isoExterior, b.exterior)).setOrigin(0, 0).setDepth(DEPTH.ROOF).setAlpha(0);
+    const roofNight = this.add.image(b.x, b.y, this.addTexture(ASSET_KEYS.isoExteriorNight, b.exteriorNight)).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
+    this.roof.push(roof);
+    this.roofNight.push(roofNight);
+    this.staticLayer.push(roof, roofNight);
+    const bb = isoBounds({ x: 0, y: 0, w: floor.width, h: floor.height });
+    this.buildingRect = { x: bb.x, y: bb.y - WALL_H, w: bb.w, h: bb.h + WALL_H };
+    const outdoorRooms = new Set(facility.rooms.filter((r) => r.outdoor).map((r) => r.id));
+    this.outdoorAreas = new Set([...outdoorRooms, ...facility.hallways.filter((h) => h.outdoor).map((h) => h.id)]);
+    this.setupHole();
+
+    // Furniture: each piece depth-sorts with the people by its south-most corner.
+    this.objTiles.clear();
+    this.longObjects = [];
+    for (const o of facility.objects) for (let y = o.y; y < o.y + o.h; y++) for (let x = o.x; x < o.x + o.w; x++) this.objTiles.set(`${x},${y}`, o.type);
+    for (const o of facility.objects) {
+      const art = paintIsoObject(o);
+      const seed = Math.round(o.x * 31 + o.y * 17);
+      const key = ASSET_KEYS.isoObject(o.type, o.w, o.h, o.variant, seed);
+      this.addTexture(key, art.base);
+      const p = iso(o.x, o.y);
+      const flat = o.type === 'rug' || o.type === 'drain' || (o.type === 'training-rig' && o.variant === 2);
+      const img = this.add.image(p.x - art.ox, p.y - art.oy, key).setOrigin(0, 0);
+      // The gaming chair sits under whoever is in it, so the Head Doctor reads clearly at his desk.
+      const under = o.type === 'gaming-chair';
+      img.setDepth(flat ? DEPTH.BUILDING + 1 : under ? 10 + iso(o.x, o.y).y : 10 + iso(o.x + o.w, o.y + o.h).y - 2);
+      if (!flat && !under && (o.w >= 3 || o.h >= 3)) this.longObjects.push({ x0: o.x, x1: o.x + o.w, y0: o.y, y1: o.y + o.h, depth: img.depth });
+      this.staticLayer.push(img);
+      if (art.emissive) {
+        const ek = `${key}-emissive`;
+        this.addTexture(ek, art.emissive);
+        const e = this.add.image(p.x - art.ox, p.y - art.oy, ek).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.85);
+        e.setData(outdoorRooms.has(o.roomId) ? 'night' : 'emissive', true);
+        this.staticLayer.push(e);
+      }
+    }
+
+    // Room plates: a dark tab with an amber edge, the room code and its name, at the room's
+    // north corner.
+    for (const r of facility.rooms) {
+      const p = iso(r.bounds.x + 0.3, r.bounds.y + 0.3);
+      const code = this.add.text(5, 2.5, r.code, { fontFamily: FONT_UI, fontSize: '5px', color: '#b88a3e' }).setResolution(6);
+      const name = this.add.text(code.width + 9, 1, r.name.toUpperCase(), { fontFamily: FONT_LABEL, fontSize: '8px', fontStyle: '600', color: '#ece4c8' }).setResolution(6);
+      const w = Math.ceil(code.width + name.width + 13);
+      const h = 11;
+      const bg = this.add.graphics();
+      bg.fillStyle(0x0a0b09, 0.74).fillRect(0, 0, w, h);
+      bg.fillStyle(0xe6a93c, 1).fillRect(0, 0, 1.5, h);
+      bg.lineStyle(0.5, 0x3c4133, 0.9).strokeRect(0, 0, w, h);
+      const plate = this.add.container(Math.round(p.x - w / 2), Math.round(p.y - 4), [bg, code, name]).setDepth(DEPTH.PLATES).setAlpha(0.92);
+      this.plates.push(plate);
+      this.staticLayer.push(plate);
+    }
+
+    // Doors: a leaf in the wall, as tall as the wall around it; open doors fade to a ghost.
+    for (const d of facility.doors) {
+      const along = d.orientation === 'vertical' ? 'y' : 'x';
+      const xs = d.tiles.map((t) => t.x);
+      const ys = d.tiles.map((t) => t.y);
+      const x0 = Math.min(...xs);
+      const y0 = Math.min(...ys);
+      const len = d.tiles.length;
+      // Same cut-away rule as the wall beside it.
+      const beside = along === 'x' ? [x0 - 1, y0] : [x0, y0 - 1];
+      const tall = tileAtF(floor, beside[0], beside[1]) === TILE.WALL ? wallIsTall(floor, beside[0], beside[1]) : false;
+      const h = tall ? WALL_H - 4 : WALL_LOW;
+      const key = ASSET_KEYS.isoDoor(d.kind, along, len, h);
+      const art = paintIsoDoor(d.kind, along, len, h);
+      if (!this.textures.exists(key)) this.textures.addCanvas(key, art.base);
+      const p = iso(x0, y0);
+      const img = this.add.image(p.x - art.ox, p.y - art.oy, key).setOrigin(0, 0);
+      img.setDepth(10 + iso(x0 + (along === 'x' ? len : 1), y0 + (along === 'y' ? len : 1)).y - 6);
+      const lp = iso(x0 + (along === 'x' ? len / 2 : 0.5), y0 + (along === 'y' ? len / 2 : 0.5));
+      const light = this.add.rectangle(lp.x, lp.y - h - 3, 4, 2, 0x7dffb0).setDepth(DEPTH.EMISSIVE);
+      this.doors.set(d.id, { img, light });
+    }
+
+    this.buildLighting(facility, floor);
+    const hover = this.isoGroup(DEPTH.HOVER);
+    this.hoverTile = this.add.rectangle(0, 0, T, T).setOrigin(0, 0).setStrokeStyle(1.2, 0xe6a93c, 0.8).setVisible(false);
+    this.roomHighlight = this.add.rectangle(0, 0, 1, 1).setOrigin(0, 0).setStrokeStyle(1.2, 0xe6a93c, 0.95).setFillStyle(0xe6a93c, 0.06).setVisible(false);
+    hover.add([this.roomHighlight, this.hoverTile]);
+
+    const sr = this.siteRect;
+    this.cameras.main.setBounds(sr.x, sr.y, sr.w, sr.h);
+    this.fitCamera(!this.fitted);
+    this.fitted = true;
+    this.updateSelectionVisuals();
+  }
+
+  /** Zoomed all the way out, the property fills the view (the aerial establishing shot). */
+  private minZoom(): number {
+    const cam = this.cameras.main;
+    // On a tall phone screen the campus is far wider than the view: let it zoom out until the
+    // building fits across, rather than filling the height.
+    if (cam.height > cam.width) return Math.max(0.08, Math.min(cam.width / this.buildingRect.w, cam.height / this.siteRect.h));
+    return Math.max(0.08, cam.width / this.siteRect.w, cam.height / this.siteRect.h);
+  }
+
+  private fitCamera(center: boolean): void {
+    if (!this.floor) return;
+    const cam = this.cameras.main;
+    const b = this.buildingRect;
+    const fit = Math.min(cam.width / b.w, cam.height / b.h);
+    if (center) {
+      cam.setZoom(Math.max(this.minZoom(), fit * 1.02));
+      cam.centerOn(b.x + b.w / 2, b.y + b.h / 2);
+    } else if (cam.zoom < this.minZoom()) {
+      // Turning the phone can change how far out the view may go.
+      const mid = cam.midPoint.clone();
+      cam.setZoom(this.minZoom());
+      cam.centerOn(mid.x, mid.y);
+    }
+  }
+
+  // ---------------------------------------------------------------- frames
+
+  private onFrame(f: RenderFrame): void {
+    if (!this.floor) return;
+    this.lastFrame = f;
+    this.lastFrameAt = performance.now();
+    const seen = new Set<string>();
+    for (const cf of f.characters) {
+      seen.add(cf.id);
+      let v = this.chars.get(cf.id);
+      if (!v) v = this.createChar(cf);
+      if (v.textureKey !== ASSET_KEYS.character(cf.appearanceKey)) this.retexture(v, cf);
+      v.from = { ...v.tile };
+      v.to = { x: cf.x + 0.5, y: cf.y + 0.5 };
+      if (Math.abs(v.to.x - v.from.x) > 3 || Math.abs(v.to.y - v.from.y) > 3) v.from = { ...v.to }; // teleport: snap
+      v.frame = cf;
+      this.updateCharDecor(v);
+    }
+    for (const id of [...this.chars.keys()]) if (!seen.has(id)) this.removeChar(id);
+    for (const [id, d] of this.doors) {
+      const open = f.doors[id] ?? 0;
+      const locked = f.lockedDoors.includes(id);
+      d.img.setAlpha(1 - open * 0.82);
+      d.light.setFillStyle(locked ? 0xff4a3a : 0x7dffb0);
+    }
+  }
+
+  private createChar(cf: CharacterFrame): CharView {
+    const textureKey = this.ensureCharTexture(cf);
+    const p = iso(cf.x + 0.5, cf.y + 0.5);
+    const sprite = this.add.sprite(p.x, p.y, textureKey, 'f0').setOrigin(0.5, FOOT_Y / SPRITE_H);
+    sprite.setInteractive({ useHandCursor: true, pixelPerfect: false });
+    sprite.on('pointerup', (ptr: Phaser.Input.Pointer) => {
+      if (this.drag.moved || ptr.rightButtonReleased()) return;
+      const st = useStore.getState();
+      const already = st.selection?.kind === 'character' && st.selection.id === cf.id;
+      st.select({ kind: 'character', id: cf.id }, already);
+    });
+    const ring = this.add.ellipse(sprite.x, sprite.y, 20, 10).setStrokeStyle(1, 0xd8b45a, 1).setVisible(false);
+    const name = this.add
+      .text(sprite.x, sprite.y + 3, '', { fontFamily: FONT_UI, fontSize: '6px', color: '#e7e1cc', backgroundColor: 'rgba(10,10,8,0.6)', padding: { x: 1, y: 0 } })
+      .setOrigin(0.5, 0)
+      .setResolution(5);
+    const status = this.add.text(sprite.x, sprite.y - 26, '', { fontFamily: FONT_UI, fontSize: '7px', color: '#9fd0ff' }).setOrigin(0.5, 1).setResolution(5);
+    const bubbleBg = this.add.graphics();
+    const bubbleText = this.add.text(0, 0, '', { fontFamily: 'Inter, sans-serif', fontSize: '7px', color: '#151510', wordWrap: { width: 110 } }).setResolution(5);
+    const bubbleTag = this.add.text(0, 0, '', { fontFamily: FONT_UI, fontSize: '5px', color: '#8a6d1f' }).setResolution(5);
+    const bubble = this.add.container(0, 0, [bubbleBg, bubbleText, bubbleTag]).setVisible(false).setDepth(DEPTH.BUBBLES);
+    const tile = { x: cf.x + 0.5, y: cf.y + 0.5 };
+    const v: CharView = { id: cf.id, sprite, ring, name, status, bubble, bubbleBg, bubbleText, bubbleTag, bubbleKey: '', textureKey, from: { ...tile }, to: { ...tile }, tile, frame: cf };
+    this.chars.set(cf.id, v);
+    this.updateCharDecor(v);
+    this.updateSelectionVisuals();
+    return v;
+  }
+
+  private ensureCharTexture(cf: CharacterFrame): string {
+    const key = ASSET_KEYS.character(cf.appearanceKey);
+    if (this.textures.exists(key)) return key;
+    const c = castMember(cf.id);
+    if (!c) {
+      // Appearance not known yet: draw a neutral placeholder so the character is still visible.
+      const canvas = drawCharacterSheet(
+        { skinTone: '#c99a74', hairStyle: 'short', hairColor: '#333', face: 'neutral', facialHair: 'none', clothing: 'jumpsuit', clothingColor: '#5b6347', accentColor: '#c8a24a', accessories: [] },
+        cf.kind,
+      );
+      this.addSheet(key + '-tmp', canvas);
+      return key + '-tmp';
+    }
+    if (c.appearance.spriteUrl && !this.textures.exists(key)) {
+      // Finished art supplied: load it and swap when ready.
+      this.load.spritesheet(key, c.appearance.spriteUrl, { frameWidth: 22, frameHeight: 38 });
+      this.load.once(Phaser.Loader.Events.COMPLETE, () => {
+        const v = this.chars.get(cf.id);
+        if (v) this.retexture(v, cf);
+      });
+      this.load.start();
+      this.addSheet(key + '-tmp', drawCharacterSheet(c.appearance, c.kind));
+      return key + '-tmp';
+    }
+    this.addSheet(key, drawCharacterSheet(c.appearance, c.kind));
+    return key;
+  }
+
+  private addSheet(key: string, canvas: HTMLCanvasElement): void {
+    if (this.textures.exists(key)) return;
+    const tex = this.textures.addCanvas(key, canvas)!;
+    const fw = canvas.width / FRAMES_PER_FACING;
+    const fh = canvas.height / FACINGS.length;
+    let i = 0;
+    for (let row = 0; row < FACINGS.length; row++) for (let col = 0; col < FRAMES_PER_FACING; col++) tex.add(`f${i++}`, 0, col * fw, row * fh, fw, fh);
+  }
+
+  private retexture(v: CharView, cf: CharacterFrame): void {
+    const key = this.ensureCharTexture(cf);
+    v.textureKey = key;
+    v.sprite.setTexture(key, 'f0');
+  }
+
+  private removeChar(id: string): void {
+    const v = this.chars.get(id);
+    if (!v) return;
+    v.sprite.destroy();
+    v.ring.destroy();
+    v.name.destroy();
+    v.status.destroy();
+    v.bubble.destroy();
+    this.chars.delete(id);
+  }
+
+  private updateCharDecor(v: CharView): void {
+    const f = v.frame;
+    const c = castMember(f.id);
+    v.name.setText(c ? (c.kind === 'subject' ? `${c.firstName} ${c.subjectNumber}` : `${c.title ? c.title + ' ' : ''}${c.lastName}`) : '');
+    const statusText = f.autonomy === 'frozen' ? '❄' : f.thinking ? '…' : f.activityKind === 'sleep' && f.performing ? 'z' : f.autonomy === 'controlled' ? '◆' : f.autonomy === 'directed' ? '▶' : '';
+    v.status.setText(statusText).setColor(f.autonomy === 'frozen' ? '#9fd0ff' : f.autonomy === 'controlled' ? '#e0b44a' : f.autonomy === 'directed' ? '#a8c070' : '#d8d2bc');
+    v.sprite.setTint(f.autonomy === 'frozen' ? 0x9cc4ff : 0xffffff);
+    const key = f.speech ? `${f.speech.source}:${f.speech.text}` : '';
+    if (key !== v.bubbleKey) {
+      v.bubbleKey = key;
+      if (!f.speech) v.bubble.setVisible(false);
+      else {
+        v.bubbleText.setText(f.speech.text);
+        const tag = f.speech.source === 'local' ? 'LOCAL' : f.speech.source.toUpperCase();
+        v.bubbleTag.setText(tag);
+        const w = Math.max(v.bubbleText.width, v.bubbleTag.width) + 8;
+        const h = v.bubbleText.height + v.bubbleTag.height + 6;
+        v.bubbleBg.clear();
+        v.bubbleBg.fillStyle(0xeee8d4, 0.96).fillRoundedRect(-w / 2, -h, w, h, 3);
+        v.bubbleBg.fillTriangle(-3, 0, 3, 0, 0, 4);
+        v.bubbleBg.lineStyle(1, 0x2a2a22, 0.8).strokeRoundedRect(-w / 2, -h, w, h, 3);
+        v.bubbleText.setPosition(-w / 2 + 4, -h + 2);
+        v.bubbleTag.setPosition(-w / 2 + 4, -v.bubbleTag.height - 2);
+        v.bubble.setVisible(true);
+      }
+    }
+  }
+
+  /** Interface objects drawn over the world: hidden on surveillance monitors and in recordings. */
+  decor(): Phaser.GameObjects.GameObject[] {
+    const out: Phaser.GameObjects.GameObject[] = [...this.plates];
+    for (const v of this.chars.values()) out.push(v.ring, v.name, v.status, v.bubble);
+    for (const d of this.doors.values()) out.push(d.light);
+    const hover = this.hoverTile?.parentContainer?.parentContainer;
+    if (hover) out.push(hover);
+    return out;
+  }
+
+  /** Character positions in tile units (for tracking and people counts). */
+  characterPositions(): { id: string; x: number; y: number; facing: string; speech?: string }[] {
+    const out: { id: string; x: number; y: number; facing: string; speech?: string }[] = [];
+    for (const v of this.chars.values()) out.push({ id: v.id, x: v.tile.x, y: v.tile.y, facing: v.frame.facing, speech: v.frame.speech?.text });
+    return out;
+  }
+
+  // ---------------------------------------------------------------- per-frame update
+
+  override update(time: number): void {
+    if (!this.floor) return;
+    const alpha = Phaser.Math.Clamp((performance.now() - this.lastFrameAt) / FRAME_MS, 0, 1);
+    const st = useStore.getState();
+    this.applyFrame();
+    this.updateCinema(time);
+    this.wall?.update(time);
+    const cine = this.rig.on && !this.wall?.active;
+    const zoom = this.cameras.main.zoom;
+    for (const v of this.chars.values()) {
+      v.tile = { x: v.from.x + (v.to.x - v.from.x) * alpha, y: v.from.y + (v.to.y - v.from.y) * alpha };
+      const p = iso(v.tile.x, v.tile.y);
+      const row = FACINGS.indexOf(v.frame.facing);
+      const f = v.frame;
+      const moving = f.moving && f.autonomy !== 'frozen' && !this.lastFrame?.paused;
+      // Poses: walking steps, sitting for seated activities, lying down to sleep, and a slow
+      // breath while standing about.
+      const dir = { down: [0, 1], up: [0, -1], left: [-1, 0], right: [1, 0] }[f.facing] ?? [0, 0];
+      const ahead = this.objTiles.get(`${Math.floor(v.tile.x) + dir[0]},${Math.floor(v.tile.y) + dir[1]}`);
+      const asleep = !moving && f.performing && f.activityKind === 'sleep';
+      const onBed = asleep && !!ahead && BEDS.has(ahead);
+      const seated = !moving && !asleep && f.performing && SEATED.has(f.activityKind) && !!ahead;
+      const phase = (v.id.charCodeAt(0) * 97 + v.id.charCodeAt(v.id.length - 1) * 13) % 1000;
+      const col = moving ? (Math.floor(time / 170) % 2 ? POSE.stepA : POSE.stepB) : asleep ? POSE.lie : seated ? POSE.sit : Math.floor((time + phase) / 1100) % 2 ? POSE.breathe : POSE.stand;
+      // Seated and sleeping people sit on the chair or bed they face.
+      const reach = onBed ? 0.85 : seated ? 0.3 : 0;
+      const pp = reach ? iso(v.tile.x + dir[0] * reach, v.tile.y + dir[1] * reach) : p;
+      const x = Math.round(pp.x);
+      const y = Math.round(pp.y) - (onBed ? 6 : 0);
+      let depth = 10 + pp.y + (reach ? 4 : 0);
+      // In front of a long piece of furniture (south of it, or east of one running north-south)?
+      for (const lo of this.longObjects) {
+        const tx = v.tile.x;
+        const ty = v.tile.y;
+        if ((ty >= lo.y1 - 0.35 && tx > lo.x0 - 0.2 && tx < lo.x1 + 0.2) || (tx >= lo.x1 - 0.35 && ty > lo.y0 - 0.2 && ty < lo.y1 + 0.2)) depth = Math.max(depth, lo.depth + 0.5);
+      }
+      v.sprite.setPosition(x, y).setDepth(depth);
+      v.sprite.setFrame(`f${row * FRAMES_PER_FACING + col}`);
+      v.ring.setPosition(x, y).setDepth(9 + p.y);
+      v.name.setPosition(x, y + 3).setDepth(DEPTH.NAMES);
+      v.status.setPosition(x, y - 34).setDepth(DEPTH.STATUS);
+      v.bubble.setPosition(x, y - 37);
+      v.name.setVisible(!cine && (zoom >= 1.6 || (st.selection?.kind === 'character' && st.selection.id === v.id)));
+      v.status.setVisible(!cine);
+      if (cine) v.ring.setVisible(false);
+    }
+    // Follow the selected character.
+    if (!cine && st.follow && st.selection?.kind === 'character') {
+      const v = this.chars.get(st.selection.id);
+      if (v) {
+        const cam = this.cameras.main;
+        cam.centerOn(cam.midPoint.x + (v.sprite.x - cam.midPoint.x) * 0.15, cam.midPoint.y + (v.sprite.y - cam.midPoint.y) * 0.15);
+      }
+    }
+    this.updateRoof();
+    this.drawLighting(time);
+  }
+
+  /** The soft-edged ellipse that cuts the x-ray opening in the dynamic view. */
+  private setupHole(): void {
+    const key = 'xray-mask';
+    if (!this.textures.exists(key)) {
+      const c = document.createElement('canvas');
+      c.width = c.height = 256;
+      const g = c.getContext('2d')!;
+      const grad = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+      grad.addColorStop(0, 'rgba(255,255,255,1)');
+      grad.addColorStop(0.72, 'rgba(255,255,255,1)');
+      grad.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 256, 256);
+      this.textures.addCanvas(key, c);
+    }
+    if (!this.hole.mask) {
+      this.hole.mask = this.make.image({ x: 0, y: 0, key, add: false });
+      try {
+        this.hole.out = new Phaser.Display.Masks.BitmapMask(this, this.hole.mask);
+        this.hole.out.invertAlpha = true;
+        this.hole.in = new Phaser.Display.Masks.BitmapMask(this, this.hole.mask);
+      } catch (e) {
+        console.warn('Dynamic view needs WebGL masks:', e);
+      }
+    }
+  }
+
+  /** How much of the interior shows at a world point: 1 = fully, 0 = behind the exterior. */
+  interiorAt(x: number, y: number): number {
+    const open = 1 - this.roofAlpha;
+    if (!this.hole.on) return open;
+    const d = Math.hypot((x - this.hole.x) / this.hole.rx, (y - this.hole.y) / this.hole.ry);
+    const k = d < 0.72 ? 1 : d > 1 ? 0 : 1 - (d - 0.72) / 0.28;
+    return Math.max(open, k);
+  }
+
+  /**
+   * The five building views (Settings → Display, or V on the map):
+   * - auto: cut away up close, closed up into the exterior when zoomed far out or filming outside
+   * - exterior: the full exterior, roof and facades
+   * - dynamic: the exterior with an x-ray opening into the interior around the focus (the selected
+   *   room or person, otherwise the middle of the view)
+   * - cutaway: back walls up, front walls cut low (no exterior)
+   * - interior: every wall cut low, scenery in front made see-through
+   */
+  private updateRoof(): void {
+    const vis = useStore.getState().visuals;
+    const cam = this.cameras.main;
+    const span = Math.min(cam.width, cam.height) / (cam.zoom * ISO_SPAN_PX);
+    const mode = this.wall?.active ? (vis.building === 'exterior' ? 'exterior' : 'cutaway') : vis.building;
+    let target: number;
+    if (mode === 'cutaway' || mode === 'interior') target = 0;
+    else if (mode === 'exterior' || mode === 'dynamic') target = 1;
+    else if (this.rig.on && this.rig.presetId) target = EXTERIOR_PRESETS.has(this.rig.presetId) ? 1 : 0;
+    else target = Phaser.Math.Clamp((span - 100) / 30, 0, 1);
+    this.roofAlpha += (target - this.roofAlpha) * 0.12;
+    if (Math.abs(target - this.roofAlpha) < 0.01) this.roofAlpha = target;
+    for (const r of this.roof) r.setAlpha(this.roofAlpha).setVisible(this.roofAlpha > 0.01);
+
+    const interior = mode === 'interior';
+    this.openImg?.setVisible(interior);
+    this.cutawayImg?.setVisible(!interior);
+    for (const d of this.doors.values()) d.img.setVisible(!interior);
+    for (const f of this.front) f.setAlpha(interior ? 0.3 : 1);
+
+    // Dynamic view: follow the focus with the x-ray opening.
+    const dyn = mode === 'dynamic' && !!this.hole.out;
+    this.hole.on = dyn;
+    if (dyn) {
+      const st = useStore.getState();
+      let fx = cam.midPoint.x;
+      let fy = cam.midPoint.y;
+      let rx = Math.min(cam.width, cam.height) / cam.zoom * 0.36;
+      const sel = st.selection;
+      if (sel?.kind === 'room') {
+        const room = this.facility?.rooms.find((r) => r.id === sel.id);
+        if (room) {
+          const b = isoBounds(room.bounds);
+          fx = b.x + b.w / 2;
+          fy = b.y + b.h / 2 - 12;
+          rx = Math.max(b.w * 0.62, 90);
+        }
+      } else if (sel?.kind === 'character') {
+        const v = this.chars.get(sel.id);
+        if (v) {
+          fx = v.sprite.x;
+          fy = v.sprite.y - 12;
+          rx = Math.max(140, rx * 0.6);
+        }
+      }
+      const k = this.hole.applied ? 0.18 : 1;
+      this.hole.x += (fx - this.hole.x) * k;
+      this.hole.y += (fy - this.hole.y) * k;
+      this.hole.rx += (rx - this.hole.rx) * k;
+      this.hole.ry = this.hole.rx * 0.62;
+      this.hole.mask!.setPosition(this.hole.x, this.hole.y).setDisplaySize(this.hole.rx * 2, this.hole.ry * 2);
+    }
+    if (dyn !== this.hole.applied) {
+      this.hole.applied = dyn;
+      for (const r of [...this.roof, ...this.roofNight, ...this.roofGlow]) {
+        if (dyn) r.setMask(this.hole.out!);
+        else r.clearMask();
+      }
+      if (dyn) this.cutawayEm?.setMask(this.hole.in!);
+      else this.cutawayEm?.clearMask();
+    }
+  }
+
+  private tintedLight(color: number): string {
+    const key = `${ASSET_KEYS.light}-${color.toString(16)}`;
+    if (!this.textures.exists(key)) {
+      // Tinted copies rather than setTint, so glows keep their colour on the Canvas renderer too.
+      const src = paintLight(128);
+      const ctx = src.getContext('2d')!;
+      ctx.globalCompositeOperation = 'source-in';
+      ctx.fillStyle = numToHex(color);
+      ctx.fillRect(0, 0, src.width, src.height);
+      this.textures.addCanvas(key, src);
+    }
+    return key;
+  }
+
+  /**
+   * Lighting: a coloured lightmap (painted in tile space) laid onto the ground plane through an
+   * iso group and multiplied over the world, additive halos around every lamp and screen, red
+   * emergency beacons, and dust drifting through the light.
+   */
+  private buildLighting(facility: Facility, floor: FacilityFloor): void {
+    const lighting = new FacilityLighting(facility, floor);
+    this.lighting = lighting;
+    if (this.textures.exists(ASSET_KEYS.lightmap)) this.textures.remove(ASSET_KEYS.lightmap);
+    this.lightTex = this.textures.addCanvas(ASSET_KEYS.lightmap, lighting.canvas) ?? undefined;
+    this.lightTex?.setFilter(Phaser.Textures.FilterMode.LINEAR);
+    const lm = this.add.image(lighting.originX * T, lighting.originY * T, ASSET_KEYS.lightmap).setOrigin(0, 0).setScale(LIGHTMAP_SCALE).setBlendMode(Phaser.BlendModes.MULTIPLY);
+    this.isoGroup(DEPTH.LIGHTMAP).add(lm);
+
+    for (const l of lighting.sources) {
+      const small = l.kind === 'object' || l.kind === 'fixture';
+      const d = l.radius * HW * (small ? 2.6 : 2.0);
+      const base = small ? 0.28 : l.kind === 'site' ? 0.16 : 0.08;
+      const p = iso(l.x, l.y);
+      const lift = l.kind === 'room' || l.kind === 'hall' ? WALL_H * 0.5 : l.kind === 'site' ? 18 : 6;
+      const g = this.add.image(p.x, p.y - lift, this.tintedLight(l.color)).setBlendMode(Phaser.BlendModes.ADD).setDisplaySize(d, d * 0.62).setAlpha(0).setDepth(DEPTH.GLOW);
+      g.setData('base', base * l.intensity);
+      this.glow.push(g);
+    }
+    // Emergency beacons exist but stay invisible until an alarm or blackout.
+    const red = this.tintedLight(0xff3b2f);
+    for (const h of facility.hallways)
+      h.lights.forEach((l, i) => {
+        if (i % 2) return;
+        const d = l.radius * HW * 2.2;
+        const p = iso(l.x, l.y);
+        this.emergencyGlow.push(this.add.image(p.x, p.y - WALL_H * 0.6, red).setBlendMode(Phaser.BlendModes.ADD).setDisplaySize(d, d * 0.62).setAlpha(0).setDepth(DEPTH.GLOW));
+      });
+
+    // Dust motes in every room, laid in tile space through an iso group.
+    try {
+      const dust = this.isoGroup(DEPTH.MOTES);
+      for (const r of facility.rooms) {
+        const area = r.bounds.w * r.bounds.h;
+        const m = this.add.particles(r.bounds.x * T, r.bounds.y * T, ASSET_KEYS.mote, {
+          x: { min: 0, max: r.bounds.w * T },
+          y: { min: 0, max: r.bounds.h * T },
+          lifespan: { min: 5000, max: 9000 },
+          speedX: { min: -2.5, max: 2.5 },
+          speedY: { min: -3, max: 0.5 },
+          scale: { min: 0.25, max: 0.6 },
+          alpha: { start: 0.35, end: 0 },
+          frequency: Math.max(140, 9000 / area),
+          quantity: 1,
+          blendMode: Phaser.BlendModes.ADD,
+        });
+        dust.add(m);
+        this.motes.push(m);
+      }
+    } catch (e) {
+      console.warn('Dust particles disabled:', e);
+    }
+
+    const alarm = this.isoGroup(DEPTH.ALARM);
+    this.alarmOverlay = this.add.rectangle(0, 0, floor.width * T, floor.height * T, 0xb3261e, 0).setOrigin(0, 0).setBlendMode(Phaser.BlendModes.ADD);
+    alarm.add(this.alarmOverlay);
+  }
+
+  private setupCinematic(): void {
+    const r = this.renderer;
+    if (!(r instanceof Phaser.Renderer.WebGL.WebGLRenderer)) return;
+    try {
+      if (!r.pipelines.postPipelineClasses.has(PERSPECTIVE_KEY)) r.pipelines.addPostPipeline(PERSPECTIVE_KEY, PerspectivePipeline);
+      if (!r.pipelines.postPipelineClasses.has(CINEMATIC_KEY)) r.pipelines.addPostPipeline(CINEMATIC_KEY, CinematicPipeline);
+      const cam = this.cameras.main;
+      cam.setPostPipeline([PERSPECTIVE_KEY, CINEMATIC_KEY]);
+      const pp = cam.getPostPipeline(PERSPECTIVE_KEY);
+      this.perspective = (Array.isArray(pp) ? pp[0] : pp) as PerspectivePipeline;
+      const p = cam.getPostPipeline(CINEMATIC_KEY);
+      this.cinematic = (Array.isArray(p) ? p[0] : p) as CinematicPipeline;
+    } catch (e) {
+      console.warn('Cinematic grade unavailable:', e);
+      this.cinematic = undefined;
+    }
+  }
+
+  private drawLighting(time: number): void {
+    const lighting = this.lighting;
+    const f = this.lastFrame;
+    if (!lighting || !this.facility) return;
+    // The lightmap covers the whole property: repaint it every other frame.
+    if (this.lightFrame++ % 2 === 0) {
+      lighting.paint({ time, simMinutes: f?.simMinutes ?? 480, events: f?.events ?? [], doors: f?.doors });
+      this.lightTex?.refresh();
+    }
+    const { blackout, alarm, daylight } = lighting.mood;
+    const nightA = Math.max(0, Math.min(1, (1 - daylight - 0.25) / 0.45));
+    const inside = 1 - this.roofAlpha;
+    const seen = (o: { x: number; y: number }) => this.interiorAt(o.x, o.y);
+    for (let i = 0; i < this.glow.length; i++) {
+      const g = this.glow[i];
+      const l = lighting.sources[i];
+      const indoor = l.kind !== 'site';
+      g.setAlpha(Math.min(1, (g.getData('base') as number) * lighting.level[i]) * (indoor ? seen(g) : 1));
+    }
+    const pulses = lighting.emergencyGlows(time);
+    this.emergencyGlow.forEach((g, i) => g.setAlpha(pulses[i] ? 0.35 * pulses[i].alpha * seen(g) : 0));
+    for (const o of this.staticLayer) {
+      if (!(o instanceof Phaser.GameObjects.Image)) continue;
+      // Furniture glow sits under the exterior: show it where the interior shows.
+      if (o.getData('emissive')) o.setAlpha((blackout ? 0.3 : 0.88) * (this.hole.on ? seen({ x: o.x + o.width / 2, y: o.y + o.height / 2 }) : inside));
+      else if (o.getData('night')) o.setAlpha(nightA * 0.9);
+    }
+    this.cutawayEm?.setAlpha((blackout ? 0.3 : 0.88) * (this.hole.on ? 1 : inside));
+    for (const r of this.roofNight) r.setAlpha(nightA * this.roofAlpha * (blackout ? 0.2 : 1));
+    for (const r of this.roofGlow) r.setAlpha(this.roofAlpha * (blackout ? 0.15 : 0.45 + 0.55 * nightA));
+    // The roof and facades stand above the lightmap (which lights the rooms beneath them), so the
+    // sky lights them directly: full colour by day, warm at dusk, moonlit blue at night.
+    {
+      const sky = skyAt(((((f?.simMinutes ?? 480) % 1440) + 1440) % 1440) / 60).rgb;
+      const k = 1.02;
+      const tint = (Math.min(255, Math.round(sky[0] * k)) << 16) | (Math.min(255, Math.round(sky[1] * k)) << 8) | Math.min(255, Math.round(sky[2] * k));
+      for (const r of [...this.roof, ...this.front]) r.setTint(blackout ? 0x6a7088 : tint);
+    }
+
+    const vis = useStore.getState().visuals;
+    for (const m of this.motes) m.setVisible(vis.motes && !blackout && this.roofAlpha < 0.5);
+    for (const p of this.plates) p.setVisible(vis.labels && !this.rig.on && seen({ x: p.x + 20, y: p.y + 6 }) > 0.5);
+    for (const d of this.doors.values()) d.light.setVisible(seen(d.light) > 0.5);
+    // People's labels and bubbles float above everything: hide them where the exterior covers them.
+    if (this.facility) {
+      const floor = this.facility.floors[0];
+      for (const v of this.chars.values()) {
+        const outdoors = this.outdoorAreas.has(areaAt(floor, Math.floor(v.tile.x), Math.floor(v.tile.y)));
+        const show = outdoors || seen(v.sprite) > 0.5;
+        if (!show) {
+          v.name.setVisible(false);
+          v.status.setVisible(false);
+          v.bubble.setVisible(false);
+          v.ring.setVisible(false);
+        } else {
+          if (v.frame.speech && !v.bubble.visible) v.bubble.setVisible(true);
+          const sel = useStore.getState().selection;
+          v.ring.setVisible(!this.rig.on && sel?.kind === 'character' && sel.id === v.id);
+        }
+      }
+    }
+    if (this.perspective) {
+      const d = daylight;
+      this.perspective.fog = [0.08 + 0.46 * d, 0.1 + 0.52 * d, 0.16 + 0.52 * d];
+    }
+    const pulse = 0.5 + 0.5 * Math.sin(time / 160);
+    if (this.cinematic) {
+      this.cinematic.strength = vis.cinematic ? 1 : 0;
+      this.cinematic.alarm = alarm ? pulse : 0;
+      this.alarmOverlay?.setFillStyle(0xb3261e, 0);
+    } else {
+      // Canvas renderer: no post-process, so wash the map red directly.
+      this.alarmOverlay?.setFillStyle(0xb3261e, alarm ? 0.05 + 0.06 * pulse : 0);
+    }
+  }
+
+  // ---------------------------------------------------------------- input
+
+  /** The floor tile under a screen point. */
+  private tileAt(px: number, py: number): { x: number; y: number } {
+    const wp = this.cameras.main.getWorldPoint(px, py);
+    const t = fromIso(wp.x, wp.y);
+    return { x: Math.floor(t.x), y: Math.floor(t.y) };
+  }
+
+  private setupInput(): void {
+    const cam = () => this.cameras.main;
+    this.input.mouse?.disableContextMenu();
+    const kb = this.input.keyboard;
+    if (kb) {
+      // Captures off: these keys must still reach text fields in the panels.
+      this.keys = kb.addKeys('W,A,S,D,Z,X,UP,DOWN,LEFT,RIGHT', false) as Record<string, Phaser.Input.Keyboard.Key>;
+    }
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      // A second finger means a pinch, never a tap.
+      const multi = !!(this.input.pointer1?.isDown && this.input.pointer2?.isDown);
+      this.drag = { down: true, moved: multi, x: p.x, y: p.y, sx: cam().scrollX, sy: cam().scrollY };
+    });
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
+      const p1 = this.input.pointer1;
+      const p2 = this.input.pointer2;
+      if (p1?.isDown && p2?.isDown) {
+        const d = Math.hypot(p1.x - p2.x, p1.y - p2.y);
+        const mx = (p1.x + p2.x) / 2;
+        const my = (p1.y + p2.y) / 2;
+        if (!this.pinch) {
+          this.pinch = { d: Math.max(1, d), zoom: cam().zoom, mx, my, span: this.rig.pose.span };
+          this.drag.moved = true;
+          useStore.getState().setFollow(false);
+          return;
+        }
+        const k = d / this.pinch.d;
+        if (this.rig.on) {
+          useCamera.getState().setPose({ ...this.rig.pose, span: clamp(this.pinch.span / k, SPAN_MIN, SPAN_MAX) });
+          return;
+        }
+        const c = cam();
+        const before = c.getWorldPoint(mx, my);
+        c.setZoom(Phaser.Math.Clamp(this.pinch.zoom * k, this.minZoom(), 6));
+        const after = c.getWorldPoint(mx, my);
+        // Keep the point under the fingers fixed, and follow the fingers' midpoint.
+        c.scrollX += before.x - after.x - (mx - this.pinch.mx) / c.zoom;
+        c.scrollY += before.y - after.y - (my - this.pinch.my) / c.zoom;
+        this.pinch.mx = mx;
+        this.pinch.my = my;
+        return;
+      }
+      if (this.pinch) {
+        // One finger lifted: carry on as a drag from here.
+        this.pinch = null;
+        this.drag = { down: p.isDown, moved: true, x: p.x, y: p.y, sx: cam().scrollX, sy: cam().scrollY };
+        return;
+      }
+      const t = this.tileAt(p.x, p.y);
+      if (this.hoverTile && this.floor) {
+        const k = this.floor.tiles[t.y * this.floor.width + t.x];
+        const ok = t.x >= 0 && t.y >= 0 && t.x < this.floor.width && t.y < this.floor.height && (k === TILE.FLOOR || k === TILE.HALL || k === TILE.DOOR);
+        this.hoverTile.setVisible(ok && !this.drag.moved && !this.rig.on && this.roofAlpha < 0.5).setPosition(t.x * T, t.y * T);
+      }
+      if (!this.drag.down || !p.isDown) return;
+      const dx = p.x - this.drag.x;
+      const dy = p.y - this.drag.y;
+      if (!this.drag.moved && Math.hypot(dx, dy) > 5) {
+        this.drag.moved = true;
+        useStore.getState().setFollow(false);
+      }
+      if (this.drag.moved && this.rig.on) {
+        // Cinematic camera: drag slides the camera over the ground.
+        const a = cam().getWorldPoint(p.prevPosition.x, p.prevPosition.y);
+        const b = cam().getWorldPoint(p.x, p.y);
+        const ta = fromIso(a.x, a.y);
+        const tb = fromIso(b.x, b.y);
+        const pose = this.rig.pose;
+        useCamera.getState().setPose({ ...pose, x: pose.x + (ta.x - tb.x), y: pose.y + (ta.y - tb.y) });
+      } else if (this.drag.moved) {
+        cam().setScroll(this.drag.sx - dx / cam().zoom, this.drag.sy - dy / cam().zoom);
+      }
+    });
+    this.input.on('pointerup', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
+      if (this.pinch && !(this.input.pointer1?.isDown && this.input.pointer2?.isDown)) this.pinch = null;
+      const wasDrag = this.drag.moved;
+      this.drag.down = false;
+      if (wasDrag) {
+        this.time.delayedCall(0, () => (this.drag.moved = false));
+        return;
+      }
+      if (this.rig.on) return; // the cinematic camera is for footage, not for picking tiles
+      if (over.length && over.some((o) => o instanceof Phaser.GameObjects.Sprite)) return;
+      const t = this.tileAt(p.x, p.y);
+      this.onTileClick(t.x, t.y, p.rightButtonReleased());
+    });
+    this.input.on('wheel', (p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number) => {
+      const c = cam();
+      if (this.rig.on) {
+        const pose = this.rig.pose;
+        useCamera.getState().setPose({ ...pose, span: clamp(pose.span * (dy > 0 ? 1.12 : 0.89), SPAN_MIN, SPAN_MAX) });
+        return;
+      }
+      const before = c.getWorldPoint(p.x, p.y);
+      const next = Phaser.Math.Clamp(c.zoom * (dy > 0 ? 0.88 : 1.14), this.minZoom(), 6);
+      c.setZoom(next);
+      const after = c.getWorldPoint(p.x, p.y);
+      c.scrollX += before.x - after.x;
+      c.scrollY += before.y - after.y;
+    });
+  }
+
+  private onTileClick(tx: number, ty: number, right: boolean): void {
+    if (!this.floor) return;
+    const st = useStore.getState();
+    const sel = st.selection;
+    // Right-click (or click while a CONTROLLED character is selected) orders that character to walk there.
+    if (sel?.kind === 'character') {
+      const c = st.world?.characters.find((x) => x.id === sel.id);
+      if (c && (right || c.autonomy === 'controlled')) {
+        if (c.autonomy !== 'controlled' && right) {
+          st.toast('Switch the character to CONTROLLED to walk them by hand.', 'info');
+          return;
+        }
+        void st.run({ type: 'moveTo', id: c.id, tile: { x: tx, y: ty } });
+        return;
+      }
+    }
+    if (right) return;
+    const area = areaAt(this.floor, tx, ty);
+    const room = st.world?.facility.rooms.find((r) => r.id === area);
+    if (room) st.select({ kind: 'room', id: room.id });
+    else st.select(null);
+  }
+
+  private updateSelectionVisuals(): void {
+    const sel = useStore.getState().selection;
+    for (const v of this.chars.values()) v.ring.setVisible(sel?.kind === 'character' && sel.id === v.id);
+    if (this.roomHighlight && this.facility) {
+      const room = sel?.kind === 'room' ? this.facility.rooms.find((r) => r.id === sel.id) : undefined;
+      if (room) this.roomHighlight.setPosition(room.bounds.x * T, room.bounds.y * T).setSize(room.bounds.w * T, room.bounds.h * T).setVisible(true);
+      else this.roomHighlight.setVisible(false);
+    }
+  }
+
+  // ---------------------------------------------------------------- cinematic camera
+
+  private poseFromCamera(): CamPose {
+    const cam = this.cameras.main;
+    const t = fromIso(cam.midPoint.x, cam.midPoint.y);
+    return { x: t.x, y: t.y, span: Math.min(cam.width, cam.height) / (cam.zoom * ISO_SPAN_PX), pitch: 0, roll: 0 };
+  }
+
+  /** Is any keyboard focus in a text field? Then camera keys are for typing. */
+  private typing(): boolean {
+    const el = document.activeElement as HTMLElement | null;
+    if (!el) return false;
+    return (el.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'range'].includes((el as HTMLInputElement).type)) || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable;
+  }
+
+  /** Keyboard flying: W/S up and down the screen, A/D across it, Z/X zoom. */
+  private keyFly(dt: number): void {
+    const k = this.keys;
+    if (!k || this.typing()) return;
+    const down = (n: string) => k[n]?.isDown;
+    const pose = { ...this.rig.pose };
+    const fwd = (down('W') || down('UP') ? 1 : 0) - (down('S') || down('DOWN') ? 1 : 0);
+    const side = (down('D') || down('RIGHT') ? 1 : 0) - (down('A') || down('LEFT') ? 1 : 0);
+    const zoom = (down('X') ? 1 : 0) - (down('Z') ? 1 : 0);
+    if (!fwd && !side && !zoom) return;
+    const speed = pose.span * 0.6 * dt;
+    // Screen up on the ground is north-west (-1, -1); screen right is north-east (1, -1).
+    pose.x += (-fwd + side) * speed * 0.7071;
+    pose.y += (-fwd - side) * speed * 0.7071;
+    pose.span = clamp(pose.span * Math.exp(zoom * 1.1 * dt), SPAN_MIN, SPAN_MAX);
+    pose.roll = 0;
+    pose.pitch = 0;
+    useCamera.getState().setPose(pose);
+  }
+
+  private updateCinema(time: number): void {
+    const cs = useCamera.getState();
+    const cam = this.cameras.main;
+    const dt = this.rig.lastT ? Math.min(0.1, (time - this.rig.lastT) / 1000) : 0.016;
+    this.rig.lastT = time;
+    if (!cs.active) {
+      if (this.rig.on) {
+        this.rig.on = false;
+        this.rig.presetId = null;
+        liveCamera.pose = null;
+        const sr = this.siteRect;
+        cam.setBounds(sr.x, sr.y, sr.w, sr.h);
+        cam.setZoom(Phaser.Math.Clamp(cam.zoom, this.minZoom(), 6));
+        this.updateSelectionVisuals();
+      }
+      return;
+    }
+    if (!this.rig.on) {
+      this.rig.on = true;
+      this.rig.pose = this.poseFromCamera();
+      cam.removeBounds();
+      useStore.getState().setFollow(false);
+      this.hoverTile?.setVisible(false);
+      this.roomHighlight?.setVisible(false);
+    }
+    this.keyFly(dt);
+    const now = useCamera.getState();
+    let target: CamPose | null = null;
+    let rate = 9;
+    if (now.presetId) {
+      const p = this.presets.get(now.presetId);
+      if (p) {
+        target = evalPreset(p, presetTime(now));
+        rate = 5;
+        if (this.rig.presetId !== now.presetId) {
+          // A new preset far from where the camera is: cut, like an editor would.
+          const cur = this.rig.pose;
+          const far = Math.hypot(target.x - cur.x, target.y - cur.y) > Math.max(cur.span, target.span) * 1.2 || Math.abs(Math.log(target.span / cur.span)) > 1.2;
+          if (far) this.rig.pose = { ...target };
+        }
+      }
+    } else if (now.track) {
+      const pos = (id: string) => {
+        const v = this.chars.get(id);
+        return v ? { x: v.tile.x, y: v.tile.y - 0.4, facing: v.frame.facing } : undefined;
+      };
+      const a = pos(now.track.ids[0]);
+      const b = now.track.ids[1] ? pos(now.track.ids[1]) : undefined;
+      if (a) target = trackPose(now.track.kind, a, b);
+      rate = 2.4;
+    } else if (now.pose) {
+      target = now.pose;
+      rate = 10;
+    }
+    this.rig.presetId = now.presetId;
+    if (target) this.rig.pose = lerpPose(this.rig.pose, target, 1 - Math.exp(-rate * dt));
+    this.applyPose(this.rig.pose, now.focus);
+    liveCamera.pose = this.rig.pose;
+  }
+
+  /**
+   * Isometric art is drawn for one angle, so shots keep their position and framing but not their
+   * roll or tilt; the depth comes from the art itself.
+   */
+  private applyPose(pose: CamPose, focus: boolean): void {
+    const cam = this.cameras.main;
+    cam.setZoom(Math.min(cam.width, cam.height) / (pose.span * ISO_SPAN_PX));
+    cam.setRotation(0);
+    const p = iso(pose.x, pose.y);
+    cam.centerOn(p.x, p.y);
+    if (this.perspective) {
+      this.perspective.pitch = 0;
+      this.perspective.depthK = 1;
+      this.perspective.focus = focus ? 1 : 0;
+    }
+  }
+
+  /**
+   * Institute Studios composes each aspect ratio separately: while a frame is active the main
+   * camera renders only into that rectangle (presets are in tile units, so they reframe).
+   */
+  private applyFrame(): void {
+    const cam = this.cameras.main;
+    const st = useStudio.getState();
+    const r = st.frameActive && st.frameRect && st.frameRect.w > 8 && st.frameRect.h > 8 ? st.frameRect : { x: 0, y: 0, w: this.scale.width, h: this.scale.height };
+    if (cam.x !== r.x || cam.y !== r.y || cam.width !== r.w || cam.height !== r.h) cam.setViewport(r.x, r.y, r.w, r.h);
+    const full = r.x === 0 && r.y === 0 && r.w === this.scale.width && r.h === this.scale.height;
+    const rect: [number, number, number, number] | null = full ? null : [r.x, r.y, r.w, r.h];
+    if (this.perspective) this.perspective.rect = rect;
+    if (this.cinematic) this.cinematic.rect = rect;
+  }
+
+  /** Where a ground point (tile units) appears on the canvas through the main camera. */
+  projectMain(tx: number, ty: number): { x: number; y: number; inside: boolean } {
+    const cam = this.cameras.main;
+    const p = iso(tx, ty);
+    const x = cam.x + (p.x - cam.worldView.x) * cam.zoom;
+    const y = cam.y + (p.y - cam.worldView.y) * cam.zoom;
+    return { x, y, inside: x >= cam.x && x <= cam.x + cam.width && y >= cam.y && y <= cam.y + cam.height };
+  }
+
+  /** Called from React to centre the camera on a room or character. */
+  focus(target: { x: number; y: number }, zoom?: number): void {
+    const cam = this.cameras.main;
+    // Callers give zooms in the old top-down scale (16 px tiles); isometric tiles are wider.
+    if (zoom) cam.zoomTo(zoom * 0.6, 300);
+    const p = iso(target.x + 0.5, target.y + 0.5);
+    cam.pan(p.x, p.y, 350, 'Sine.easeInOut');
+  }
+}
