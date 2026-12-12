@@ -79,7 +79,9 @@ jobs:
           (cd apps/web/dist-standalone && zip -qrD -X "$GITHUB_WORKSPACE/site/updates/$APP_VERSION.zip" .)
           cp "the-institute-$APP_VERSION.apk" site/download/the-institute.apk
           MSG=$(git log -1 --pretty=%s | head -c 140 | sed 's/"/\\"/g')
-          printf '{"version":"%s","url":"updates/%s.zip","date":"%s","notes":"%s"}\n' "$APP_VERSION" "$APP_VERSION" "$(date -u +%FT%TZ)" "$MSG" > site/updates/latest.json
+          # The in-app updater verifies each bundle against its SHA-256 and refuses one without it.
+          SUM=$(sha256sum "site/updates/$APP_VERSION.zip" | cut -d' ' -f1)
+          printf '{"version":"%s","url":"updates/%s.zip","checksum":"%s","date":"%s","notes":"%s"}\n' "$APP_VERSION" "$APP_VERSION" "$SUM" "$(date -u +%FT%TZ)" "$MSG" > site/updates/latest.json
           touch site/.nojekyll
           cat site/updates/latest.json
 

@@ -1,6 +1,8 @@
 /**
  * The boot screen: the full AK-Ultra logo on matte black with a short loading bar, shown while
  * the facility starts up (and for at least a moment, so it never just flickers), then fading out.
+ * The logo is sharp from the first frame (no blur-in): index.html paints the same splash before
+ * any script loads, and this screen replaces it.
  */
 import { useEffect, useState } from 'react';
 import { BRAND } from '../brand/assets';
@@ -13,6 +15,8 @@ export function BootScreen() {
   const [minDone, setMinDone] = useState(false);
   const [gone, setGone] = useState(false);
   useEffect(() => {
+    // The page's static splash (index.html) was showing until now: this screen looks the same.
+    document.getElementById('boot-static')?.remove();
     const t = setTimeout(() => setMinDone(true), MIN_MS);
     return () => clearTimeout(t);
   }, []);

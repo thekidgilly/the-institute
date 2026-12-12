@@ -18,6 +18,8 @@ export interface Latest {
   url: string;
   date?: string;
   notes?: string;
+  /** SHA-256 of the zip (hex). The updater refuses a bundle without it. */
+  checksum?: string;
 }
 
 interface UpdateState {
@@ -29,22 +31,11 @@ interface UpdateState {
   checkedAt: number;
   /** Download progress 0..100 while fetching an update in the app. */
   percent: number;
-  /** The in-app update failed or stalled: offer the full app download instead. */
-  fallback: boolean;
 }
 
-export const useUpdates = create<UpdateState>(() => ({ native: false, current: APP_VERSION, latest: null, status: 'idle', message: '', checkedAt: 0, percent: 0, fallback: false }));
+export const useUpdates = create<UpdateState>(() => ({ native: false, current: APP_VERSION, latest: null, status: 'idle', message: '', checkedAt: 0, percent: 0 }));
 
-/** The latest APK, always the newest build: installing it over the app keeps the facility. */
-export const APK_URL = new URL('download/the-institute.apk', UPDATE_BASE).toString();
-
-/** Open the latest APK in the phone's browser (Android then offers to install it). */
-export function openApk(): void {
-  // In the app, leaving for another site opens the phone's browser, which downloads the APK.
-  window.location.href = APK_URL;
-}
-
-const STALL_MS = 45_000;
+const STALL_MS = 60_000;
 
 /** Download a bundle with progress, failing if it stalls (some phones never finish otherwise). */
 let inflight: { version: string; job: Promise<{ id: string }> } | null = null;
@@ -72,13 +63,16 @@ async function fetchBundle(latest: Latest): Promise<{ id: string }> {
   } catch {
     /* older plugin: just download */
   }
+  // The updater verifies every bundle against its SHA-256 and rejects a download without one (this
+  // is why earlier versions sat at 0%: the download was refused before it started).
+  if (!latest.checksum) throw new Error('This update has no checksum. Try again in a few minutes.');
   let last = Date.now();
   const sub = await u.addListener('download', (e: { percent: number }) => {
     last = Date.now();
-    useUpdates.setState({ percent: Math.round(e.percent) });
+    useUpdates.setState({ percent: Math.max(useUpdates.getState().percent, Math.round(e.percent)) });
   });
   try {
-    const job = u.download({ url: new URL(latest.url, UPDATE_BASE).toString(), version: latest.version });
+    const job = u.download({ url: new URL(latest.url, UPDATE_BASE).toString(), version: latest.version, checksum: latest.checksum });
     const watchdog = new Promise<never>((_, reject) => {
       const t = setInterval(() => {
         if (Date.now() - last > STALL_MS) {
@@ -92,6 +86,15 @@ async function fetchBundle(latest: Latest): Promise<{ id: string }> {
   } finally {
     void sub.remove();
   }
+}
+
+/** A short reason for a failed update, without the plugin's stack noise. */
+function friendly(e: unknown): string {
+  const m = (e as Error)?.message || String(e);
+  if (/stalled/i.test(m)) return 'The download stalled. Check your connection and tap Update again.';
+  if (/checksum/i.test(m)) return 'The update did not verify. Tap Update again.';
+  if (/network|connect|host|timeout/i.test(m)) return 'No connection to the update server. Tap Update again.';
+  return `The update did not finish (${m.slice(0, 80)}). Tap Update again.`;
 }
 
 const isNative = () => !!(window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
@@ -170,7 +173,7 @@ async function stage(latest: Latest): Promise<void> {
     stagedId = bundle.id;
     useUpdates.setState({ status: 'ready', message: '' });
   } catch (e) {
-    useUpdates.setState({ status: 'available', message: (e as Error).message, fallback: true });
+    useUpdates.setState({ status: 'error', message: friendly(e), percent: 0 });
   }
 }
 
@@ -196,6 +199,6 @@ export async function apply(beforeReload?: () => Promise<void>): Promise<void> {
     useUpdates.setState({ status: 'ready' });
     await u.set({ id: bundle.id }); // reloads into the new version
   } catch (e) {
-    useUpdates.setState({ status: 'available', message: (e as Error).message, fallback: true });
+    useUpdates.setState({ status: 'error', message: friendly(e), percent: 0 });
   }
 }

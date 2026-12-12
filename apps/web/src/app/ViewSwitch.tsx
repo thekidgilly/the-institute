@@ -1,4 +1,4 @@
-/** A small switch on the map for the building view (also V to cycle). */
+/** Building view cycling (V) and the stream-camera shortcut on the map. */
 import { BUILDING_VIEWS, useStore } from '../store/store';
 import { openStreamCam } from '../store/streamcam';
 
@@ -9,10 +9,9 @@ export function cycleBuildingView(): void {
   st.toast(`View: ${BUILDING_VIEWS[(i + 1) % BUILDING_VIEWS.length].label}`, 'info');
 }
 
+/** The streaming-camera shortcut on the map, offered while the Director's Command or the Head
+ * Doctor is selected. (The building view itself is in the top bar's menu, or V.) */
 export function ViewSwitch({ shifted }: { shifted: boolean }) {
-  const view = useStore((s) => s.visuals.building);
-  const setVisual = useStore((s) => s.setVisual);
-  // The streaming camera is offered while the Director's Command or the Head Doctor is selected.
   const camOn = useStore((s) => {
     const sel = s.selection;
     if (!sel || !s.world) return false;
@@ -20,21 +19,12 @@ export function ViewSwitch({ shifted }: { shifted: boolean }) {
     if (sel.kind === 'character') return s.world.characters.find((c) => c.id === sel.id)?.kind === 'director';
     return false;
   });
+  if (!camOn) return null;
   return (
-    <div className={`view-switch seg ${shifted ? 'shifted' : ''}`} role="group" aria-label="Building view">
-      {BUILDING_VIEWS.map((v) => (
-        <button key={v.id} className={view === v.id ? 'on' : ''} title={v.sub} onClick={() => setVisual('building', v.id)}>
-          {v.label}
-        </button>
-      ))}
-      <button className="view-cycle" title="Change the building view" onClick={cycleBuildingView}>
-        View · {BUILDING_VIEWS.find((v) => v.id === view)?.label ?? 'Auto'}
+    <div className={`view-switch ${shifted ? 'shifted' : ''}`}>
+      <button className="stream-btn" title="Front-facing webcam view of the Head Doctor at his streaming desk" onClick={() => openStreamCam()}>
+        ● Stream cam
       </button>
-      {camOn && (
-        <button className="stream-btn" title="Front-facing webcam view of the Head Doctor at his streaming desk" onClick={() => openStreamCam()}>
-          ● Stream cam
-        </button>
-      )}
     </div>
   );
 }

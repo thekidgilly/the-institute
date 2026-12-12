@@ -37,7 +37,7 @@ function DisplaySettings() {
           ))}
         </div>
         <span className="sub small muted" style={{ textTransform: 'none' }}>
-          What people are thinking, in clouds over their heads. Speech always shows. The building view is switched on the map (or V).
+          What people are thinking, in clouds over their heads. Speech always shows. The building view, speed and these options are also in the menu (☰) at the top right.
         </span>
       </div>
     </div>

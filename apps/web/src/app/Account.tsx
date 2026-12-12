@@ -4,7 +4,7 @@
  */
 import { useState } from 'react';
 import { playOffline, resolveConflict, signIn, signOut, signUp, syncNow, useCloud } from '../cloud/cloud';
-import { apply, check, openApk, useUpdates } from '../cloud/updates';
+import { apply, check, isNewer, useUpdates } from '../cloud/updates';
 import { SectionTitle } from './components/ui';
 import { BRAND } from '../brand/assets';
 
@@ -72,6 +72,7 @@ const ago = (t: number) => {
 export function AccountSettings() {
   const cloud = useCloud();
   const up = useUpdates();
+  const pending = !!up.latest && isNewer(up.latest.version, up.current);
   if (!cloud.enabled) return null;
   return (
     <>
@@ -112,14 +113,9 @@ export function AccountSettings() {
         <button className="btn" disabled={up.status === 'checking' || up.status === 'downloading'} onClick={() => void check()}>
           Check for updates
         </button>
-        <button className="btn primary" disabled={up.status !== 'available' && up.status !== 'ready'} onClick={() => void apply(() => syncNow(true))}>
+        <button className="btn primary" disabled={!(up.status === 'available' || up.status === 'ready' || (up.status === 'error' && pending))} onClick={() => void apply(() => syncNow(true))}>
           {up.status === 'downloading' ? `Downloading… ${up.percent}%` : 'Update now'}
         </button>
-        {up.native && (
-          <button className="btn" onClick={openApk} title="Download and install the newest full app">
-            Download the full app
-          </button>
-        )}
       </div>
     </>
   );
@@ -144,22 +140,22 @@ export function CloudBanners() {
           </button>
         </div>
       )}
-      {(up.status === 'available' || up.status === 'downloading' || up.status === 'ready') && up.latest && hidden !== up.latest.version && (
+      {up.latest && isNewer(up.latest.version, up.current) && (up.status === 'available' || up.status === 'downloading' || up.status === 'ready' || up.status === 'error') && hidden !== up.latest.version && (
         <div className="cloud-banner" role="status">
           <span>
             {up.status === 'ready' && up.native ? 'Update ' : 'New version '}
             <b>{up.latest.version}</b>
             {up.status === 'ready' && up.native ? ' is downloaded. It installs next time you open the app, or now.' : up.status === 'downloading' ? ` is downloading… ${up.percent}%` : ' is ready.'}
-            {up.fallback && up.native && <span className="small warn"> The in-app update did not finish. Install the full app instead (your facility is kept).</span>}
+            {up.status === 'downloading' && (
+              <span className="update-bar" aria-hidden>
+                <i style={{ width: `${Math.max(3, up.percent)}%` }} />
+              </span>
+            )}
+            {up.status === 'error' && up.message && <span className="small warn"> {up.message}</span>}
           </span>
           <button className="btn primary" disabled={up.status === 'downloading'} onClick={() => void apply(() => syncNow(true))}>
-            {up.status === 'downloading' ? 'Updating…' : 'Update'}
+            {up.status === 'downloading' ? `${up.percent}%` : up.status === 'error' ? 'Try again' : 'Update'}
           </button>
-          {up.fallback && up.native && (
-            <button className="btn" onClick={openApk}>
-              Get the new app
-            </button>
-          )}
           <button className="btn" onClick={() => setHidden(up.latest!.version)}>
             Later
           </button>

@@ -1,8 +1,9 @@
-import { formatSimTime, SPEED_LABELS, SPEED_MULTIPLIER, type Incident } from '@institute/shared';
+import { formatSimTime, type Incident } from '@institute/shared';
 import type { ReactNode } from 'react';
 import { focusMap } from '../game/PhaserGame';
 import { useStore, type SectionId } from '../store/store';
 import { BRAND } from '../brand/assets';
+import { MapMenu } from './MapMenu';
 
 const ICONS: Record<SectionId, ReactNode> = {
   facility: <path d="M3 21V8l9-5 9 5v13M7 21v-6h4v6M13 12h4v4h-4z" />,
@@ -43,9 +44,6 @@ export function NavRail() {
 export function TopBar() {
   const world = useStore((s) => s.world);
   const sim = useStore((s) => s.lastFrameSim);
-  const mode = useStore((s) => s.mode);
-  const connection = useStore((s) => s.connection);
-  const run = useStore((s) => s.run);
   const settings = world?.settings;
   const events = world?.activeEvents ?? [];
   const minutes = sim || world?.clock.simMinutes || 0;
@@ -66,24 +64,9 @@ export function TopBar() {
           {e.kind.replace('-', ' ')}
         </span>
       ))}
-      {settings?.facilityFrozen && <span className="badge blue">Facility frozen</span>}
-      {settings && !settings.aiEnabled && <span className="badge hide-sm">AI off</span>}
-      <span className={`badge ${mode === 'browser' ? 'amber' : connection === 'online' ? 'ok' : 'red'} hide-sm`} title={mode === 'browser' ? 'Running in this browser with local behaviour only' : 'Connected to the Institute server'}>
-        {mode === 'browser' ? 'On this device' : connection === 'online' ? 'Server online' : 'Server offline'}
-      </span>
+      {settings?.facilityFrozen && <span className="badge blue hide-sm">Facility frozen</span>}
       <div className={`clock ${settings?.paused ? 'paused' : ''}`}>{formatSimTime(minutes)}</div>
-      {settings && (
-        <div className="seg" role="group" aria-label="Simulation speed">
-          <button className={settings.paused ? 'on' : ''} onClick={() => run({ type: 'setPaused', paused: !settings.paused })} title={settings.paused ? 'Resume' : 'Pause'}>
-            {settings.paused ? '▶' : '❚❚'}
-          </button>
-          {([1, 2, 3] as const).map((sp) => (
-            <button key={sp} className={!settings.paused && settings.speed === sp ? 'on' : ''} title={SPEED_LABELS[sp]} onClick={() => void run({ type: 'setSpeed', speed: sp }).then(() => { if (settings.paused) void run({ type: 'setPaused', paused: false }); })}>
-              ×{SPEED_MULTIPLIER[sp]}
-            </button>
-          ))}
-        </div>
-      )}
+      <MapMenu />
     </header>
   );
 }
