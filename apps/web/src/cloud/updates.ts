@@ -2,8 +2,9 @@
  * App updates. Every push to the GitHub repository rebuilds the game and publishes it with a
  * version file (`updates/latest.json`) and a zip of the web bundle.
  *
- * - In the Android app, "Update" downloads that bundle and switches to it (no reinstall). If a
- *   new bundle fails to start, the updater falls back to the previous one.
+ * - In the Android app, a new version downloads by itself and installs the next time the app
+ *   starts; "Update now" switches to it at once (no reinstall). If a new bundle fails to start,
+ *   the updater falls back to the previous one.
  * - On the desktop site the new version is already online; "Update" just reloads the page.
  */
 import { create } from 'zustand';
@@ -82,9 +83,31 @@ export async function check(): Promise<void> {
     if (!r.ok) throw new Error(`Update server answered ${r.status}`);
     const latest = (await r.json()) as Latest;
     const avail = isNewer(latest.version, useUpdates.getState().current);
+    if (avail && useUpdates.getState().status === 'ready' && staged === latest.version) return;
     useUpdates.setState({ latest, status: avail ? 'available' : 'current', checkedAt: Date.now() });
+    // In the app, fetch it straight away and stage it: it installs the next time the app starts
+    // (or at once, from the banner).
+    if (avail && useUpdates.getState().native) void stage(latest);
   } catch (e) {
     useUpdates.setState({ status: 'error', message: (e as Error).message, checkedAt: Date.now() });
+  }
+}
+
+let staged = '';
+let stagedId = '';
+
+async function stage(latest: Latest): Promise<void> {
+  if (staged === latest.version) return;
+  try {
+    useUpdates.setState({ status: 'downloading', message: '' });
+    const u = await updater();
+    const bundle = await u.download({ url: new URL(latest.url, UPDATE_BASE).toString(), version: latest.version });
+    await u.next({ id: bundle.id });
+    staged = latest.version;
+    stagedId = bundle.id;
+    useUpdates.setState({ status: 'ready', message: '' });
+  } catch (e) {
+    useUpdates.setState({ status: 'available', message: (e as Error).message });
   }
 }
 
@@ -100,8 +123,12 @@ export async function apply(beforeReload?: () => Promise<void>): Promise<void> {
     return;
   }
   try {
-    useUpdates.setState({ status: 'downloading', message: '' });
     const u = await updater();
+    if (stagedId && staged === latest.version) {
+      await u.set({ id: stagedId }); // reloads into the new version
+      return;
+    }
+    useUpdates.setState({ status: 'downloading', message: '' });
     const url = new URL(latest.url, UPDATE_BASE).toString();
     const bundle = await u.download({ url, version: latest.version });
     useUpdates.setState({ status: 'ready' });

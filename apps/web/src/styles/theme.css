@@ -535,3 +535,20 @@ body { overscroll-behavior: none; }
   .title { display: none; }
   .topbar .spacer { flex: 1; }
 }
+
+/* ---- Sheet dragging, and never wider than the screen ---- */
+html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+.app { width: 100%; max-width: 100vw; }
+.panel .row, .panel .entry, .panel .btn-row, .panel .grid2, .panel .kv { min-width: 0; max-width: 100%; }
+.panel .row .grow, .panel .row .name, .panel .row .sub { min-width: 0; overflow-wrap: anywhere; }
+.panel select, .panel input, .panel textarea { max-width: 100%; }
+.panel-head > div:first-child { min-width: 0; overflow: hidden; }
+.panel-head h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel-head .close { flex: none; width: 34px; height: 34px; font-size: 14px; }
+@media (max-width: 760px) and (orientation: portrait) {
+  .panel.inspector { transition: height 0.2s, transform 0.2s; }
+  .panel.inspector .sheet-handle { height: 26px; touch-action: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
+  .panel.inspector .sheet-handle span { font-family: var(--font-mono); font-size: 8.5px; letter-spacing: 1px; color: var(--muted); text-transform: uppercase; }
+  .panel.inspector .panel-head.grab { touch-action: none; padding-top: 6px; }
+  .panel-head h2 { font-size: 16px; letter-spacing: 3px; }
+}

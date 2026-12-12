@@ -1,19 +1,63 @@
 import type { Character, DecisionSource } from '@institute/shared';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import { portraitDataUrl } from '../../game/art/characterArt';
 import { useStore } from '../../store/store';
 
 export function Panel({ title, code, onClose, children, side = 'left' }: { title: string; code?: string; onClose: () => void; children: ReactNode; side?: 'left' | 'right' }) {
-  // On a phone the inspector is a half-height sheet; its handle pulls it up to full height.
+  // On a phone the inspector is a sheet over the bottom half of the map. Drag its handle or title
+  // down to put it away, up to give it the whole screen; tap the handle to switch sizes.
   const [full, setFull] = useState(false);
+  const [drag, setDrag] = useState<{ y0: number; dy: number; moved: boolean } | null>(null);
+  // A drag ends with a click on the handle: that click must not toggle the size again.
+  const dragged = useRef(false);
+  const sheet = side === 'right';
+  const grab = sheet
+    ? {
+        onPointerDown: (e: RPointerEvent) => {
+          if ((e.target as HTMLElement).closest('.close')) return;
+          (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+          setDrag({ y0: e.clientY, dy: 0, moved: false });
+        },
+        onPointerMove: (e: RPointerEvent) => {
+          if (!drag) return;
+          const dy = e.clientY - drag.y0;
+          setDrag({ ...drag, dy, moved: drag.moved || Math.abs(dy) > 6 });
+        },
+        onPointerUp: () => {
+          if (!drag) return;
+          const { dy, moved } = drag;
+          setDrag(null);
+          dragged.current = moved;
+          if (!moved) return;
+          if (dy > 70) {
+            if (full) setFull(false);
+            else onClose();
+          } else if (dy < -50) setFull(true);
+        },
+        onPointerCancel: () => setDrag(null),
+      }
+    : {};
+  const style = drag && drag.moved ? { transform: `translateY(${Math.max(full ? 0 : -40, drag.dy)}px)`, transition: 'none' } : undefined;
   return (
-    <aside className={side === 'right' ? `panel inspector ${full ? 'expanded' : ''}` : 'panel'} aria-label={title}>
-      {side === 'right' && (
-        <button className="sheet-handle" onClick={() => setFull((f) => !f)} aria-label={full ? 'Show more of the map' : 'Show more details'}>
+    <aside className={sheet ? `panel inspector ${full ? 'expanded' : ''}` : 'panel'} aria-label={title} style={style}>
+      {sheet && (
+        <button
+          className="sheet-handle"
+          {...grab}
+          onClick={() => {
+            if (dragged.current) {
+              dragged.current = false;
+              return;
+            }
+            setFull((f) => !f);
+          }}
+          aria-label={full ? 'Show more of the map' : 'Show more details'}
+        >
           <i />
+          <span>{full ? 'Drag down or tap to shrink' : 'Drag down to close · up to expand'}</span>
         </button>
       )}
-      <div className="panel-head">
+      <div className={`panel-head ${sheet ? 'grab' : ''}`} {...grab}>
         <div>
           <h2>{title}</h2>
           {code && <div className="code">{code}</div>}

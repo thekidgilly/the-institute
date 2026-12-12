@@ -2,6 +2,14 @@
 
 Newest entries at the top.
 
+## 2026-12-12 — Phone fit, a sheet you can put away, updates that install themselves
+
+From a screenshot of the phone (still on version 1.0.1, the eight-section menu): text and buttons were cut off at the right edge, and the room sheet could not be closed or pulled down.
+
+- Fit: nothing may be wider than the screen (page, app grid, panels, rows, inputs); long titles shorten with an ellipsis. Checked at 340, 360 and 412 px wide: no element past the right edge.
+- The sheet: a bigger handle with a hint; drag the handle or the title down to close it (or to shrink it when full height), up to give it the whole screen; tap the handle to switch sizes. The close button is larger and always in view.
+- Updates: the app now downloads a new version by itself and installs it the next time it opens; the banner offers "Update now" to switch at once. The game saves whenever the app goes to the background, so an update never loses progress.
+
 ## 2026-12-12 — Touch, a simpler menu, watching experiments, detailed sprites and a gallery
 
 Mike's review from his phone: tapping a room opened a big menu too often; the sections overlapped; after starting an experiment he could not get back to watching it; and he wanted thought and speech bubbles, custom sprites, a way to rename and restyle the doctor, and sprites as detailed as a reference picture, with a doctor and 25 more to pick from.

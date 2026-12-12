@@ -64,6 +64,10 @@ export class LocalHost implements SimulationHost {
     listener.init(this.view(), BROWSER_PROVIDERS);
     this.timer = setInterval(() => this.loop(), TICK_MS);
     window.addEventListener('beforeunload', this.save);
+    // Phones rarely fire beforeunload: save whenever the app goes to the background.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') this.save();
+    });
   }
 
   stop(): void {

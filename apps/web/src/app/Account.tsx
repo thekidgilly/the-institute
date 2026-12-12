@@ -105,14 +105,14 @@ export function AccountSettings() {
       <SectionTitle>App updates</SectionTitle>
       <p className="small muted mono">
         Version {up.current}
-        {up.latest ? ` · latest ${up.latest.version}` : ''} · {up.status === 'available' ? 'update available' : up.status === 'current' ? 'up to date' : up.status}
+        {up.latest ? ` · latest ${up.latest.version}` : ''} · {up.status === 'available' ? 'update available' : up.status === 'ready' ? 'update downloaded' : up.status === 'current' ? 'up to date' : up.status}
         {up.message ? ` · ${up.message}` : ''}
       </p>
       <div className="btn-row">
         <button className="btn" disabled={up.status === 'checking' || up.status === 'downloading'} onClick={() => void check()}>
           Check for updates
         </button>
-        <button className="btn primary" disabled={up.status !== 'available'} onClick={() => void apply(() => syncNow(true))}>
+        <button className="btn primary" disabled={up.status !== 'available' && up.status !== 'ready'} onClick={() => void apply(() => syncNow(true))}>
           {up.status === 'downloading' ? 'Downloading…' : 'Update now'}
         </button>
       </div>
@@ -139,10 +139,12 @@ export function CloudBanners() {
           </button>
         </div>
       )}
-      {(up.status === 'available' || up.status === 'downloading') && up.latest && hidden !== up.latest.version && (
+      {(up.status === 'available' || up.status === 'downloading' || up.status === 'ready') && up.latest && hidden !== up.latest.version && (
         <div className="cloud-banner" role="status">
           <span>
-            New version <b>{up.latest.version}</b> is ready{up.latest.notes ? `: ${up.latest.notes}` : '.'}
+            {up.status === 'ready' && up.native ? 'Update ' : 'New version '}
+            <b>{up.latest.version}</b>
+            {up.status === 'ready' && up.native ? ' is downloaded. It installs next time you open the app, or now.' : up.status === 'downloading' ? ' is downloading…' : ' is ready.'}
           </span>
           <button className="btn primary" disabled={up.status === 'downloading'} onClick={() => void apply(() => syncNow(true))}>
             {up.status === 'downloading' ? 'Updating…' : 'Update'}
