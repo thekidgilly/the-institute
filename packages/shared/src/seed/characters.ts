@@ -1,6 +1,6 @@
 /**
  * Demonstration characters (spec §19). They are clearly labelled as demo characters in the UI.
- * Each has a different personality, autonomy mode and assigned AI provider so behavioural
+ * Each has a different personality, autonomy mode and assigned AI provider so behavioral
  * differences and fallback handling are visible from the first launch.
  */
 import type { Character, CharacterMemory, CharacterRelationship } from '../types/character';
