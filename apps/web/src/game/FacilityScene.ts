@@ -11,7 +11,7 @@ import Phaser from 'phaser';
 import { areaAt, isFlatObject, SITE, TILE, type CharacterFrame, type Facility, type FacilityFloor, type RenderFrame, type WorldView } from '@institute/shared';
 import { castMember, frameBus, useStore } from '../store/store';
 import { CH as SPRITE_H, CW as SPRITE_W, drawIsoCharacterSheet as drawCharacterSheet, FOOT_Y, ISO_FACINGS as FACINGS, ISO_FRAMES as FRAMES_PER_FACING, POSE, SPRITE_SCALE } from './iso/isoCharacters';
-import { paintLight, paintMote } from './art/facilityArt';
+import { objectLights, paintLight, paintMote } from './art/facilityArt';
 import { paintSiteLayers } from './art/siteArt';
 import { FacilityLighting, LIGHTMAP_SCALE, skyAt } from './art/lighting';
 import { numToHex } from './art/palette';
@@ -186,7 +186,7 @@ export class FacilityScene extends Phaser.Scene {
     });
 
     this.setupInput();
-    this.mapEditor = new MapEditor({ scene: this, facility: () => this.facility ?? null });
+    this.mapEditor = new MapEditor({ scene: this, facility: () => this.facility ?? null, setHidden: (id, h) => this.setObjectHidden(id, h) });
     const st = useStore.getState();
     if (st.world) this.syncWorld(st.world);
     this.unsub.push(
@@ -213,10 +213,18 @@ export class FacilityScene extends Phaser.Scene {
   private syncWorld(world: WorldView): void {
     const epoch = useStore.getState().epoch;
     if (!this.facility || epoch !== this.epoch || (world.facility.rev ?? 0) !== this.facilityRev) {
-      // A new world, or the map editor changed the facility: repaint (the grounds are reused).
-      if (epoch !== this.epoch) this.siteCache = null;
-      this.epoch = epoch;
-      this.buildStatic(world.facility);
+      const shell = this.shellSignature(world.facility);
+      if (this.facility && epoch === this.epoch && shell === this.shellSig) {
+        // Only furniture moved, arrived or left: update just those pieces (no repaint, no hitch).
+        this.buildObjects(world.facility);
+        this.facilityRev = world.facility.rev ?? 0;
+      } else {
+        // A new world, or walls changed: repaint (the grounds are reused).
+        if (epoch !== this.epoch) this.siteCache = null;
+        this.epoch = epoch;
+        this.buildStatic(world.facility);
+      }
+      this.shellSig = shell;
     }
     this.facility = world.facility;
     for (const c of world.characters) {
@@ -257,6 +265,81 @@ export class FacilityScene extends Phaser.Scene {
       }
   }
 
+  /** Furniture images by piece id, with the signature they were drawn for. */
+  private objViews = new Map<string, { sig: string; imgs: Phaser.GameObjects.Image[] }>();
+  /** What a full repaint depends on besides furniture: tiles, doors and furniture lights. */
+  private shellSig = '';
+
+  private shellSignature(f: Facility): string {
+    const fl = f.floors[0];
+    let h = 0;
+    for (let i = 0; i < fl.tiles.length; i++) h = (Math.imul(h, 31) + fl.tiles[i] * (i % 7 + 1)) | 0;
+    const lights = f.objects.map((o) => objectLights(o).map((l) => `${l.x},${l.y},${l.radius}`).join(';')).filter(Boolean).join('|');
+    return `${h}:${f.doors.map((d) => d.id + d.tiles.map((t) => `${t.x},${t.y}`).join('.')).join('|')}:${lights}`;
+  }
+
+  private clearObjects(): void {
+    for (const v of this.objViews.values()) for (const i of v.imgs) i.destroy();
+    this.objViews.clear();
+  }
+
+  /**
+   * Furniture: each piece depth-sorts with the people by its footprint's bottom edge and casts a
+   * soft shadow down and to the right. Only pieces that changed are redrawn, so edits are instant.
+   */
+  private buildObjects(facility: Facility): void {
+    const outdoorRooms = new Set(facility.rooms.filter((r) => r.outdoor).map((r) => r.id));
+    this.objTiles.clear();
+    this.longObjects = [];
+    for (const o of facility.objects) for (let y = o.y; y < o.y + o.h; y++) for (let x = o.x; x < o.x + o.w; x++) this.objTiles.set(`${x},${y}`, o.type);
+    const seen = new Set<string>();
+    for (const o of facility.objects) {
+      seen.add(o.id);
+      const key = objectKey(o);
+      const sig = `${key}@${o.x},${o.y}`;
+      const had = this.objViews.get(o.id);
+      if (had && had.sig === sig) continue;
+      if (had) for (const i of had.imgs) i.destroy();
+      const art = paintFrontObject(o);
+      if (!this.textures.exists(key)) this.textures.addCanvas(key, art.base);
+      const p = iso(o.x, o.y);
+      const flat = FLAT_TYPES.has(o.type) || (o.type === 'training-rig' && o.variant === 2) || isFlatObject(o);
+      // Art-pack pieces carry twice the pixels (32 per tile) and are shown at half size.
+      const k = art.scale ?? 1;
+      const x = p.x - art.ox * k;
+      const y = p.y - art.oy * k;
+      const imgs: Phaser.GameObjects.Image[] = [];
+      if (!flat) {
+        const sk = `${key}-shadow`;
+        if (!this.textures.exists(sk)) this.textures.addCanvas(sk, shadowOf(art.base));
+        imgs.push(this.add.image(x + 3, y + 2, sk).setOrigin(0, 0).setScale(k).setAlpha(0.26).setDepth(DEPTH.BUILDING + 0.5));
+      }
+      const img = this.add.image(x, y, key).setOrigin(0, 0).setScale(k);
+      // The gaming chair sits under whoever is in it, so the Head Doctor reads clearly at his desk.
+      const under = o.type === 'gaming-chair';
+      img.setDepth(flat ? DEPTH.BUILDING + 1 : under ? 10 + p.y : 10 + (o.y + o.h) * T - 0.5);
+      imgs.push(img);
+      if (art.emissive) {
+        const ek = `${key}-emissive`;
+        if (!this.textures.exists(ek)) this.textures.addCanvas(ek, art.emissive);
+        const e = this.add.image(x, y, ek).setOrigin(0, 0).setScale(k).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.85);
+        e.setData(outdoorRooms.has(o.roomId) ? 'night' : 'emissive', true);
+        imgs.push(e);
+      }
+      this.objViews.set(o.id, { sig, imgs });
+    }
+    for (const [id, v] of this.objViews)
+      if (!seen.has(id)) {
+        for (const i of v.imgs) i.destroy();
+        this.objViews.delete(id);
+      }
+  }
+
+  /** Hide a piece while it is being dragged (the editor draws it under the finger). */
+  setObjectHidden(id: string, hidden: boolean): void {
+    for (const i of this.objViews.get(id)?.imgs ?? []) i.setVisible(!hidden);
+  }
+
   private buildStatic(facility: Facility): void {
     for (const o of this.staticLayer) o.destroy();
     this.staticLayer = [];
@@ -293,41 +376,9 @@ export class FacilityScene extends Phaser.Scene {
     const outdoorRooms = new Set(facility.rooms.filter((r) => r.outdoor).map((r) => r.id));
     this.outdoorAreas = new Set([...outdoorRooms, ...facility.hallways.filter((h) => h.outdoor).map((h) => h.id)]);
 
-    // Furniture: each piece depth-sorts with the people by its footprint's bottom edge, and casts
-    // a soft shadow down and to the right onto the floor.
-    this.objTiles.clear();
-    this.longObjects = [];
-    for (const o of facility.objects) for (let y = o.y; y < o.y + o.h; y++) for (let x = o.x; x < o.x + o.w; x++) this.objTiles.set(`${x},${y}`, o.type);
-    const bg = b.base.getContext('2d')!;
-    for (const o of facility.objects) {
-      const art = paintFrontObject(o);
-      const key = objectKey(o);
-      if (!this.textures.exists(key)) this.textures.addCanvas(key, art.base);
-      const p = iso(o.x, o.y);
-      const flat = FLAT_TYPES.has(o.type) || (o.type === 'training-rig' && o.variant === 2) || isFlatObject(o);
-      // Art-pack pieces carry twice the pixels (32 per tile) and are shown at half size.
-      const k = art.scale ?? 1;
-      const x = p.x - art.ox * k;
-      const y = p.y - art.oy * k;
-      if (!flat) {
-        bg.save();
-        bg.globalAlpha = 0.26;
-        bg.drawImage(shadowOf(art.base), x + 3, y + 2, art.base.width * k, art.base.height * k);
-        bg.restore();
-      }
-      const img = this.add.image(x, y, key).setOrigin(0, 0).setScale(k);
-      // The gaming chair sits under whoever is in it, so the Head Doctor reads clearly at his desk.
-      const under = o.type === 'gaming-chair';
-      img.setDepth(flat ? DEPTH.BUILDING + 1 : under ? 10 + p.y : 10 + (o.y + o.h) * T - 0.5);
-      this.staticLayer.push(img);
-      if (art.emissive) {
-        const ek = `${key}-emissive`;
-        if (!this.textures.exists(ek)) this.textures.addCanvas(ek, art.emissive);
-        const e = this.add.image(x, y, ek).setOrigin(0, 0).setScale(k).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.85);
-        e.setData(outdoorRooms.has(o.roomId) ? 'night' : 'emissive', true);
-        this.staticLayer.push(e);
-      }
-    }
+    // Furniture: its own layer, so moving a piece never repaints the building.
+    this.clearObjects();
+    this.buildObjects(facility);
     this.cutawayImg = this.add.image(0, 0, this.addTexture(ASSET_KEYS.building, b.base)).setOrigin(0, 0).setDepth(DEPTH.BUILDING);
     this.cutawayEm = this.add.image(0, 0, this.addTexture(ASSET_KEYS.buildingEmissive, b.emissive)).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.9);
     this.staticLayer.push(this.cutawayImg, this.cutawayEm);
@@ -631,6 +682,18 @@ export class FacilityScene extends Phaser.Scene {
   // ---------------------------------------------------------------- per-frame update
 
   override update(time: number): void {
+    // Dragging a piece to the edge of the screen glides the map along with it.
+    const ptr = this.input.activePointer;
+    if (this.editing && ptr.isDown && this.mapEditor) {
+      const cam = this.cameras.main;
+      const e = this.mapEditor.edgeScroll(ptr.x, ptr.y, cam.width, cam.height);
+      if (e.dx || e.dy) {
+        cam.scrollX += e.dx / cam.zoom;
+        cam.scrollY += e.dy / cam.zoom;
+        const wp = this.screenToWorld(ptr.x, ptr.y);
+        this.mapEditor.move(wp.x, wp.y);
+      }
+    }
     this.mapEditor?.update();
     if (!this.floor) return;
     const alpha = Phaser.Math.Clamp((performance.now() - this.lastFrameAt) / FRAME_MS, 0, 1);
@@ -916,7 +979,7 @@ export class FacilityScene extends Phaser.Scene {
     }
     const pulses = lighting.emergencyGlows(time);
     this.emergencyGlow.forEach((g, i) => g.setAlpha(pulses[i] ? 0.35 * pulses[i].alpha * seen(g) : 0));
-    for (const o of this.staticLayer) {
+    for (const o of [...this.staticLayer, ...[...this.objViews.values()].flatMap((v) => v.imgs)]) {
       if (!(o instanceof Phaser.GameObjects.Image)) continue;
       // Furniture glow sits under the exterior: show it where the interior shows.
       // Screens glow softly by day (the room is bright) and strongly after dark.
@@ -1054,11 +1117,11 @@ export class FacilityScene extends Phaser.Scene {
       if (this.mapEditor.active) {
         const wp = cam().getWorldPoint(p.x, p.y);
         const owned = this.mapEditor.move(wp.x, wp.y);
-        if (this.mapEditor.placing) this.hoverTile?.setVisible(false);
+        if (this.mapEditor.placing || this.editing || useEditor.getState().selectedId) this.hoverTile?.setVisible(false);
         if (owned && this.editing) return;
       }
       const t = this.tileAt(p.x, p.y);
-      if (this.hoverTile && this.floor && !this.mapEditor.placing) {
+      if (this.hoverTile && this.floor && !this.mapEditor.placing && !useEditor.getState().selectedId) {
         const k = this.floor.tiles[t.y * this.floor.width + t.x];
         const ok = t.x >= 0 && t.y >= 0 && t.x < this.floor.width && t.y < this.floor.height && (k === TILE.FLOOR || k === TILE.HALL || k === TILE.DOOR);
         this.hoverTile.setVisible(ok && !this.drag.moved && !this.rig.on && this.roofAlpha < 0.5).setPosition(t.x * T, t.y * T);

@@ -24,25 +24,9 @@ export function ItemPanel() {
       <div className="item-head">
         <img src={thumbOf({ id: `sel-${o.type}-${o.w}x${o.h}-${o.variant ?? 0}-${o.sprite ?? ''}`, type: o.type, w: o.w, h: o.h, variant: o.variant, sprite: o.sprite })} alt="" />
         <p className="small muted">
-          Drag it on the map to move it, or use the arrows.
+          Press and drag it on the map to move it. It snaps to the floor tiles and turns red where it can't go.
           {o.spots.length ? ` People use it to ${[...new Set(o.spots.flatMap((s) => s.activities))].join(', ')}.` : ''}
         </p>
-      </div>
-      <div className="pad">
-        <span />
-        <button className="btn" onClick={() => ed?.nudge(0, -1)} aria-label="Move up">
-          ▲
-        </button>
-        <span />
-        <button className="btn" onClick={() => ed?.nudge(-1, 0)} aria-label="Move left">
-          ◀
-        </button>
-        <button className="btn" onClick={() => ed?.nudge(0, 1)} aria-label="Move down">
-          ▼
-        </button>
-        <button className="btn" onClick={() => ed?.nudge(1, 0)} aria-label="Move right">
-          ▶
-        </button>
       </div>
       <div className="btn-row" style={{ marginTop: 10 }}>
         <button

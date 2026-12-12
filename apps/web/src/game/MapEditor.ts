@@ -18,12 +18,34 @@ const BAD = 0xff5a4a;
 export interface EditorHost {
   scene: Phaser.Scene;
   facility(): Facility | null;
+  /** Hide a piece's own images while the editor draws it under the finger. */
+  setHidden(id: string, hidden: boolean): void;
+}
+
+interface Drag {
+  id: string;
+  /** Where the finger holds the piece, relative to its footprint's top-left corner (pixels). */
+  gx: number;
+  gy: number;
+  /** The finger (world pixels) and the tile the piece would land on. */
+  wx: number;
+  wy: number;
+  x: number;
+  y: number;
+  /** Where it started, and whether the finger has actually moved it. */
+  x0: number;
+  y0: number;
+  moved: boolean;
 }
 
 export class MapEditor {
   private ghost?: Phaser.GameObjects.Image;
   private box: Phaser.GameObjects.Graphics;
-  private dragging: { id: string; dx: number; dy: number; x: number; y: number } | null = null;
+  private dragging: Drag | null = null;
+  /** A move sent to the simulation: the piece stays drawn there until the map shows it. */
+  private pending: { id: string; x: number; y: number; t: number } | null = null;
+  /** The drawn position of the dragged piece, eased toward the finger. */
+  private shown = { x: 0, y: 0 };
   private painting = false;
   private painted = new Set<string>();
   private last = { x: -1, y: -1 };
@@ -107,10 +129,12 @@ export class MapEditor {
       this.paint(tx, ty, st.tool);
       return true;
     }
-    if (st.tool === 'select') {
-      const o = this.objectAt(wx, wy);
-      if (o && o.id === st.selectedId) {
-        this.dragging = { id: o.id, dx: tx - o.x, dy: ty - o.y, x: o.x, y: o.y };
+    if (st.tool === 'select' && st.selectedId && !this.pending) {
+      // Press on the selected piece (its picture or its footprint) to pick it up.
+      const o = this.host.facility()?.objects.find((x) => x.id === st.selectedId);
+      if (o && (this.objectAt(wx, wy)?.id === o.id || (tx >= o.x && tx < o.x + o.w && ty >= o.y && ty < o.y + o.h))) {
+        this.dragging = { id: o.id, gx: wx - o.x * T, gy: wy - o.y * T, wx, wy, x: o.x, y: o.y, x0: o.x, y0: o.y, moved: false };
+        this.shown = { x: o.x * T, y: o.y * T };
         return true;
       }
     }
@@ -129,11 +153,27 @@ export class MapEditor {
       return true;
     }
     if (this.dragging) {
-      this.dragging.x = tx - this.dragging.dx;
-      this.dragging.y = ty - this.dragging.dy;
+      const d = this.dragging;
+      d.wx = wx;
+      d.wy = wy;
+      // Land on the tile nearest to where the piece is held (not where the finger's tile is).
+      d.x = Math.round((wx - d.gx) / T);
+      d.y = Math.round((wy - d.gy) / T);
+      if (!d.moved && Math.hypot(wx - d.gx - d.x0 * T, wy - d.gy - d.y0 * T) > 3) {
+        d.moved = true;
+        this.host.setHidden(d.id, true);
+      }
       return true;
     }
     return false;
+  }
+
+  /** The dragged piece's screen-edge scroll: how far the camera should drift this frame. */
+  edgeScroll(px: number, py: number, w: number, h: number): { dx: number; dy: number } {
+    if (!this.dragging?.moved) return { dx: 0, dy: 0 };
+    const m = 48;
+    const f = (v: number, max: number) => (v < m ? -(m - v) / m : v > max - m ? (v - (max - m)) / m : 0);
+    return { dx: f(px, w) * 6, dy: f(py, h) * 6 };
   }
 
   /** Pointer released without a pan. Returns true when the editor handled it as a click. */
@@ -149,8 +189,23 @@ export class MapEditor {
     if (this.dragging) {
       const d = this.dragging;
       this.dragging = null;
-      const o = this.host.facility()?.objects.find((x) => x.id === d.id);
-      if (o && (o.x !== d.x || o.y !== d.y)) void this.send({ op: 'move', id: d.id, x: d.x, y: d.y });
+      const f = this.host.facility();
+      const o = f?.objects.find((x) => x.id === d.id);
+      const changed = !!o && (o.x !== d.x || o.y !== d.y);
+      if (!o || !changed || !d.moved) {
+        this.host.setHidden(d.id, false);
+        return true;
+      }
+      if (placementProblem(f!, { ...o, x: d.x, y: d.y }, o.id)) {
+        // Not allowed there: glide back home.
+        this.pending = { id: d.id, x: d.x0, y: d.y0, t: -1 };
+        return true;
+      }
+      // Keep drawing it where it was dropped until the map catches up.
+      this.pending = { id: d.id, x: d.x, y: d.y, t: performance.now() };
+      void this.send({ op: 'move', id: d.id, x: d.x, y: d.y }).then((ok) => {
+        if (!ok && this.pending?.id === d.id) this.pending = { id: d.id, x: d.x0, y: d.y0, t: -1 };
+      });
       return true;
     }
     if (st.tool === 'place' && st.character) {
@@ -240,12 +295,11 @@ export class MapEditor {
     if (st.tool === 'place' && st.item) {
       const p = this.placeAt(this.last.x, this.last.y, st.item.w, st.item.h);
       ghost = { ...st.item, ...p };
+    } else if (this.dragging?.moved || this.pending) {
+      this.updateDrag(f);
+      return;
     } else if (this.dragging) {
-      const o = f.objects.find((x) => x.id === this.dragging!.id);
-      if (o) {
-        ghost = { ...o, x: this.dragging.x, y: this.dragging.y };
-        ignore = o.id;
-      }
+      this.ghost?.setVisible(false);
     }
     if (ghost) {
       const why = placementProblem(f, ghost, ignore);
@@ -281,6 +335,66 @@ export class MapEditor {
         g.lineStyle(1, can ? OK : 0x8a8a94, 1).strokeRect(t.x * T + 0.5, t.y * T + 0.5, T - 1, T - 1);
       }
     }
+  }
+
+  /**
+   * The piece being moved: drawn under the finger, eased so it glides rather than jumps, lifted a
+   * little with its footprint outlined where it will land (green) or why it cannot (red). After a
+   * drop it settles onto its tile and stays drawn there until the map shows it in its new place.
+   */
+  private updateDrag(f: Facility): void {
+    const g = this.box;
+    const st = useEditor.getState();
+    const id = (this.dragging ?? this.pending)!.id;
+    const o = f.objects.find((x) => x.id === id);
+    if (!o) {
+      this.pending = null;
+      this.ghost?.setVisible(false);
+      return;
+    }
+    const { art, key } = this.art(o);
+    const k = art.scale ?? 1;
+    if (!this.ghost) this.ghost = this.host.scene.add.image(0, 0, key).setOrigin(0, 0).setDepth(4140);
+    let tx: number;
+    let ty: number;
+    let lift = 0;
+    let why: string | null = null;
+    if (this.dragging) {
+      const d = this.dragging;
+      tx = d.wx - d.gx;
+      ty = d.wy - d.gy;
+      lift = 3;
+      why = placementProblem(f, { ...o, x: d.x, y: d.y }, o.id);
+      if (st.hint !== (why ?? '')) st.setHint(why ?? '');
+      g.fillStyle(why ? BAD : OK, 0.18).fillRect(d.x * T, d.y * T, o.w * T, o.h * T);
+      g.lineStyle(1, why ? BAD : OK, 0.95).strokeRect(d.x * T + 0.5, d.y * T + 0.5, o.w * T - 1, o.h * T - 1);
+    } else {
+      const p = this.pending!;
+      tx = p.x * T;
+      ty = p.y * T;
+      const arrived = o.x === p.x && o.y === p.y;
+      const near = Math.abs(this.shown.x - tx) < 0.5 && Math.abs(this.shown.y - ty) < 0.5;
+      // Done when the map shows the piece where it settled (or after a moment, whatever happens).
+      if ((arrived && near) || (p.t > 0 && performance.now() - p.t > 4000)) {
+        this.host.setHidden(id, false);
+        this.pending = null;
+        this.ghost.setVisible(false);
+        if (st.hint) st.setHint('');
+        return;
+      }
+    }
+    // Ease toward the target: quick, but smooth on every frame rate.
+    const a = this.dragging ? 0.55 : 0.35;
+    this.shown.x += (tx - this.shown.x) * a;
+    this.shown.y += (ty - this.shown.y) * a;
+    this.ghost
+      .setTexture(key)
+      .setScale(k)
+      .setPosition(Math.round(this.shown.x - art.ox * k), Math.round(this.shown.y - art.oy * k - lift))
+      .setAlpha(this.dragging ? 0.95 : 1)
+      .setTint(why ? 0xffb0a8 : 0xffffff)
+      .setDepth(this.dragging ? 4140 : 10 + (o.y + o.h) * T)
+      .setVisible(true);
   }
 
   destroy(): void {
