@@ -667,7 +667,8 @@ html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%
 }
 
 /* Build lock in the burger menu. */
-.build-lock { justify-content: flex-start; gap: 8px; text-align: left; }
+.build-lock { display: flex; justify-content: flex-start; align-items: center; gap: 6px; text-align: left; }
+.build-lock .grow { flex: 1; }
 .build-lock.on { border-color: #64ece2; color: #d6f6f4; box-shadow: inset 0 0 10px rgba(100, 236, 226, 0.18); }
 
 /* Room sheet. */

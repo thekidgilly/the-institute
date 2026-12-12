@@ -73,7 +73,8 @@ export function MapMenu() {
         <div className="menu-pop" role="menu">
           <div className="menu-sec">
             <button className={`btn menu-wide build-lock ${unlocked ? 'on' : ''}`} aria-pressed={unlocked} onClick={() => setUnlocked(!unlocked)}>
-              <span aria-hidden>{unlocked ? '🔓' : '🔒'}</span> Build {unlocked ? 'unlocked: tap furniture to edit' : 'locked: furniture ignores taps'}
+              <span className="grow">Map editor</span>
+              <span aria-hidden>{unlocked ? '🔓' : '🔒'}</span> {unlocked ? 'Unlocked' : 'Locked'}
             </button>
           </div>
           <div className="menu-sec">
