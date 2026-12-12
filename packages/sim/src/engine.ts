@@ -47,6 +47,7 @@ import {
   type Vec2,
   type WorldState,
   type DecisionSource,
+  withDecor,
 } from '@institute/shared';
 import { ACTIVITIES, CHOOSABLE_ACTIVITIES, NEED_DECAY, scheduleBlock } from './activities';
 import { applyDirectorCommand, startScenario } from './director';
@@ -132,6 +133,11 @@ const DIRS: Vec2[] = [
   { x: 0, y: -1 },
 ];
 
+/** Next to each other, diagonals included (furniture often leaves only a corner free to stand at). */
+function nearby(a: Vec2, b: Vec2): boolean {
+  return Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) <= 1;
+}
+
 export class SimulationError extends Error {}
 
 export class Simulation {
@@ -159,6 +165,8 @@ export class Simulation {
   // ---------------------------------------------------------------- setup
 
   load(world: WorldState): void {
+    // Worlds saved before the rooms were dressed get their set dressing now.
+    world.facility = withDecor(world.facility, world.characters.map((c) => c.position));
     this.world = world;
     const floor = world.facility.floors[0];
     if (!floor) throw new SimulationError('World has no facility floor');
@@ -400,7 +408,7 @@ export class Simulation {
       if (a.kind === 'socialize' && a.targetCharacterId && !rt.conversationId && this.step >= rt.retargetAt) {
         // Looking for company: if the target wandered off, follow them.
         const target = this.runtime.get(a.targetCharacterId);
-        if (target && manhattan(target.tile, rt.tile) > 1) {
+        if (target && !nearby(target.tile, rt.tile)) {
           rt.retargetAt = this.step + 25;
           this.retargetSocial(c, rt, a);
         } else if (target) {
@@ -1091,7 +1099,7 @@ export class Simulation {
     const art = this.runtime.get(a.id);
     const brt = this.runtime.get(targetId);
     if (!b || !art || !brt || art.conversationId) return false;
-    if (manhattan(art.tile, brt.tile) > 1 || art.next || brt.next) return false;
+    if (!nearby(art.tile, brt.tile) || art.next || brt.next) return false;
     if (!this.isAvailableForConversation(b) && !force) return false;
     if (b.autonomy === 'controlled' && !force && b.kind !== 'director') return false;
     if (!force) {

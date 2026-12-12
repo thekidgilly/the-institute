@@ -26,7 +26,7 @@ float rand(vec2 co) {
 vec3 bright(vec2 uv) {
   vec3 c = texture2D(uMainSampler, uv).rgb;
   float l = max(c.r, max(c.g, c.b));
-  return c * smoothstep(0.72, 1.0, l);
+  return c * smoothstep(0.86, 1.0, l);
 }
 
 void main() {
@@ -39,7 +39,7 @@ void main() {
   float r2 = dot(d, d);
 
   // Chromatic fringe grows toward the corners.
-  vec2 ca = d * r2 * 0.006 * uStrength;
+  vec2 ca = d * r2 * 0.0 * uStrength;
   vec3 col;
   col.r = texture2D(uMainSampler, uv + ca).r;
   col.g = texture2D(uMainSampler, uv).g;
@@ -54,11 +54,11 @@ void main() {
     vec2 o = vec2(cos(a), sin(a)) * px * rad;
     bloom += bright(uv + o) + bright(uv + o * 2.4) * 0.6;
   }
-  col += bloom / 19.2 * 0.7 * uStrength;
+  col += bloom / 19.2 * 0.22 * uStrength;
 
   // Contrast S-curve with a soft shoulder for blown highlights, then split tone.
   vec3 cc = clamp(col, 0.0, 1.0);
-  col = mix(col, cc * cc * (3.0 - 2.0 * cc), 0.3);
+  col = mix(col, cc * cc * (3.0 - 2.0 * cc), 0.18);
   col = col / (1.0 + max(col - 1.0, 0.0));
   float lum = dot(col, vec3(0.299, 0.587, 0.114));
   vec3 shadowTint = vec3(0.92, 0.99, 1.08);
@@ -71,10 +71,10 @@ void main() {
 
   // Vignette.
   float vig = smoothstep(0.85, 0.18, r2 * 1.55);
-  col *= mix(1.0, vig, 0.5 * uStrength);
+  col *= mix(1.0, vig, 0.22 * uStrength);
 
   // Scanlines and grain in screen space.
-  float line = 0.965 + 0.035 * sin(gl_FragCoord.y * 3.14159 * 0.6667);
+  float line = 1.0;
   col *= mix(1.0, line, uStrength);
   float g = rand(gl_FragCoord.xy + fract(uTime * 7.31)) - 0.5;
   col += g * 0.028 * uStrength;

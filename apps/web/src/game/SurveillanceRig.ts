@@ -9,7 +9,7 @@ import { T as TILE_PX } from './art/facilityArt';
 import { useSurveillance } from '../store/surveillance';
 import { CCTV_KEY, CctvPipeline } from './CctvPipeline';
 import { wallPose } from './camera/surveillance';
-import { iso, ISO_SPAN_PX } from './iso/iso';
+import { proj as iso, SPAN_PX as ISO_SPAN_PX } from './front/front';
 
 /** Must match FacilityScene's DEPTH_K so wall sprites stand up the same way. */
 export const WALL_DEPTH_K = 0.9;

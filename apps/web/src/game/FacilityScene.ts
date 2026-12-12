@@ -1,18 +1,18 @@
 /**
  * The renderer. Draws the facility, its doors, furniture, lights and characters from the world
- * view and render frames, in isometric pixel art (see iso/). It never changes the simulation
- * itself: clicks become selections in the store or Director commands sent to the host.
+ * view and render frames, in front-facing pixel art (see front/): the floor seen from above, walls
+ * and furniture showing their front faces, everything outlined so it pops. It never changes the
+ * simulation itself: clicks become selections in the store or Director commands sent to the host.
  *
- * The simulation works on a square tile grid; this scene projects every tile position into a 2:1
- * isometric diamond (iso/iso.ts). Ground-plane layers that are painted in tile space (the
- * lightmap, dust, hover and room outlines) sit in an "iso group": a container skewed exactly onto
- * the ground plane, so they line up with the art without being redrawn.
+ * The simulation works on a square tile grid and so does the art: tile (x, y) is drawn at
+ * (x * T, y * T). Anything standing up rises up the screen from its floor line and sorts by it.
  */
 import Phaser from 'phaser';
 import { areaAt, SITE, TILE, type CharacterFrame, type Facility, type FacilityFloor, type RenderFrame, type WorldView } from '@institute/shared';
 import { castMember, frameBus, useStore } from '../store/store';
 import { CH as SPRITE_H, CW as SPRITE_W, drawIsoCharacterSheet as drawCharacterSheet, FOOT_Y, ISO_FACINGS as FACINGS, ISO_FRAMES as FRAMES_PER_FACING, POSE, SPRITE_SCALE } from './iso/isoCharacters';
-import { paintFloorLayers, paintLight, paintMote, T } from './art/facilityArt';
+import { paintLight, paintMote } from './art/facilityArt';
+import { paintSiteLayers } from './art/siteArt';
 import { FacilityLighting, LIGHTMAP_SCALE, skyAt } from './art/lighting';
 import { numToHex } from './art/palette';
 import { ASSET_KEYS, ASSET_OVERRIDES } from './assets/manifest';
@@ -22,15 +22,16 @@ import { buildPresets, clamp, evalPreset, lerpPose, SPAN_MAX, SPAN_MIN, trackPos
 import { liveCamera, presetTime, useCamera } from '../store/camera';
 import { SurveillanceRig } from './SurveillanceRig';
 import { useStudio } from '../store/studio';
-import { fromIso, HW, iso, isoBounds, ISO_SPAN_PX, tileAtF, WALL_H, WALL_LOW, wallIsTall } from './iso/iso';
-import { paintBuilding } from './iso/isoBuilding';
-import { paintIsoDoor, paintIsoObject } from './iso/isoFurniture';
-import { paintSiteIso } from './iso/isoSite';
+import { FACE_H, proj as iso, ROOF_H, SPAN_PX, T, tileBounds, unproj as fromIso } from './front/front';
+import { DOOR_TOP, paintBuildingFront } from './front/building';
+import { FLAT_TYPES, objectKey, paintFrontDoor, paintFrontObject } from './front/furniture';
+import { outlineSheet } from './front/paint';
 
 interface CharView {
   id: string;
   sprite: Phaser.GameObjects.Sprite;
   ring: Phaser.GameObjects.Ellipse;
+  shadow: Phaser.GameObjects.Ellipse;
   name: Phaser.GameObjects.Text;
   status: Phaser.GameObjects.Text;
   bubble: Phaser.GameObjects.Container;
@@ -85,6 +86,24 @@ const BEDS = new Set(['bed', 'bunk', 'cot', 'medical-bed']);
 /** Presets that look at the campus from outside: the building shows its roof and facades. */
 const EXTERIOR_PRESETS = new Set(['broll:aerial', 'broll:establishing', 'broll:approach', 'broll:facade', 'broll:perimeter', 'broll:helipad', 'broll:pond', 'broll:plaza']);
 
+const shadows = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+/** A sprite's silhouette in deep violet, for the soft shadow it casts on the floor. */
+function shadowOf(c: HTMLCanvasElement): HTMLCanvasElement {
+  let s = shadows.get(c);
+  if (!s) {
+    s = document.createElement('canvas');
+    s.width = c.width;
+    s.height = c.height;
+    const g = s.getContext('2d')!;
+    g.drawImage(c, 0, 0);
+    g.globalCompositeOperation = 'source-in';
+    g.fillStyle = '#140c24';
+    g.fillRect(0, 0, s.width, s.height);
+    shadows.set(c, s);
+  }
+  return s;
+}
+
 export class FacilityScene extends Phaser.Scene {
   private facility?: Facility;
   private floor?: FacilityFloor;
@@ -100,11 +119,9 @@ export class FacilityScene extends Phaser.Scene {
   private plates: Phaser.GameObjects.Container[] = [];
   private roof: Phaser.GameObjects.Image[] = [];
   private roofNight: Phaser.GameObjects.Image[] = [];
-  private front: Phaser.GameObjects.Image[] = [];
   private roofGlow: Phaser.GameObjects.Image[] = [];
   private cutawayImg?: Phaser.GameObjects.Image;
   private cutawayEm?: Phaser.GameObjects.Image;
-  private openImg?: Phaser.GameObjects.Image;
   roofAlpha = 0;
   /** Dynamic view: an x-ray opening through the exterior around the focus (world pixels). */
   private hole = { on: false, x: 0, y: 0, rx: 1, ry: 1, mask: null as Phaser.GameObjects.Image | null, out: null as Phaser.Display.Masks.BitmapMask | null, in: null as Phaser.Display.Masks.BitmapMask | null, applied: false };
@@ -197,13 +214,10 @@ export class FacilityScene extends Phaser.Scene {
     }
   }
 
-  /**
-   * A container that maps tile-space pixels (16 per tile, the old top-down layout) exactly onto
-   * the isometric ground plane: rotate 45°, scale by √2, then squash vertically by half.
-   */
+  /** A container for layers painted in tile space (lightmap, dust, hover, room outlines). */
   private isoGroup(depth: number): Phaser.GameObjects.Container {
-    const inner = this.add.container(0, 0).setRotation(Math.PI / 4).setScale(Math.SQRT2 * (HW / T));
-    const outer = this.add.container(0, 0, [inner]).setScale(1, 0.5).setDepth(depth);
+    const inner = this.add.container(0, 0);
+    const outer = this.add.container(0, 0, [inner]).setDepth(depth);
     this.staticLayer.push(outer);
     return inner;
   }
@@ -212,6 +226,24 @@ export class FacilityScene extends Phaser.Scene {
     if (this.textures.exists(key)) this.textures.remove(key);
     this.textures.addCanvas(key, c);
     return key;
+  }
+
+  /** Add a big canvas as images of at most 2048 px a side (GPU texture limits on phones). */
+  private chunked(c: HTMLCanvasElement, x: number, y: number, key: string, style: (img: Phaser.GameObjects.Image) => void): void {
+    const N = 2048;
+    let i = 0;
+    for (let cy = 0; cy < c.height; cy += N)
+      for (let cx = 0; cx < c.width; cx += N) {
+        const w = Math.min(N, c.width - cx);
+        const h = Math.min(N, c.height - cy);
+        const part = document.createElement('canvas');
+        part.width = w;
+        part.height = h;
+        part.getContext('2d')!.drawImage(c, cx, cy, w, h, 0, 0, w, h);
+        const img = this.add.image(x + cx, y + cy, this.addTexture(`${key}-${i++}`, part)).setOrigin(0, 0);
+        style(img);
+        this.staticLayer.push(img);
+      }
   }
 
   private buildStatic(facility: Facility): void {
@@ -227,7 +259,6 @@ export class FacilityScene extends Phaser.Scene {
     this.plates = [];
     this.roof = [];
     this.roofNight = [];
-    this.front = [];
     this.roofGlow = [];
     this.hole.applied = false;
 
@@ -236,70 +267,71 @@ export class FacilityScene extends Phaser.Scene {
     this.floor = floor;
     this.presets = new Map(buildPresets(facility, SITE, { w: floor.width, h: floor.height }).map((p) => [p.id, p]));
 
-    // The campus: back layer under the building, front layer over it, lamps and windows at night.
-    const site = paintSiteIso(facility, floor);
-    site.back.forEach((c, i) => this.staticLayer.push(this.add.image(c.x, c.y, this.addTexture(ASSET_KEYS.isoSite('back', i), c.canvas)).setOrigin(0, 0).setDepth(DEPTH.SITE)));
-    site.front.forEach((c, i) => {
-      const img = this.add.image(c.x, c.y, this.addTexture(ASSET_KEYS.isoSite('front', i), c.canvas)).setOrigin(0, 0).setDepth(DEPTH.FRONT);
-      this.front.push(img);
-      this.staticLayer.push(img);
-    });
-    site.night.forEach((c, i) =>
-      this.staticLayer.push(this.add.image(c.x, c.y, this.addTexture(ASSET_KEYS.isoSite('night', i), c.canvas)).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0).setData('night', true)),
-    );
-    this.siteRect = site.bounds;
+    // The campus around the building (cut into chunks: GPU textures have size limits), and its
+    // lamps and lit windows after dark.
+    const site = paintSiteLayers(facility, floor);
+    const sx = site.x * T;
+    const sy = site.y * T;
+    this.chunked(site.base, sx, sy, 'front-site', (img) => img.setDepth(DEPTH.SITE));
+    this.chunked(site.night, sx, sy, 'front-site-night', (img) => img.setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0).setData('night', true));
+    this.siteRect = { x: sx, y: sy, w: site.base.width, h: site.base.height };
 
-    // The building: cut-away floors and walls, and the exterior (facades and roof) for far views.
-    const fl = paintFloorLayers(facility, floor);
-    const b = paintBuilding(facility, floor, fl.base, fl.emissive);
-    this.cutawayImg = this.add.image(b.x, b.y, this.addTexture(ASSET_KEYS.isoBuilding, b.cutaway)).setOrigin(0, 0).setDepth(DEPTH.BUILDING);
-    this.openImg = this.add.image(b.x, b.y, this.addTexture(`${ASSET_KEYS.isoBuilding}-open`, b.open)).setOrigin(0, 0).setDepth(DEPTH.BUILDING).setVisible(false);
-    this.cutawayEm = this.add.image(b.x, b.y, this.addTexture(ASSET_KEYS.isoBuildingEmissive, b.cutawayEmissive)).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.9);
-    this.staticLayer.push(this.cutawayImg, this.openImg, this.cutawayEm);
-    const roofGlow = this.add.image(b.x, b.y, this.addTexture(`${ASSET_KEYS.isoExterior}-glow`, b.exteriorGlow)).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
-    this.roofGlow.push(roofGlow);
-    this.staticLayer.push(roofGlow);
-    const roof = this.add.image(b.x, b.y, this.addTexture(ASSET_KEYS.isoExterior, b.exterior)).setOrigin(0, 0).setDepth(DEPTH.ROOF).setAlpha(0);
-    const roofNight = this.add.image(b.x, b.y, this.addTexture(ASSET_KEYS.isoExteriorNight, b.exteriorNight)).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
-    this.roof.push(roof);
-    this.roofNight.push(roofNight);
-    this.staticLayer.push(roof, roofNight);
-    const bb = isoBounds({ x: 0, y: 0, w: floor.width, h: floor.height });
-    this.buildingRect = { x: bb.x, y: bb.y - WALL_H, w: bb.w, h: bb.h + WALL_H };
+    // The building: floors, walls and fixtures, then the exterior (roof and facades) for far views.
+    const b = paintBuildingFront(facility, floor);
     const outdoorRooms = new Set(facility.rooms.filter((r) => r.outdoor).map((r) => r.id));
     this.outdoorAreas = new Set([...outdoorRooms, ...facility.hallways.filter((h) => h.outdoor).map((h) => h.id)]);
-    this.setupHole();
 
-    // Furniture: each piece depth-sorts with the people by its south-most corner.
+    // Furniture: each piece depth-sorts with the people by its footprint's bottom edge, and casts
+    // a soft shadow down and to the right onto the floor.
     this.objTiles.clear();
     this.longObjects = [];
     for (const o of facility.objects) for (let y = o.y; y < o.y + o.h; y++) for (let x = o.x; x < o.x + o.w; x++) this.objTiles.set(`${x},${y}`, o.type);
+    const bg = b.base.getContext('2d')!;
     for (const o of facility.objects) {
-      const art = paintIsoObject(o);
-      const seed = Math.round(o.x * 31 + o.y * 17);
-      const key = ASSET_KEYS.isoObject(o.type, o.w, o.h, o.variant, seed);
-      this.addTexture(key, art.base);
+      const art = paintFrontObject(o);
+      const key = objectKey(o);
+      if (!this.textures.exists(key)) this.textures.addCanvas(key, art.base);
       const p = iso(o.x, o.y);
-      const flat = o.type === 'rug' || o.type === 'drain' || (o.type === 'training-rig' && o.variant === 2);
-      const img = this.add.image(p.x - art.ox, p.y - art.oy, key).setOrigin(0, 0);
+      const flat = FLAT_TYPES.has(o.type) || (o.type === 'training-rig' && o.variant === 2);
+      const x = p.x - art.ox;
+      const y = p.y - art.oy;
+      if (!flat) {
+        bg.save();
+        bg.globalAlpha = 0.26;
+        bg.drawImage(shadowOf(art.base), x + 3, y + 2);
+        bg.restore();
+      }
+      const img = this.add.image(x, y, key).setOrigin(0, 0);
       // The gaming chair sits under whoever is in it, so the Head Doctor reads clearly at his desk.
       const under = o.type === 'gaming-chair';
-      img.setDepth(flat ? DEPTH.BUILDING + 1 : under ? 10 + iso(o.x, o.y).y : 10 + iso(o.x + o.w, o.y + o.h).y - 2);
-      if (!flat && !under && (o.w >= 3 || o.h >= 3)) this.longObjects.push({ x0: o.x, x1: o.x + o.w, y0: o.y, y1: o.y + o.h, depth: img.depth });
+      img.setDepth(flat ? DEPTH.BUILDING + 1 : under ? 10 + p.y : 10 + (o.y + o.h) * T - 0.5);
       this.staticLayer.push(img);
       if (art.emissive) {
         const ek = `${key}-emissive`;
-        this.addTexture(ek, art.emissive);
-        const e = this.add.image(p.x - art.ox, p.y - art.oy, ek).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.85);
+        if (!this.textures.exists(ek)) this.textures.addCanvas(ek, art.emissive);
+        const e = this.add.image(x, y, ek).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.85);
         e.setData(outdoorRooms.has(o.roomId) ? 'night' : 'emissive', true);
         this.staticLayer.push(e);
       }
     }
+    this.cutawayImg = this.add.image(0, 0, this.addTexture(ASSET_KEYS.isoBuilding, b.base)).setOrigin(0, 0).setDepth(DEPTH.BUILDING);
+    this.cutawayEm = this.add.image(0, 0, this.addTexture(ASSET_KEYS.isoBuildingEmissive, b.emissive)).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.9);
+    this.staticLayer.push(this.cutawayImg, this.cutawayEm);
+    const roofGlow = this.add.image(0, -ROOF_H, this.addTexture(`${ASSET_KEYS.isoExterior}-glow`, b.roofGlow)).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
+    this.roofGlow.push(roofGlow);
+    this.staticLayer.push(roofGlow);
+    const roof = this.add.image(0, -ROOF_H, this.addTexture(ASSET_KEYS.isoExterior, b.roof)).setOrigin(0, 0).setDepth(DEPTH.ROOF).setAlpha(0);
+    const roofNight = this.add.image(0, -ROOF_H, this.addTexture(ASSET_KEYS.isoExteriorNight, b.roofNight)).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
+    this.roof.push(roof);
+    this.roofNight.push(roofNight);
+    this.staticLayer.push(roof, roofNight);
+    this.buildingRect = b.rect;
+    this.setupHole();
 
     // Room plates: a dark tab with an amber edge, the room code and its name, at the room's
     // north corner.
     for (const r of facility.rooms) {
-      const p = iso(r.bounds.x + 0.3, r.bounds.y + 0.3);
+      const p = iso(r.bounds.x + 0.25, r.bounds.y + 0.3);
       const code = this.add.text(5, 2.5, r.code, { fontFamily: FONT_UI, fontSize: '5px', color: '#b88a3e' }).setResolution(6);
       const name = this.add.text(code.width + 9, 1, r.name.toUpperCase(), { fontFamily: FONT_LABEL, fontSize: '8px', fontStyle: '600', color: '#ece4c8' }).setResolution(6);
       const w = Math.ceil(code.width + name.width + 13);
@@ -308,31 +340,27 @@ export class FacilityScene extends Phaser.Scene {
       bg.fillStyle(0x0a0b09, 0.74).fillRect(0, 0, w, h);
       bg.fillStyle(0xe6a93c, 1).fillRect(0, 0, 1.5, h);
       bg.lineStyle(0.5, 0x3c4133, 0.9).strokeRect(0, 0, w, h);
-      const plate = this.add.container(Math.round(p.x - w / 2), Math.round(p.y - 4), [bg, code, name]).setDepth(DEPTH.PLATES).setAlpha(0.92);
+      const plate = this.add.container(Math.round(p.x), Math.round(p.y), [bg, code, name]).setDepth(DEPTH.PLATES).setAlpha(0.92);
       this.plates.push(plate);
       this.staticLayer.push(plate);
     }
 
-    // Doors: a leaf in the wall, as tall as the wall around it; open doors fade to a ghost.
+    // Doors: a leaf in the back wall's face, or a slab in a side wall; open doors fade to a ghost.
     for (const d of facility.doors) {
-      const along = d.orientation === 'vertical' ? 'y' : 'x';
       const xs = d.tiles.map((t) => t.x);
       const ys = d.tiles.map((t) => t.y);
       const x0 = Math.min(...xs);
       const y0 = Math.min(...ys);
       const len = d.tiles.length;
-      // Same cut-away rule as the wall beside it.
-      const beside = along === 'x' ? [x0 - 1, y0] : [x0, y0 - 1];
-      const tall = tileAtF(floor, beside[0], beside[1]) === TILE.WALL ? wallIsTall(floor, beside[0], beside[1]) : false;
-      const h = tall ? WALL_H - 4 : WALL_LOW;
-      const key = ASSET_KEYS.isoDoor(d.kind, along, len, h);
-      const art = paintIsoDoor(d.kind, along, len, h);
+      const horizontal = d.orientation === 'horizontal';
+      const key = ASSET_KEYS.isoDoor(d.kind, d.orientation, len, DOOR_TOP);
+      const art = paintFrontDoor(d.kind, d.orientation, len, DOOR_TOP);
       if (!this.textures.exists(key)) this.textures.addCanvas(key, art.base);
       const p = iso(x0, y0);
       const img = this.add.image(p.x - art.ox, p.y - art.oy, key).setOrigin(0, 0);
-      img.setDepth(10 + iso(x0 + (along === 'x' ? len : 1), y0 + (along === 'y' ? len : 1)).y - 6);
-      const lp = iso(x0 + (along === 'x' ? len / 2 : 0.5), y0 + (along === 'y' ? len / 2 : 0.5));
-      const light = this.add.rectangle(lp.x, lp.y - h - 3, 4, 2, 0x7dffb0).setDepth(DEPTH.EMISSIVE);
+      img.setDepth(10 + (horizontal ? (y0 + 1) * T - 0.5 : (y0 + len) * T - 1));
+      const light = horizontal ? this.add.rectangle(p.x + (len * T) / 2, p.y + DOOR_TOP - 1.5, 4, 2, 0x7dffb0) : this.add.rectangle(p.x + T / 2, p.y - 1.5, 2, 3, 0x7dffb0);
+      light.setDepth(DEPTH.EMISSIVE);
       this.doors.set(d.id, { img, light });
     }
 
@@ -414,7 +442,8 @@ export class FacilityScene extends Phaser.Scene {
       // On a touch screen, follow straight away so they stay in view above the sheet.
       st.select({ kind: 'character', id: cf.id }, already || ptr.wasTouch);
     });
-    const ring = this.add.ellipse(sprite.x, sprite.y, 20, 10).setStrokeStyle(1, 0xd8b45a, 1).setVisible(false);
+    const ring = this.add.ellipse(sprite.x, sprite.y, 18, 8).setStrokeStyle(1, 0xd8b45a, 1).setVisible(false);
+    const shadow = this.add.ellipse(sprite.x, sprite.y, 12, 4.5, 0x120c1c, 0.32);
     const name = this.add
       .text(sprite.x, sprite.y + 3, '', { fontFamily: FONT_UI, fontSize: '6px', color: '#e7e1cc', backgroundColor: 'rgba(10,10,8,0.6)', padding: { x: 1, y: 0 } })
       .setOrigin(0.5, 0)
@@ -428,7 +457,7 @@ export class FacilityScene extends Phaser.Scene {
     const thoughtText = this.add.text(0, 0, '', { fontFamily: 'Inter, sans-serif', fontSize: '7px', fontStyle: 'italic', color: '#2a2440', wordWrap: { width: 104 } }).setResolution(5);
     const thought = this.add.container(0, 0, [thoughtBg, thoughtText]).setVisible(false).setDepth(DEPTH.BUBBLES - 1);
     const tile = { x: cf.x + 0.5, y: cf.y + 0.5 };
-    const v: CharView = { id: cf.id, sprite, ring, name, status, bubble, bubbleBg, bubbleText, bubbleTag, bubbleKey: '', thought, thoughtText, thoughtBg, thoughtKey: '', textureKey, from: { ...tile }, to: { ...tile }, tile, frame: cf };
+    const v: CharView = { id: cf.id, sprite, ring, shadow, name, status, bubble, bubbleBg, bubbleText, bubbleTag, bubbleKey: '', thought, thoughtText, thoughtBg, thoughtKey: '', textureKey, from: { ...tile }, to: { ...tile }, tile, frame: cf };
     this.chars.set(cf.id, v);
     this.updateCharDecor(v);
     this.updateSelectionVisuals();
@@ -471,8 +500,10 @@ export class FacilityScene extends Phaser.Scene {
     return key;
   }
 
-  private addSheet(key: string, canvas: HTMLCanvasElement): void {
+  private addSheet(key: string, src: HTMLCanvasElement): void {
     if (this.textures.exists(key)) return;
+    // A second outline ring (one world pixel at the sprite's half scale) so people pop like the furniture.
+    const canvas = outlineSheet(src, src.width / FRAMES_PER_FACING, src.height / FACINGS.length, 1);
     const tex = this.textures.addCanvas(key, canvas)!;
     const fw = canvas.width / FRAMES_PER_FACING;
     const fh = canvas.height / FACINGS.length;
@@ -491,6 +522,7 @@ export class FacilityScene extends Phaser.Scene {
     if (!v) return;
     v.sprite.destroy();
     v.ring.destroy();
+    v.shadow.destroy();
     v.name.destroy();
     v.status.destroy();
     v.bubble.destroy();
@@ -613,14 +645,9 @@ export class FacilityScene extends Phaser.Scene {
       const pp = reach ? iso(v.tile.x + dir[0] * reach, v.tile.y + dir[1] * reach) : p;
       const x = Math.round(pp.x);
       const y = Math.round(pp.y) - (onBed ? 6 : 0);
-      let depth = 10 + pp.y + (reach ? 4 : 0);
-      // In front of a long piece of furniture (south of it, or east of one running north-south)?
-      for (const lo of this.longObjects) {
-        const tx = v.tile.x;
-        const ty = v.tile.y;
-        if ((ty >= lo.y1 - 0.35 && tx > lo.x0 - 0.2 && tx < lo.x1 + 0.2) || (tx >= lo.x1 - 0.35 && ty > lo.y0 - 0.2 && ty < lo.y1 + 0.2)) depth = Math.max(depth, lo.depth + 0.5);
-      }
+      const depth = 10 + pp.y + (reach ? 4 : 0);
       v.sprite.setPosition(x, y).setDepth(depth);
+      v.shadow.setPosition(x, y - 0.5).setDepth(depth - 0.2).setVisible(!onBed);
       v.sprite.setFrame(`f${row * FRAMES_PER_FACING + col}`);
       v.ring.setPosition(x, y).setDepth(9 + p.y);
       v.name.setPosition(x, y + 3).setDepth(DEPTH.NAMES).setScale(Phaser.Math.Clamp(1.6 / zoom, 0.5, 2));
@@ -645,6 +672,9 @@ export class FacilityScene extends Phaser.Scene {
         cam.centerOn(cam.midPoint.x + (tx - cam.midPoint.x) * 0.15, cam.midPoint.y + (ty - cam.midPoint.y) * 0.15);
       }
     }
+    // Room name plates keep a readable size whatever the zoom.
+    const ps = Phaser.Math.Clamp(1.4 / zoom, 0.5, 1.5);
+    for (const p of this.plates) p.setScale(ps);
     if (this.glowRoom && !cine) this.drawRoomGlow(time);
     this.updateRoof();
     this.drawLighting(time);
@@ -698,7 +728,7 @@ export class FacilityScene extends Phaser.Scene {
   private updateRoof(): void {
     const vis = useStore.getState().visuals;
     const cam = this.cameras.main;
-    const span = Math.min(cam.width, cam.height) / (cam.zoom * ISO_SPAN_PX);
+    const span = Math.min(cam.width, cam.height) / (cam.zoom * SPAN_PX);
     const mode = this.wall?.active ? (vis.building === 'exterior' ? 'exterior' : 'cutaway') : vis.building;
     let target: number;
     if (mode === 'cutaway' || mode === 'interior') target = 0;
@@ -709,11 +739,6 @@ export class FacilityScene extends Phaser.Scene {
     if (Math.abs(target - this.roofAlpha) < 0.01) this.roofAlpha = target;
     for (const r of this.roof) r.setAlpha(this.roofAlpha).setVisible(this.roofAlpha > 0.01);
 
-    const interior = mode === 'interior';
-    this.openImg?.setVisible(interior);
-    this.cutawayImg?.setVisible(!interior);
-    for (const d of this.doors.values()) d.img.setVisible(!interior);
-    for (const f of this.front) f.setAlpha(interior ? 0.3 : 1);
 
     // Dynamic view: follow the focus with the x-ray opening.
     const dyn = mode === 'dynamic' && !!this.hole.out;
@@ -727,10 +752,10 @@ export class FacilityScene extends Phaser.Scene {
       if (sel?.kind === 'room') {
         const room = this.facility?.rooms.find((r) => r.id === sel.id);
         if (room) {
-          const b = isoBounds(room.bounds);
+          const b = tileBounds(room.bounds);
           fx = b.x + b.w / 2;
-          fy = b.y + b.h / 2 - 12;
-          rx = Math.max(b.w * 0.62, 90);
+          fy = b.y + b.h / 2 - ROOF_H / 2;
+          rx = Math.max(b.w * 0.68, 90);
         }
       } else if (sel?.kind === 'character') {
         const v = this.chars.get(sel.id);
@@ -744,7 +769,7 @@ export class FacilityScene extends Phaser.Scene {
       this.hole.x += (fx - this.hole.x) * k;
       this.hole.y += (fy - this.hole.y) * k;
       this.hole.rx += (rx - this.hole.rx) * k;
-      this.hole.ry = this.hole.rx * 0.62;
+      this.hole.ry = this.hole.rx * 0.74;
       this.hole.mask!.setPosition(this.hole.x, this.hole.y).setDisplaySize(this.hole.rx * 2, this.hole.ry * 2);
     }
     if (dyn !== this.hole.applied) {
@@ -788,11 +813,11 @@ export class FacilityScene extends Phaser.Scene {
 
     for (const l of lighting.sources) {
       const small = l.kind === 'object' || l.kind === 'fixture';
-      const d = l.radius * HW * (small ? 2.6 : 2.0);
+      const d = l.radius * T * (small ? 2.6 : 2.0);
       const base = small ? 0.28 : l.kind === 'site' ? 0.16 : 0.08;
       const p = iso(l.x, l.y);
-      const lift = l.kind === 'room' || l.kind === 'hall' ? WALL_H * 0.5 : l.kind === 'site' ? 18 : 6;
-      const g = this.add.image(p.x, p.y - lift, this.tintedLight(l.color)).setBlendMode(Phaser.BlendModes.ADD).setDisplaySize(d, d * 0.62).setAlpha(0).setDepth(DEPTH.GLOW);
+      const lift = l.kind === 'site' ? 14 : small ? 6 : 0;
+      const g = this.add.image(p.x, p.y - lift, this.tintedLight(l.color)).setBlendMode(Phaser.BlendModes.ADD).setDisplaySize(d, d * 0.86).setAlpha(0).setDepth(DEPTH.GLOW);
       g.setData('base', base * l.intensity);
       this.glow.push(g);
     }
@@ -801,9 +826,9 @@ export class FacilityScene extends Phaser.Scene {
     for (const h of facility.hallways)
       h.lights.forEach((l, i) => {
         if (i % 2) return;
-        const d = l.radius * HW * 2.2;
+        const d = l.radius * T * 2.2;
         const p = iso(l.x, l.y);
-        this.emergencyGlow.push(this.add.image(p.x, p.y - WALL_H * 0.6, red).setBlendMode(Phaser.BlendModes.ADD).setDisplaySize(d, d * 0.62).setAlpha(0).setDepth(DEPTH.GLOW));
+        this.emergencyGlow.push(this.add.image(p.x, p.y, red).setBlendMode(Phaser.BlendModes.ADD).setDisplaySize(d, d * 0.86).setAlpha(0).setDepth(DEPTH.GLOW));
       });
 
     // Dust motes in every room, laid in tile space through an iso group.
@@ -870,17 +895,21 @@ export class FacilityScene extends Phaser.Scene {
       const g = this.glow[i];
       const l = lighting.sources[i];
       const indoor = l.kind !== 'site';
-      g.setAlpha(Math.min(1, (g.getData('base') as number) * lighting.level[i]) * (indoor ? seen(g) : 1));
+      // Ceiling lamps only halo when it is dark enough to notice them.
+      const ceiling = l.kind === 'room' || l.kind === 'hall' ? 0.15 + 0.85 * (1 - daylight) : 1;
+      g.setAlpha(Math.min(1, (g.getData('base') as number) * lighting.level[i] * ceiling) * (indoor ? seen(g) : 1));
     }
     const pulses = lighting.emergencyGlows(time);
     this.emergencyGlow.forEach((g, i) => g.setAlpha(pulses[i] ? 0.35 * pulses[i].alpha * seen(g) : 0));
     for (const o of this.staticLayer) {
       if (!(o instanceof Phaser.GameObjects.Image)) continue;
       // Furniture glow sits under the exterior: show it where the interior shows.
-      if (o.getData('emissive')) o.setAlpha((blackout ? 0.3 : 0.88) * (this.hole.on ? seen({ x: o.x + o.width / 2, y: o.y + o.height / 2 }) : inside));
+      // Screens glow softly by day (the room is bright) and strongly after dark.
+      const em = blackout ? 0.3 : 0.4 + 0.45 * (1 - daylight);
+      if (o.getData('emissive')) o.setAlpha(em * (this.hole.on ? seen({ x: o.x + o.width / 2, y: o.y + o.height / 2 }) : inside));
       else if (o.getData('night')) o.setAlpha(nightA * 0.9);
     }
-    this.cutawayEm?.setAlpha((blackout ? 0.3 : 0.88) * (this.hole.on ? 1 : inside));
+    this.cutawayEm?.setAlpha((blackout ? 0.3 : 0.4 + 0.45 * (1 - daylight)) * (this.hole.on ? 1 : inside));
     for (const r of this.roofNight) r.setAlpha(nightA * this.roofAlpha * (blackout ? 0.2 : 1));
     for (const r of this.roofGlow) r.setAlpha(this.roofAlpha * (blackout ? 0.15 : 0.45 + 0.55 * nightA));
     // The roof and facades stand above the lightmap (which lights the rooms beneath them), so the
@@ -889,7 +918,7 @@ export class FacilityScene extends Phaser.Scene {
       const sky = skyAt(((((f?.simMinutes ?? 480) % 1440) + 1440) % 1440) / 60).rgb;
       const k = 1.02;
       const tint = (Math.min(255, Math.round(sky[0] * k)) << 16) | (Math.min(255, Math.round(sky[1] * k)) << 8) | Math.min(255, Math.round(sky[2] * k));
-      for (const r of [...this.roof, ...this.front]) r.setTint(blackout ? 0x6a7088 : tint);
+      for (const r of this.roof) r.setTint(blackout ? 0x6a7088 : tint);
     }
 
     const vis = useStore.getState().visuals;
@@ -1174,7 +1203,7 @@ export class FacilityScene extends Phaser.Scene {
       const pts = [iso(x, y), iso(x + w, y), iso(x, y + h), iso(x + w, y + h)];
       const minX = Math.min(...pts.map((p) => p.x));
       const maxX = Math.max(...pts.map((p) => p.x));
-      const minY = Math.min(...pts.map((p) => p.y)) - WALL_H * 0.6;
+      const minY = Math.min(...pts.map((p) => p.y)) - FACE_H;
       const maxY = Math.max(...pts.map((p) => p.y));
       const zoom = Phaser.Math.Clamp(Math.min((free.w * 0.88) / (maxX - minX), (free.h * 0.86) / (maxY - minY)), this.minZoom(), 5);
       const cx = (minX + maxX) / 2;
@@ -1194,7 +1223,7 @@ export class FacilityScene extends Phaser.Scene {
   private poseFromCamera(): CamPose {
     const cam = this.cameras.main;
     const t = fromIso(cam.midPoint.x, cam.midPoint.y);
-    return { x: t.x, y: t.y, span: Math.min(cam.width, cam.height) / (cam.zoom * ISO_SPAN_PX), pitch: 0, roll: 0 };
+    return { x: t.x, y: t.y, span: Math.min(cam.width, cam.height) / (cam.zoom * SPAN_PX), pitch: 0, roll: 0 };
   }
 
   /** Is any keyboard focus in a text field? Then camera keys are for typing. */
@@ -1215,9 +1244,9 @@ export class FacilityScene extends Phaser.Scene {
     const zoom = (down('X') ? 1 : 0) - (down('Z') ? 1 : 0);
     if (!fwd && !side && !zoom) return;
     const speed = pose.span * 0.6 * dt;
-    // Screen up on the ground is north-west (-1, -1); screen right is north-east (1, -1).
-    pose.x += (-fwd + side) * speed * 0.7071;
-    pose.y += (-fwd - side) * speed * 0.7071;
+    // Screen up is north (-y), screen right is east (+x).
+    pose.x += side * speed;
+    pose.y -= fwd * speed;
     pose.span = clamp(pose.span * Math.exp(zoom * 1.1 * dt), SPAN_MIN, SPAN_MAX);
     pose.roll = 0;
     pose.pitch = 0;
@@ -1285,17 +1314,17 @@ export class FacilityScene extends Phaser.Scene {
   }
 
   /**
-   * Isometric art is drawn for one angle, so shots keep their position and framing but not their
-   * roll or tilt; the depth comes from the art itself.
+   * Frame a shot. The art faces the camera, so shots tilt (the perspective pass leans the map back
+   * like a crane shot) and take only a slight dutch roll; a full turn would show the walls sideways.
    */
   private applyPose(pose: CamPose, focus: boolean): void {
     const cam = this.cameras.main;
-    cam.setZoom(Math.min(cam.width, cam.height) / (pose.span * ISO_SPAN_PX));
-    cam.setRotation(0);
+    cam.setZoom(Math.min(cam.width, cam.height) / (pose.span * SPAN_PX));
+    cam.setRotation(clamp(pose.roll, -0.08, 0.08));
     const p = iso(pose.x, pose.y);
     cam.centerOn(p.x, p.y);
     if (this.perspective) {
-      this.perspective.pitch = 0;
+      this.perspective.pitch = clamp(pose.pitch, 0, 0.6);
       this.perspective.depthK = 1;
       this.perspective.focus = focus ? 1 : 0;
     }
@@ -1328,8 +1357,7 @@ export class FacilityScene extends Phaser.Scene {
   /** Called from React to centre the camera on a room or character. */
   focus(target: { x: number; y: number }, zoom?: number): void {
     const cam = this.cameras.main;
-    // Callers give zooms in the old top-down scale (16 px tiles); isometric tiles are wider.
-    if (zoom) cam.zoomTo(zoom * 0.6, 300);
+    if (zoom) cam.zoomTo(zoom, 300);
     const p = iso(target.x + 0.5, target.y + 0.5);
     cam.pan(p.x, p.y, 350, 'Sine.easeInOut');
   }

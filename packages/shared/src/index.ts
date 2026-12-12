@@ -7,6 +7,7 @@ export * from './types/ai';
 export * from './facility/layout';
 export * from './facility/build';
 export * from './facility/site';
+export * from './facility/decor';
 export * from './seed/characters';
 export * from './seed/templates';
 export * from './seed/world';

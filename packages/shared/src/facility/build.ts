@@ -2,6 +2,7 @@ import type { Rect, Vec2 } from '../types/core';
 import type { Door, Facility, FacilityFloor, FacilityObject, Hallway, LightDef, Room, SurveillanceCamera } from '../types/facility';
 import { TILE } from '../types/facility';
 import { siteCameras } from './site';
+import { withDecor } from './decor';
 import {
   DOOR_DEFS,
   FLOOR_ID,
@@ -207,7 +208,7 @@ export function buildFacility(): Facility {
   cameras.push(...siteCameras());
 
   const floor: FacilityFloor = { id: FLOOR_ID, name: FLOOR_NAME, level: -3, width: W, height: H, tiles, areas };
-  return { floors: [floor], rooms, hallways, doors, objects, cameras };
+  return withDecor({ floors: [floor], rooms, hallways, doors, objects, cameras });
 }
 
 // ---------- Query helpers (pure, used by engine, renderer and tests) ----------

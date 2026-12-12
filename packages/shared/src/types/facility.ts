@@ -173,7 +173,19 @@ export type FacilityObjectType =
   | 'coffee-table'
   | 'mini-bar'
   | 'server-rack'
-  | 'floor-lamp';
+  | 'floor-lamp'
+  // Set dressing added along the walls (facility/decor.ts): fills the rooms, never used by anyone.
+  | 'shelf'
+  | 'cabinet'
+  | 'boxes'
+  | 'bin'
+  | 'printer'
+  | 'lab-bench'
+  | 'equipment-rack'
+  | 'specimen-tank'
+  | 'side-table'
+  | 'wardrobe'
+  | 'workstation';
 
 export interface InteractionSpot {
   /** Tile the character stands on (must be walkable). */

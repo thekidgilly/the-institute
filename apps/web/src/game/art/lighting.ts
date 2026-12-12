@@ -48,7 +48,8 @@ export interface LightingMood {
 /** Lightmap texels per world pixel: 1/8 (half a tile), smoothed when drawn. */
 export const LIGHTMAP_SCALE = 8;
 
-const INTERIOR = { day: [64, 68, 84], night: [36, 40, 58], blackout: [24, 20, 30] } as const;
+/** The building's own ambient light: bright and even by day (rooms read cleanly), dimmer at night so lamps pool. */
+const INTERIOR = { day: [224, 224, 230], night: [104, 108, 140], blackout: [30, 26, 40] } as const;
 
 /** Sky colour through the day: [hour, r, g, b]. */
 const SKY: [number, number, number, number][] = [
@@ -242,9 +243,11 @@ export class FacilityLighting {
         for (const c of l.clip) ctx.rect(this.lx(c.x), this.ly(c.y), c.w * tpx, c.h * tpx);
         ctx.clip();
       }
-      ctx.globalAlpha = Math.min(1, l.intensity * k * 0.82);
+      const big = l.kind === 'room' || l.kind === 'hall';
+      const a = big ? 0.16 + 0.45 * dark : 0.82;
+      ctx.globalAlpha = Math.min(1, l.intensity * k * a);
       ctx.drawImage(b, cx - r, cy - r, r * 2, r * 2);
-      ctx.globalAlpha = Math.min(1, l.intensity * k * 0.42);
+      ctx.globalAlpha = Math.min(1, l.intensity * k * a * 0.5);
       ctx.drawImage(b, cx - r * 0.45, cy - r * 0.45, r * 0.9, r * 0.9);
       ctx.restore();
     };
@@ -265,7 +268,6 @@ export class FacilityLighting {
           else if (l.kind === 'room') k *= 0.72;
           else if (l.kind === 'hall') k *= 0.62;
         }
-        if (l.kind === 'hall') k *= 1.4;
         if (alarm && l.kind !== 'object' && !l.outdoor) k *= 0.62;
       }
       if (l.outdoor) k *= lampsOn;
