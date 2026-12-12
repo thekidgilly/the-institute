@@ -1,3 +1,4 @@
+import type { CatalogItem } from '../editor/catalog';
 /**
  * The map editor's hands on the map: a ghost of the piece being placed (green when it fits, red
  * with the reason when it does not), picking and dragging furniture, and painting walls. Every
@@ -167,6 +168,17 @@ export class MapEditor {
   }
 
   /** Remove, nudge or duplicate the selected piece (keyboard and panel buttons). */
+  /** Swap the selected piece for a library piece at the same spot (put back if the new one does not fit). */
+  async replaceSelected(it: CatalogItem): Promise<void> {
+    const st = useEditor.getState();
+    const o = st.selectedId ? this.host.facility()?.objects.find((x) => x.id === st.selectedId) : null;
+    if (!o) return;
+    if (!(await this.send({ op: 'remove', id: o.id }))) return;
+    const ok = await this.send({ op: 'add', object: { type: it.type, x: o.x, y: o.y, w: it.w, h: it.h, variant: it.variant, sprite: it.sprite, label: it.licensed ? it.name : undefined } });
+    if (!ok) await this.send({ op: 'add', object: { type: o.type, x: o.x, y: o.y, w: o.w, h: o.h, variant: o.variant, sprite: o.sprite, label: o.label, blocking: o.blocking } });
+    st.select(null);
+  }
+
   removeSelected(): void {
     const id = useEditor.getState().selectedId;
     if (id) void this.send({ op: 'remove', id }).then((ok) => ok && useEditor.getState().select(null));

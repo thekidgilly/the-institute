@@ -73,8 +73,10 @@ function Selected() {
   const objects = useStore((s) => s.world?.facility.objects);
   const rooms = useStore((s) => s.world?.facility.rooms);
   const pick = useEditor((s) => s.pick);
+  const replacing = useEditor((s) => s.replacing);
+  const setReplacing = useEditor((s) => s.setReplacing);
   const o = id ? objects?.find((x) => x.id === id) : undefined;
-  if (!o) return <p className="muted small">Nothing selected. Use Select & move, then tap a piece on the map. Drag it to move it; arrow keys nudge it; Delete removes it.</p>;
+  if (!o) return <p className="muted small">Nothing selected. With Select & move on, tap a piece on the map, then move it (drag or arrows), Replace it or Delete it.</p>;
   const ed = getScene()?.mapEditor;
   const name = o.label ?? o.type.replace(/-/g, ' ');
   const room = rooms?.find((r) => r.id === o.roomId)?.name ?? 'Corridor';
@@ -101,10 +103,14 @@ function Selected() {
         <button className="btn" onClick={() => pick({ id: `dup-${o.id}`, name, category: 'Decor & plants', type: o.type, w: o.w, h: o.h, variant: o.variant, sprite: o.sprite, licensed: o.type === 'prop' })}>
           Duplicate
         </button>
+        <button className={`btn ${replacing ? 'on' : ''}`} onClick={() => setReplacing(!replacing)}>
+          Replace
+        </button>
         <button className="btn danger" onClick={() => ed?.removeSelected()}>
           Delete
         </button>
       </div>
+      {replacing && <p className="small">Now tap a piece in the library below to put it here instead.</p>}
     </div>
   );
 }
@@ -123,7 +129,7 @@ export function EditorSection() {
   }, []);
 
   return (
-    <>
+    <div className="editor-body">
       <p className="muted small">
         Edit the map: place pieces from the library, drag furniture, build walls. Changes save with the facility and people use the new furniture. Every change can be undone.
       </p>
@@ -158,13 +164,13 @@ export function EditorSection() {
       </div>
       <div className="lib-grid">
         {shown.map((it) => (
-          <button key={it.id} className={`lib-item ${ed.item?.id === it.id ? 'on' : ''}`} onClick={() => ed.pick(ed.item?.id === it.id ? null : it)} title={`${it.name} · ${it.w}×${it.h} tiles`}>
+          <button key={it.id} className={`lib-item ${ed.item?.id === it.id ? 'on' : ''}`} onClick={() => (ed.replacing && ed.selectedId ? void getScene()?.mapEditor?.replaceSelected(it) : ed.pick(ed.item?.id === it.id ? null : it))} title={`${it.name} · ${it.w}×${it.h} tiles`}>
             <img src={thumbOf(it)} alt="" />
             <span>{it.name}</span>
           </button>
         ))}
       </div>
       {!items.some((i) => i.licensed) && <p className="muted small">The licensed art pieces appear in builds that include the licensed art pack.</p>}
-    </>
+    </div>
   );
 }

@@ -579,3 +579,9 @@ html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%
 .lib-item span { font-size: 10.5px; line-height: 1.2; text-align: center; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .lib-item.on { border-color: var(--amber-2); box-shadow: 0 0 0 1px var(--amber-2) inset; color: var(--amber-2); }
 .lib-item:hover { border-color: var(--text-2); }
+
+/* Build on a phone: a short bottom sheet so the map stays visible and pieces can be tapped. */
+@media (max-width: 760px), (max-height: 520px) {
+  .panel:has(.editor-body) { top: auto !important; bottom: var(--tabbar, 0px); height: 40%; max-height: 40%; border-top: 1px solid #000; }
+  .editor-body > p.muted:first-child { display: none; }
+}

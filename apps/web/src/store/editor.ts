@@ -12,6 +12,8 @@ interface EditorState {
   tool: EditorTool;
   item: CatalogItem | null;
   selectedId: string | null;
+  /** Choosing a library piece swaps out the selected piece instead of placing a new one. */
+  replacing: boolean;
   /** Last problem shown under the pointer (why a placement is not allowed). */
   hint: string;
   setActive(on: boolean): void;
@@ -19,6 +21,7 @@ interface EditorState {
   pick(item: CatalogItem | null): void;
   select(id: string | null): void;
   setHint(h: string): void;
+  setReplacing(on: boolean): void;
 }
 
 export const useEditor = create<EditorState>((set) => ({
@@ -26,10 +29,12 @@ export const useEditor = create<EditorState>((set) => ({
   tool: 'select',
   item: null,
   selectedId: null,
+  replacing: false,
   hint: '',
   setActive: (active) => set({ active, selectedId: null, hint: '', ...(active ? {} : { item: null, tool: 'select' as EditorTool }) }),
   setTool: (tool) => set({ tool, ...(tool !== 'place' ? { item: null } : {}), hint: '' }),
   pick: (item) => set({ item, tool: item ? 'place' : 'select', selectedId: null, hint: '' }),
-  select: (selectedId) => set({ selectedId }),
+  select: (selectedId) => set({ selectedId, replacing: false }),
+  setReplacing: (replacing) => set({ replacing }),
   setHint: (hint) => set({ hint }),
 }));
