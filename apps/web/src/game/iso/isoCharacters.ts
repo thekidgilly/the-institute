@@ -13,7 +13,7 @@
  * lie. "down" and "right" show the front (turned slightly toward the way they walk); "up" and
  * "left" show the back.
  */
-import type { CharacterAppearance, CharacterKind, Facing } from '@institute/shared';
+import type { Accessory, CharacterAppearance, CharacterKind, Facing } from '@institute/shared';
 import { hash, hexToRgb, shade } from '../art/palette';
 import { PixelBuffer, rgb, type RGB } from '../art/pixelBuffer';
 
@@ -766,12 +766,14 @@ export function drawIsoCharacterSheet(a: CharacterAppearance, kind: CharacterKin
   const buf = new PixelBuffer(CW * ISO_FRAMES, CH * ISO_FACINGS.length);
   const row = (f: Facing) => ISO_FACINGS.indexOf(f) * CH;
   for (let p = 0; p < ISO_FRAMES; p++) {
-    const front = p === POSE.lie ? lying(figure(a, kind, false, POSE.stand)) : figure(a, kind, false, p);
-    const back = p === POSE.lie ? lying(figure(a, kind, true, POSE.stand)) : figure(a, kind, true, p);
+    // Chibi figures (reference sprite sheet): front, true profile and back views.
+    const front = p === POSE.lie ? lying(chibi(a, kind, 'front', POSE.stand)) : chibi(a, kind, 'front', p);
+    const back = p === POSE.lie ? lying(chibi(a, kind, 'back', POSE.stand)) : chibi(a, kind, 'back', p);
+    const prof = p === POSE.lie ? front : chibi(a, kind, 'side', p);
     blit(buf, front, p * CW, row('down'), false);
-    blit(buf, front, p * CW, row('right'), true);
+    blit(buf, prof, p * CW, row('right'), false);
     blit(buf, back, p * CW, row('up'), false);
-    blit(buf, back, p * CW, row('left'), true);
+    blit(buf, prof, p * CW, row('left'), true);
   }
   const c = document.createElement('canvas');
   c.width = buf.w;
@@ -792,4 +794,583 @@ export function characterPreview(a: CharacterAppearance, kind: CharacterKind, fa
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(sheet, pose * CW, ISO_FACINGS.indexOf(facing) * CH, CW, CH, 0, 0, c.width, c.height);
   return c.toDataURL();
+}
+
+// =====================================================================================
+// Chibi figures in the style of Mike's reference sprite sheet: a big head (about 40% of the
+// height) with large dark eyes and a shaded hair mass, a compact padded body, short legs and
+// chunky shoes; three to four tones per material, folds and seams, and a soft dark outline
+// tinted by whatever it surrounds. Real side views (profile, walking stride) and back views.
+// =====================================================================================
+
+type View = 'front' | 'side' | 'back';
+
+const EYE_DARK = rgb('#2a1c18');
+const IRIS = rgb('#4a3226');
+const IRIS_LO = rgb('#6a4630');
+const SCLERA = rgb('#efe8df');
+const SHINE = rgb('#ffffff');
+const MOUTH = rgb('#8c4a44');
+const LINE = rgb('#1c1922');
+
+const mixRgb = (a: RGB, b: RGB, t: number): RGB => [Math.round(a[0] + (b[0] - a[0]) * t), Math.round(a[1] + (b[1] - a[1]) * t), Math.round(a[2] + (b[2] - a[2]) * t)];
+
+/** Ramp tone for a pixel of a rounded mass lit from the upper left. u, v in 0..1 across it. */
+function lit(r: Ramp, u: number, v: number, n = 0): RGB {
+  const d = u * 0.65 + v * 0.55 + n;
+  return r[d < 0.32 ? 3 : d < 0.72 ? 2 : d < 0.98 ? 1 : 0];
+}
+
+function chibi(a: CharacterAppearance, kind: CharacterKind, view: View, pose: number): Cell {
+  void kind;
+  const c = new Cell();
+  const K = kitOf(a);
+  const B = bodyOf(a);
+  const walkA = pose === POSE.stepA;
+  const walkB = pose === POSE.stepB;
+  const sit = pose === POSE.sit;
+  const bob = walkA || walkB ? -1 : pose === POSE.breathe ? 1 : 0;
+  const drop = sit ? 6 : 0;
+  const has = (x: Accessory) => a.accessories.includes(x);
+
+  const HT = 7 + bob + drop; // head top
+  const HB = 30 + bob + drop; // head bottom (chin)
+  const HW = 12; // head half width
+  const TT = HB - 2; // torso top (under the chin)
+  const TB = 47 + drop; // torso bottom (hips)
+  const SHOE = 59; // shoe top
+  const th = B.fem ? [7, 8, 9][['slim', 'average', 'broad'].indexOf(a.build ?? 'average')] : [8, 9, 10][['slim', 'average', 'broad'].indexOf(a.build ?? 'average')];
+  const side = view === 'side';
+  const back = view === 'back';
+  const ey = HT + 13;
+  const seed = a.clothingColor.length * 13;
+
+  const sleeve = K.coat && a.clothing !== 'security' ? K.coat : K.top;
+  const legR = K.legsBare ? K.skin : K.pants;
+  const long = a.hairStyle === 'long' || a.hairStyle === 'braids';
+
+  // ------------------------------------------------ hair behind the body (long styles)
+  if (long && !side) {
+    const x0 = CX - HW + (back ? 0 : -1);
+    const x1 = CX + HW - (back ? 0 : -1);
+    for (let y = HT + 10; y < TT + 12; y++) {
+      const v = (y - HT) / 30;
+      for (let x = x0; x <= x1; x++) {
+        if (!back && x > CX - HW + 3 && x < CX + HW - 3) continue;
+        c.set(x, y, lit(K.hair, (x - x0) / (x1 - x0), v, a.hairStyle === 'braids' && (y - HT) % 4 === 0 ? 0.3 : 0));
+      }
+    }
+  }
+  if (long && side) {
+    for (let y = HT + 8; y < TT + 11; y++) for (let x = CX - HW; x < CX - 2; x++) c.set(x, y, lit(K.hair, (x - CX + HW) / 10, (y - HT) / 30));
+  }
+
+  // ------------------------------------------------ legs and shoes
+  const shoeR = K.shoe;
+  const drawShoe = (x0: number, w: number, top: number, dir: number) => {
+    // dir: 0 front, 1 pointing right (side), -1 heel (back)
+    for (let y = top; y <= FOOT_Y; y++) {
+      const t = (y - top) / Math.max(1, FOOT_Y - top);
+      const ext = dir === 1 ? (y >= top + 2 ? 3 : 1) : 0;
+      for (let x = x0 - (dir === 0 && t > 0.4 ? 1 : 0); x <= x0 + w - 1 + ext + (dir === 0 && t > 0.4 ? 0 : 0); x++) {
+        const u = (x - x0) / (w + ext);
+        let col = lit(shoeR, u, t * 0.8);
+        if (y === FOOT_Y) col = K.shoes === 'sneakers' ? rgb('#9e9a90') : shoeR[0];
+        else if (y === top && K.shoes === 'boots') col = shoeR[1];
+        c.set(x, y, col);
+      }
+    }
+    if (K.shoes === 'sneakers') for (let x = x0; x < x0 + w; x++) c.set(x, FOOT_Y - 2, K.accent[2]);
+    if (K.shoes === 'boots' && dir !== -1) for (let y = top + 1; y < FOOT_Y - 2; y += 2) c.set(x0 + Math.floor(w / 2), y, shoeR[3]);
+    if (dir === 0) c.set(x0 + 1, FOOT_Y - 3, shoeR[3]);
+  };
+  const shoeTop = K.shoes === 'boots' ? 58 : K.shoes === 'slippers' ? 62 : SHOE + 1;
+
+  if (!side) {
+    const legs: [number, number][] = [
+      [CX - 6, CX - 1],
+      [CX + 1, CX + 6],
+    ];
+    if (sit) {
+      for (let y = TB; y < TB + 3; y++) for (let x = CX - 7; x <= CX + 7; x++) c.set(x, y, lit(legR, (x - CX + 7) / 14, 0.1));
+      legs.forEach(([x0, x1]) => {
+        for (let y = TB + 3; y < shoeTop; y++) for (let x = x0; x <= x1; x++) c.set(x, y, lit(legR, (x - x0) / 6, 0.5));
+        drawShoe(x0, x1 - x0 + 1, shoeTop, back ? -1 : 0);
+      });
+    } else {
+      legs.forEach(([x0, x1], i) => {
+        const lift = (walkA && i === 0) || (walkB && i === 1) ? 2 : 0;
+        for (let y = TB - 1; y < shoeTop - lift; y++)
+          for (let x = x0; x <= x1; x++) {
+            let col = lit(legR, (x - x0) / 6, (y - TB) / 14);
+            // Inside seam and a knee crease.
+            if ((i === 0 && x === x1) || (i === 1 && x === x0)) col = legR[1];
+            if (!K.legsBare && y === TB + 6 - lift && (x === x0 + 2 || x === x0 + 3)) col = legR[1];
+            c.set(x, y, col);
+          }
+        // Hem of the trousers.
+        if (!K.legsBare) for (let x = x0; x <= x1; x++) c.set(x, shoeTop - lift - 1, legR[1]);
+        drawShoe(x0, x1 - x0 + 1, shoeTop - lift, back ? -1 : 0);
+      });
+      // Crotch shadow.
+      for (let y = TB - 1; y < TB + 3; y++) c.set(CX, y, legR[0]);
+    }
+  } else {
+    // Profile: legs in stride, the far leg darker.
+    const stride = walkA ? 4 : walkB ? -4 : 0;
+    const legPair: [number, boolean][] = sit
+      ? []
+      : [
+          [-stride, true],
+          [stride, false],
+        ];
+    if (sit) {
+      for (let y = TB - 2; y < TB + 2; y++) for (let x = CX - 4; x <= CX + 6; x++) c.set(x, y, lit(legR, 0.3, (y - TB + 2) / 4));
+      for (let y = TB + 2; y < shoeTop; y++) for (let x = CX + 2; x <= CX + 6; x++) c.set(x, y, lit(legR, (x - CX - 2) / 5, 0.5));
+      drawShoe(CX + 2, 5, shoeTop, 1);
+    }
+    for (const [dx, far] of legPair) {
+      for (let y = TB - 1; y < shoeTop; y++) {
+        const t = (y - TB + 1) / (shoeTop - TB + 1);
+        const off = Math.round(dx * t);
+        for (let x = CX - 3 + off; x <= CX + 2 + off; x++) {
+          let col = lit(legR, (x - CX + 3 - off) / 6, t);
+          if (far) col = mixRgb(col, legR[0], 0.45);
+          c.set(x, y, col);
+        }
+      }
+      if (!K.legsBare) for (let x = CX - 3 + dx; x <= CX + 2 + dx; x++) c.set(x, shoeTop - 1, far ? legR[0] : legR[1]);
+      drawShoe(CX - 3 + dx, 6, shoeTop, 1);
+      if (far) for (let y = shoeTop; y <= FOOT_Y; y++) for (let x = CX - 3 + dx; x <= CX + 5 + dx; x++) if (c.has(x, y)) c.set(x, y, mixRgb(shoeR[1], shoeR[0], 0.5));
+    }
+  }
+
+  // ------------------------------------------------ skirts and long coat tails (behind the arms, over the legs)
+  const tail = a.clothing === 'lab-coat' ? 8 : a.clothing === 'dress' ? 7 : a.clothing === 'gown' ? 6 : 0;
+  if (tail) {
+    const R = a.clothing === 'lab-coat' ? K.coat! : K.top;
+    for (let y = TB - 2; y < TB + tail; y++) {
+      const flare = Math.floor((y - TB + 2) / 3);
+      const x0 = side ? CX - 6 - flare : CX - th - flare;
+      const x1 = side ? CX + 5 + (a.clothing === 'lab-coat' ? 0 : flare) : CX + th + flare;
+      for (let x = x0; x <= x1; x++) {
+        // The lab coat hangs open at the front.
+        if (a.clothing === 'lab-coat' && view === 'front' && Math.abs(x - CX) < 2 + flare) continue;
+        let col = lit(R, (x - x0) / Math.max(1, x1 - x0), 0.3 + (y - TB) / 20);
+        if (y === TB + tail - 1) col = R[1];
+        if (a.clothing === 'lab-coat' && back && x === CX && y > TB + 1) col = R[0]; // back vent
+        if ((x - x0) % 5 === 4 && y > TB) col = mixRgb(col, R[1], 0.6); // folds
+        c.set(x, y, col);
+      }
+    }
+  }
+
+  // ------------------------------------------------ torso
+  const tw = side ? 6 : th;
+  for (let y = TT; y < TB; y++) {
+    const round = y === TT ? 3 : y === TT + 1 ? 1 : 0;
+    const half = tw - round + (B.fem && y > TB - 6 && !side ? 1 : 0);
+    const x0 = side ? CX - half : CX - half;
+    const x1 = side ? CX + half - 1 : CX + half;
+    for (let x = x0; x <= x1; x++) {
+      let col = lit(K.top, (x - x0) / Math.max(1, x1 - x0), (y - TT) / (TB - TT) * 0.8, hash(x >> 1, y >> 1, seed) > 0.93 ? 0.25 : 0);
+      // Padded jackets and hoodies: quilted rows, like the reference.
+      if ((a.clothing === 'hoodie' || a.clothing === 'uniform') && (y - TT) % 4 === 3) col = K.top[1];
+      c.set(x, y, col);
+    }
+  }
+  // Coat or vest over the top.
+  if (K.coat) {
+    for (let y = TT; y < TB; y++) {
+      const round = y === TT ? 3 : y === TT + 1 ? 1 : 0;
+      const half = tw - round;
+      const open = back || side ? -1 : y < TT + 6 ? 4 - Math.floor((y - TT) / 2) : a.clothing === 'security' ? 3 : 1;
+      for (let x = CX - half; x <= CX + half - (side ? 1 : 0); x++) {
+        if (open >= 0 && Math.abs(x - CX) <= open) continue;
+        let col = lit(K.coat, (x - CX + half) / (2 * half), (y - TT) / 24);
+        if (open >= 0 && Math.abs(x - CX) === open + 1) col = K.coat[3]; // lapel edge
+        if (open >= 0 && Math.abs(x - CX) === open + 2 && y < TT + 7) col = K.coat[1]; // lapel fold
+        c.set(x, y, col);
+      }
+    }
+    if (!back && !side) {
+      // Pockets, and a pen in the chest pocket of a lab coat.
+      if (a.clothing === 'lab-coat') {
+        for (const s of [-1, 1]) {
+          const px = CX + s * 6 - (s < 0 ? 3 : 0);
+          for (let x = px; x < px + 4; x++) c.set(x, TB - 5, K.coat[1]);
+          c.set(px, TB - 4, K.coat[1]);
+          c.set(px + 3, TB - 4, K.coat[1]);
+        }
+        c.set(CX - 6, TT + 7, K.accent[2]);
+        c.set(CX - 6, TT + 8, K.accent[1]);
+      }
+      if (a.clothing === 'suit' || has('tie')) for (let y = TT + 1; y < TT + 11; y++) for (let x = CX - (y > TT + 3 ? 1 : 0); x <= CX + (y > TT + 3 ? 1 : 0); x++) c.set(x, y, y === TT + 1 ? K.accent[1] : lit(K.accent, (x - CX + 1) / 2, 0.4));
+      if (a.clothing === 'security') {
+        for (let y = TT + 5; y < TT + 8; y++) for (let x = CX - 6; x < CX - 3; x++) c.set(x, y, rgb('#e0b84a'));
+        c.set(CX - 5, TT + 6, rgb('#fff2b8'));
+      }
+    }
+  } else if (!back && !side) {
+    switch (a.clothing) {
+      case 'jumpsuit':
+      case 'tracksuit':
+        for (let y = TT + 1; y < TB; y++) c.set(CX, y, K.top[0]);
+        c.set(CX, TT + 4, rgb('#c8ccd2'));
+        for (let x = CX - 3; x <= CX + 3; x++) c.set(x, TT, K.top[3]);
+        break;
+      case 'hoodie':
+        for (const s of [-2, 2]) for (let y = TT + 1; y < TT + 6; y++) c.set(CX + s, y, rgb('#e8e4da'));
+        for (let x = CX - 5; x <= CX + 5; x++) c.set(x, TB - 7, K.top[1]);
+        c.set(CX - 5, TB - 6, K.top[1]);
+        c.set(CX + 5, TB - 6, K.top[1]);
+        break;
+      case 'scrubs':
+        for (let y = TT; y < TT + 4; y++) for (let x = CX - (3 - (y - TT)); x <= CX + (3 - (y - TT)); x++) c.set(x, y, K.skin[2]);
+        c.set(CX + 5, TT + 5, K.top[1]);
+        break;
+      case 'sweater':
+        for (let x = CX - th; x <= CX + th; x++) c.set(x, TB - 2, (x & 1) ? K.top[1] : K.top[2]);
+        for (let x = CX - 3; x <= CX + 3; x++) c.set(x, TT, K.shirt[2]);
+        break;
+      case 'uniform':
+        for (let y = TT + 2; y < TB - 2; y += 3) c.set(CX, y, K.accent[3]);
+        for (const s of [-5, 3]) for (let x = CX + s; x < CX + s + 3; x++) c.set(x, TT + 5, K.top[0]);
+        break;
+      case 'overalls':
+        for (let y = TT + 5; y < TB; y++) for (let x = CX - 5; x <= CX + 5; x++) c.set(x, y, lit(K.pants, (x - CX + 5) / 10, (y - TT) / 20));
+        for (const s of [-4, 4]) for (let y = TT; y < TT + 5; y++) c.set(CX + s, y, K.pants[1]);
+        c.set(CX - 4, TT + 5, rgb('#d8c070'));
+        c.set(CX + 4, TT + 5, rgb('#d8c070'));
+        break;
+      case 'gown':
+        for (let y = TT + 2; y < TB; y += 3) for (let x = CX - th + 2; x < CX + th; x += 4) c.set(x + ((y / 3) & 1) * 2, y, K.top[3]);
+        break;
+    }
+  }
+  if (back && a.clothing === 'hoodie') {
+    // The hood, bunched between the shoulders.
+    for (let y = TT; y < TT + 6; y++) for (let x = CX - 6 + (y - TT) / 2; x <= CX + 6 - (y - TT) / 2; x++) c.set(x, y, lit(K.top, (x - CX + 6) / 12, 0.2 + (y - TT) / 10));
+  }
+  if (K.belt && a.clothing !== 'lab-coat') for (let x = CX - tw; x <= CX + tw - (side ? 1 : 0); x++) c.set(x, TB - 2, x === CX && !back ? rgb('#d8c070') : K.belt[2]);
+  if (has('badge') && !back && !side) {
+    for (let y = TT + 5; y < TT + 8; y++) for (let x = CX + 3; x < CX + 6; x++) c.set(x, y, rgb('#f2f0ea'));
+    c.set(CX + 4, TT + 6, K.accent[1]);
+  }
+  if (has('stethoscope') && !back) {
+    for (let y = TT; y < TT + 7; y++) c.set(CX - 3 + (side ? 2 : 0), y, rgb('#3a3c44'));
+    if (!side) for (let y = TT; y < TT + 5; y++) c.set(CX + 3, y, rgb('#3a3c44'));
+    c.set(CX - 3 + (side ? 2 : 0), TT + 7, rgb('#c8ccd4'));
+  }
+
+  // ------------------------------------------------ arms
+  const hand = K.glove ?? K.skin;
+  const armRows = 12;
+  const drawArm = (x0: number, w: number, swing: number, far: boolean) => {
+    for (let i = 0; i < armRows; i++) {
+      const y = TT + 1 + i;
+      const off = side ? Math.round((swing * i) / armRows) : 0;
+      const short = K.sleevesShort && i > 4;
+      for (let x = x0 + off; x < x0 + off + w; x++) {
+        let col = lit(short ? K.skin : sleeve, (x - x0 - off) / w, i / armRows);
+        if (i === armRows - 1 && !short && !K.glove) col = sleeve[1]; // cuff
+        if (far) col = mixRgb(col, (short ? K.skin : sleeve)[0], 0.4);
+        c.set(x, y, col);
+      }
+    }
+    const hy = TT + 1 + armRows - (side ? 0 : swing);
+    const hx = x0 + (side ? swing : 0);
+    for (let y = hy; y < hy + 3; y++) for (let x = hx; x < hx + w; x++) c.set(x, y, lit(hand, (x - hx) / w, (y - hy) / 3 + 0.2));
+    if (has('wristband') && !far) for (let x = hx; x < hx + w; x++) c.set(x, hy - 1, K.accent[2]);
+  };
+  if (side) {
+    const sw = walkA ? 3 : walkB ? -3 : 0;
+    drawArm(CX - 2, 4, sw, false);
+  } else {
+    const swing = walkA ? 1 : walkB ? -1 : 0;
+    drawArm(CX - tw - 4, 4, back ? -swing : swing, false);
+    drawArm(CX + tw + 1, 4, back ? swing : -swing, false);
+    // A dark line where each arm meets the body, so the arms read as separate shapes.
+    for (let y = TT + 3; y < TT + 1 + armRows; y++) {
+      for (const x of [CX - tw - 1, CX + tw + 1]) {
+        const i = (y * CW + x) * 4;
+        const d = c.b.data;
+        c.set(x, y, mixRgb([d[i], d[i + 1], d[i + 2]], LINE, 0.55));
+      }
+    }
+    if (has('clipboard') && !back) {
+      const bx = CX - tw - 6;
+      for (let y = TT + 7; y < TT + 15; y++) for (let x = bx; x < bx + 5; x++) c.set(x, y, x === bx || y === TT + 7 ? rgb('#7a5434') : rgb('#efebe0'));
+      c.set(bx + 2, TT + 6, rgb('#b8bcc4'));
+      for (let y = TT + 9; y < TT + 14; y += 2) c.set(bx + 2, y, rgb('#8a8e96'));
+    }
+  }
+
+  // ------------------------------------------------ head
+  // A round head: a superellipse, a little fuller at the cheeks and narrowing to the chin.
+  const headRow = (y: number): [number, number] => {
+    const cy = (HT + HB) / 2 - 1;
+    const ry = (HB - HT) / 2 + 0.6;
+    const dy = Math.min(1, Math.abs(y + 0.5 - cy) / ry);
+    let half = HW * Math.pow(1 - Math.pow(dy, 2.3), 1 / 2.3);
+    if (y > cy + ry * 0.35) half -= (y - (cy + ry * 0.35)) * 0.35; // jaw
+    const h = Math.max(2, Math.round(half));
+    return [CX - h, CX + h - 1];
+  };
+  // Chin shadow on the collar.
+  for (let x = CX - 5; x <= CX + 4; x++) if (c.has(x, HB + 1)) c.set(x, HB + 1, mixRgb(c.has(x, HB + 1) ? K.top[0] : K.top[0], LINE, 0.25));
+  for (let y = HT; y <= HB; y++) {
+    const [x0, x1] = headRow(y);
+    for (let x = x0; x <= x1; x++) c.set(x, y, lit(K.skin, (x - x0) / (x1 - x0 + 1), ((y - HT) / (HB - HT)) * 0.7));
+  }
+  // Ears.
+  if (!side) {
+    for (let y = ey - 1; y < ey + 3; y++) {
+      c.set(CX - HW - 1, y, K.skin[1]);
+      c.set(CX + HW, y, K.skin[1]);
+    }
+    if (!back) {
+      c.set(CX - HW, ey, K.skin[0]);
+      c.set(CX + HW - 1, ey, K.skin[0]);
+    }
+  } else {
+    for (let y = ey; y < ey + 4; y++) for (let x = CX - 1; x <= CX + 1; x++) c.set(x, y, y === ey + 1 && x === CX ? K.skin[0] : K.skin[1]);
+  }
+
+  // ------------------------------------------------ face
+  if (!back) {
+    // Eyes like the reference: dark and glossy, a lash line on top, one bright catch-light and a
+    // sliver of white on the outer side.
+    const eye = (x: number, w: number, outerRight: boolean) => {
+      for (let i = 0; i < w; i++) c.set(x + i, ey, EYE_DARK);
+      for (let r = 1; r <= 3; r++)
+        for (let i = 0; i < w; i++) {
+          const outer = outerRight ? i === w - 1 : i === 0;
+          c.set(x + i, ey + r, r === 3 ? (outer ? K.skin[1] : IRIS_LO) : outer && r === 2 ? SCLERA : IRIS);
+        }
+      c.set(x + (outerRight ? 0 : w - 2), ey + 1, SHINE);
+    };
+    const brow = (x: number, w: number, inner: number) => {
+      for (let i = 0; i < w; i++) {
+        let dy = 0;
+        if (a.face === 'stern' && i === inner) dy = 1;
+        if (a.face === 'tired' && i === w - 1 - inner) dy = 1;
+        if (a.face === 'soft' && i > 0 && i < w - 1) dy = -1;
+        c.set(x + i, ey - 2 + dy, K.hair[0]);
+      }
+    };
+    if (side) {
+      const ex = headRow(ey + 1)[1] - 4;
+      eye(ex, 3, true);
+      brow(ex, 3, 0);
+      // Nose bump just past the cheek line, and a small mouth inside the jaw.
+      const nx = headRow(ey + 4)[1] + 1;
+      c.set(nx, ey + 3, K.skin[2]);
+      c.set(nx, ey + 4, K.skin[1]);
+      const mx = headRow(ey + 7)[1] - 2;
+      c.set(mx, ey + 7, MOUTH);
+      c.set(mx + 1, ey + 7, MOUTH);
+    } else {
+      eye(CX - 7, 4, false);
+      eye(CX + 3, 4, true);
+      brow(CX - 7, 4, 3);
+      brow(CX + 3, 4, 0);
+      c.set(CX, ey + 4, K.skin[1]);
+      c.set(CX - 1, ey + 5, K.skin[1]);
+      for (let x = CX - 1; x <= CX + 1; x++) c.set(x, ey + 7, MOUTH);
+      if (a.face === 'soft' || B.fem) {
+        c.set(CX - 2, ey + 6, MOUTH);
+        c.set(CX + 2, ey + 6, MOUTH);
+        const blush = mixRgb(K.skin[2], rgb('#e08a80'), 0.35);
+        for (const bx of [CX - 9, CX - 8, CX + 7, CX + 8]) c.set(bx, ey + 5, blush);
+      }
+      if (a.face === 'tired') for (const bx of [CX - 6, CX - 5, CX + 4, CX + 5]) c.set(bx, ey + 4, K.skin[1]);
+    }
+    // Facial hair.
+    const fh = a.facialHair;
+    const fx0 = side ? CX + 2 : CX - 8;
+    const fx1 = side ? CX + HW - 1 : CX + 7;
+    if (fh === 'mustache' || fh === 'beard' || fh === 'goatee') for (let x = side ? CX + 7 : CX - 3; x <= (side ? CX + 10 : CX + 3); x++) c.set(x, ey + 6, K.hair[1]);
+    if (fh === 'beard')
+      for (let y = ey + 6; y <= HB; y++) {
+        const [x0, x1] = headRow(y);
+        for (let x = Math.max(x0, fx0); x <= Math.min(x1, fx1); x++) {
+          if (!side && y === ey + 7 && Math.abs(x - CX) <= 1) continue;
+          if (y < ey + 8 && Math.abs(x - CX) > 6 - (y - ey - 6)) continue;
+          c.set(x, y, lit(K.hair, (x - x0) / 20, (y - ey) / 10));
+        }
+      }
+    if (fh === 'goatee') for (let y = ey + 8; y <= HB; y++) for (let x = side ? CX + 7 : CX - 2; x <= (side ? CX + 10 : CX + 2); x++) c.set(x, y, K.hair[1]);
+    if (fh === 'stubble')
+      for (let y = ey + 6; y <= HB; y++) {
+        const [x0, x1] = headRow(y);
+        for (let x = Math.max(x0, fx0); x <= Math.min(x1, fx1); x++) if ((x + y) % 2 === 0) c.set(x, y, mixRgb(K.skin[1], K.hair[1], 0.5));
+      }
+    if (has('glasses')) {
+      const frame = rgb('#22222c');
+      const lens = (x: number, w: number) => {
+        for (let i = -1; i <= w; i++) {
+          c.set(x + i, ey - 1, frame);
+          c.set(x + i, ey + 4, frame);
+        }
+        for (let r = 0; r < 4; r++) {
+          c.set(x - 1, ey + r, frame);
+          c.set(x + w, ey + r, frame);
+        }
+      };
+      if (side) {
+        const ex = headRow(ey + 1)[1] - 4;
+        lens(ex, 3);
+        for (let x = CX + 2; x < ex - 1; x++) c.set(x, ey, frame);
+      } else {
+        lens(CX - 7, 4);
+        lens(CX + 3, 4);
+        c.set(CX - 2, ey + 1, frame);
+        c.set(CX - 1, ey + 1, frame);
+        c.set(CX, ey + 1, frame);
+        c.set(CX + 1, ey + 1, frame);
+      }
+    }
+  }
+
+  // ------------------------------------------------ hair
+  paintChibiHair(c, a, K, HT, HB, HW, view, headRow);
+
+  // ------------------------------------------------ headwear
+  if (has('cap')) {
+    for (let y = HT - 1; y < HT + 7; y++) {
+      const [x0, x1] = headRow(Math.max(HT, y));
+      for (let x = x0 - 1; x <= x1 + 1; x++) c.set(x, y, lit(K.accent, (x - x0) / (x1 - x0 + 2), (y - HT + 1) / 9));
+    }
+    if (view === 'front') for (let x = CX - HW + 1; x <= CX + HW - 2; x++) for (let y = HT + 7; y < HT + 9; y++) c.set(x, y, y === HT + 7 ? K.accent[1] : K.accent[0]);
+    if (side) for (let x = CX + 2; x <= CX + HW + 4; x++) for (let y = HT + 6; y < HT + 8; y++) c.set(x, y, y === HT + 6 ? K.accent[2] : K.accent[0]);
+    if (back) for (let x = CX - 3; x <= CX + 3; x++) c.set(x, HT + 6, K.accent[0]);
+  }
+  if (has('headset')) {
+    const band = rgb('#2c2e36');
+    if (!side) {
+      for (let x = CX - HW + 1; x <= CX + HW - 2; x++) c.set(x, HT, band);
+      for (const ex of [CX - HW - 2, CX + HW - 1]) for (let y = ey - 2; y < ey + 4; y++) for (let x = ex; x < ex + 3; x++) c.set(x, y, x === ex + 1 && y === ey ? rgb('#5fd6ff') : band);
+      if (!back) for (let i = 0; i < 6; i++) c.set(CX - HW + 1 + i, ey + 4 + Math.floor(i / 2), band);
+    } else {
+      for (let y = ey - 1; y < ey + 5; y++) for (let x = CX - 2; x <= CX + 1; x++) c.set(x, y, band);
+      for (let i = 0; i < 7; i++) c.set(CX + 2 + i, ey + 5 + Math.floor(i / 3), band);
+    }
+  }
+
+  chibiOutline(c);
+  return c;
+}
+
+function paintChibiHair(c: Cell, a: CharacterAppearance, K: Kit, HT: number, HB: number, HW: number, view: View, headRow: (y: number) => [number, number]): void {
+  const st = a.hairStyle;
+  if (st === 'bald') {
+    // A shine on the scalp.
+    if (view !== 'back') c.set(CX - 5, HT + 2, K.skin[3]);
+    c.set(CX - 4, HT + 2, K.skin[3]);
+    return;
+  }
+  const back = view === 'back';
+  const side = view === 'side';
+  const big = st === 'afro' ? 4 : st === 'curly' ? 2 : 1;
+  const capBottom = st === 'crew' ? HT + 5 : HT + 7;
+  const R = K.hair;
+  const put = (x: number, y: number, extra = 0) => {
+    const u = (x - (CX - HW - big)) / (2 * (HW + big));
+    const v = (y - HT + big) / (HB - HT + big);
+    // Clumps of hair: each lock a slightly different tone, with a dark parting between locks in
+    // the lower half, and a soft highlight band across the crown.
+    const lock = Math.floor((x + (y - HT) * 0.6) / 5);
+    const tone = (hash(lock, 1, 77) - 0.5) * 0.16;
+    const edge = y > HT + 7 && (x + Math.round((y - HT) * 0.6)) % 5 === 0 ? 0.22 : 0;
+    const band = y >= HT && y <= HT + 2 && x > CX - HW + 2 && x < CX + 2 ? -0.35 : 0;
+    c.set(x, y, lit(R, u, v, tone + edge + band + extra));
+  };
+  // Volume above and around the skull.
+  for (let y = HT - big; y <= (back ? HB - 3 : capBottom); y++) {
+    const [x0, x1] = headRow(Math.max(HT, Math.min(HB, y)));
+    let a0 = x0 - (y > HT + 2 ? 1 : 0) - (big > 1 ? big - 1 : 0);
+    let a1 = x1 + (y > HT + 2 ? 1 : 0) + (big > 1 ? big - 1 : 0);
+    if (y < HT) {
+      const k = HT - y;
+      a0 = CX - HW + 3 + k * 2;
+      a1 = CX + HW - 4 - k * 2;
+    }
+    for (let x = a0; x <= a1; x++) {
+      if ((st === 'curly' || st === 'afro') && (y === HT - big || x === a0 || x === a1) && hash(x, y, 7) < 0.4) continue;
+      put(x, y);
+    }
+  }
+  if (back) {
+    // Nape: skin shows under short hair.
+    if (!['long', 'braids', 'bob', 'afro', 'curly', 'ponytail'].includes(st)) for (let x = CX - 4; x <= CX + 3; x++) c.set(x, HB - 2, K.skin[1]);
+    if (st === 'ponytail' || st === 'bun') {
+      const by = st === 'bun' ? HT + 2 : HT + 9;
+      for (let y = by - 3; y <= by + (st === 'ponytail' ? 10 : 3); y++) for (let x = CX - 3; x <= CX + 2; x++) put(x, y, 0.1);
+      for (let x = CX - 2; x <= CX + 1; x++) c.set(x, by - 3 + (st === 'bun' ? 0 : 2), K.accent[2]);
+    }
+    return;
+  }
+  if (side) {
+    // Back of the head covered down to the nape, fringe at the front.
+    for (let y = HT; y < HB - 2; y++) {
+      const [x0] = headRow(y);
+      const end = y < HT + 8 ? CX + HW - 2 : st === 'bob' || st === 'long' || st === 'braids' ? CX - 1 : CX - 3;
+      for (let x = x0 - 1; x <= end; x++) if (y < HT + 8 || x < CX - 2 || st === 'bob' || st === 'long' || st === 'braids') put(x, y);
+    }
+    for (let x = CX + 3; x <= CX + HW - 1; x++) for (let y = capBottom; y < capBottom + 2 + ((x * 7) % 3 === 0 ? 1 : 0); y++) put(x, y);
+    if (st === 'ponytail') for (let y = HT + 6; y < HT + 20; y++) for (let x = CX - HW - 3 + Math.floor((y - HT) / 6); x < CX - HW + 1 + Math.floor((y - HT) / 6); x++) put(x, y, 0.1);
+    if (st === 'bun') for (let y = HT - 3; y < HT + 3; y++) for (let x = CX - HW - 1; x < CX - HW + 5; x++) put(x, y);
+    if (st === 'pompadour') for (let y = HT - 3; y < HT + 1; y++) for (let x = CX + 2; x < CX + HW; x++) put(x, y, -0.1);
+    return;
+  }
+  // Front: a fringe of tufts, side locks by style.
+  for (let x = CX - HW + 1; x <= CX + HW - 2; x++) {
+    let len = 1 + Math.floor(hash(x, 3, st.length) * 3);
+    if (st === 'side-part') len = x < CX - 3 ? 1 : 3 + Math.floor((x - CX) / 4);
+    if (st === 'crew') len = 0;
+    if (st === 'messy') len = 1 + Math.floor(hash(x, 5, 9) * 4);
+    if (['long', 'bob', 'braids', 'bun', 'ponytail'].includes(st)) len = Math.abs(x - CX) < 2 ? 0 : 2 + Math.floor(Math.abs(x - CX) / 4);
+    for (let y = capBottom + 1; y <= capBottom + len; y++) put(x, y);
+  }
+  if (st === 'side-part') for (let y = HT; y < HT + 5; y++) c.set(CX - 4, y, R[0]);
+  // Side locks framing the face.
+  const lock = st === 'bob' ? HB - 3 : st === 'long' || st === 'braids' ? HB + 2 : st === 'curly' || st === 'afro' ? HT + 16 : HT + 12;
+  for (let y = capBottom; y <= lock; y++) {
+    const w = st === 'bob' || st === 'long' || st === 'braids' ? 3 : st === 'afro' ? 4 : 2;
+    for (let i = 0; i < w; i++) {
+      put(CX - HW - 1 + i - (big > 1 ? 1 : 0), y);
+      put(CX + HW - w + i + (big > 1 ? 1 : 0), y);
+    }
+  }
+  if (st === 'bun') for (let y = HT - 5; y < HT; y++) for (let x = CX - 3; x <= CX + 2; x++) if (!(y === HT - 5 && (x === CX - 3 || x === CX + 2))) put(x, y, -0.1);
+  if (st === 'pompadour') for (let y = HT - 3; y < HT + 1; y++) for (let x = CX - 7 + (HT - y); x <= CX + 5 - (HT - y); x++) put(x, y, -0.15);
+}
+
+/**
+ * Soft outline: every empty pixel touching the figure takes a dark shade of what it touches, as in
+ * the reference (dark navy round the hat, dark brown round the boots), not one flat black.
+ */
+function chibiOutline(c: Cell): void {
+  const d = c.b.data;
+  const marks: [number, number, RGB][] = [];
+  for (let y = 0; y < CH; y++)
+    for (let x = 0; x < CW; x++) {
+      if (c.has(x, y)) continue;
+      let src: RGB | null = null;
+      for (const [dx, dy] of [
+        [0, 1],
+        [0, -1],
+        [1, 0],
+        [-1, 0],
+      ]) {
+        if (c.has(x + dx, y + dy)) {
+          const i = ((y + dy) * CW + x + dx) * 4;
+          src = [d[i], d[i + 1], d[i + 2]];
+          break;
+        }
+      }
+      if (src) marks.push([x, y, mixRgb(src, LINE, 0.78)]);
+    }
+  for (const [x, y, col] of marks) c.set(x, y, col);
 }
