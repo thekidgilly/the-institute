@@ -92,6 +92,19 @@ const BEDS = new Set(['bed', 'bunk', 'cot', 'medical-bed']);
 const EXTERIOR_PRESETS = new Set(['broll:aerial', 'broll:establishing', 'broll:approach', 'broll:facade', 'broll:perimeter', 'broll:helipad', 'broll:pond', 'broll:plaza']);
 
 const shadows = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+/**
+ * The grass field of a map built from scratch, in tiles: the map's bounds widened so it is at
+ * least 2.4 times taller than wide and 2.4 times wider than tall (more than any phone screen), so
+ * the grass reaches every edge of the screen in portrait and landscape.
+ */
+function openField(facility: Facility): { x: number; y: number; w: number; h: number } {
+  const b = siteOf(facility).bounds;
+  const ASPECT = 2.4;
+  const w = Math.ceil(Math.max(b.w, b.h * ASPECT) / 2) * 2;
+  const h = Math.ceil(Math.max(b.h, b.w * ASPECT) / 2) * 2;
+  return { x: b.x - Math.round((w - b.w) / 2), y: b.y - Math.round((h - b.h) / 2), w, h };
+}
+
 /** A sprite's silhouette in deep violet, for the soft shadow it casts on the floor. */
 function shadowOf(c: HTMLCanvasElement): HTMLCanvasElement {
   let s = shadows.get(c);
@@ -492,11 +505,13 @@ export class FacilityScene extends Phaser.Scene {
     const sy = site.y * T;
     if (facility.site === 'open') {
       // A map built from scratch: one even field of 32x32 grass tiles, edge to edge.
-      const plan = siteOf(facility);
-      const gx = plan.bounds.x * T;
-      const gy = plan.bounds.y * T;
-      const gw = plan.bounds.w * T;
-      const gh = plan.bounds.h * T;
+      // The grass runs well past the map's own bounds (openField), so however the screen is turned
+      // and however far out the view goes, it reaches every edge of the screen.
+      const fld = openField(facility);
+      const gx = fld.x * T;
+      const gy = fld.y * T;
+      const gw = fld.w * T;
+      const gh = fld.h * T;
       const grass = this.add.tileSprite(gx, gy, gw, gh, this.addTexture('grass32', grassTile32())).setOrigin(0, 0).setTileScale(0.5).setDepth(DEPTH.SITE);
       this.staticLayer.push(grass as unknown as Phaser.GameObjects.Image);
       this.siteRect = { x: gx, y: gy, w: gw, h: gh };
@@ -1001,7 +1016,8 @@ export class FacilityScene extends Phaser.Scene {
    * emergency beacons, and dust drifting through the light.
    */
   private buildLighting(facility: Facility, floor: FacilityFloor): void {
-    const lighting = new FacilityLighting(facility, floor);
+    // On an open map the light (and the drifting cloud shadows) covers the whole grass field.
+    const lighting = facility.site === 'open' ? new FacilityLighting(facility, floor, { ...siteOf(facility), bounds: openField(facility) }) : new FacilityLighting(facility, floor);
     this.lighting = lighting;
     if (this.textures.exists(ASSET_KEYS.lightmap)) this.textures.remove(ASSET_KEYS.lightmap);
     this.lightTex = this.textures.addCanvas(ASSET_KEYS.lightmap, lighting.canvas) ?? undefined;
