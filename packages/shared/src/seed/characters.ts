@@ -49,12 +49,11 @@ export function seedCharacters(): Character[] {
         face: 'stern',
         facialHair: 'goatee',
         clothing: 'robe',
-        clothingColor: '#1c1a26',
+        clothingColor: '#4472dc',
         accentColor: '#d8b44a',
         accessories: ['gloves'],
-        // The Head Doctor: hooded ceremonial robe with the gold eye, and the eye mask. Other looks
-        // (lab coat, suit; plague, gas, porcelain or surgical masks) are in his character screen.
-        mask: 'eye',
+        // The Head Doctor: always the hooded robe with a void for a face. Only its colour changes.
+        mask: 'none',
         frame: 'masculine',
         build: 'average',
         shirtColor: '#3a3d44',

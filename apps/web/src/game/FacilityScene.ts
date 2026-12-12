@@ -542,7 +542,7 @@ export class FacilityScene extends Phaser.Scene {
       this.addSheet(key + '-tmp', canvas);
       return key + '-tmp';
     }
-    if (c.appearance.spriteUrl && !this.textures.exists(key)) {
+    if (c.kind !== 'director' && c.appearance.spriteUrl && !this.textures.exists(key)) {
       // A custom sprite sheet (uploaded in the character editor, same layout as ours): load it,
       // then swap it in. Until then the drawn sprite stands in.
       const img = new Image();

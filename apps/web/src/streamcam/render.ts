@@ -1,21 +1,24 @@
 /**
- * Composes the streaming-camera frame: the room behind the chair (cached), the Head Doctor
- * (repainted each frame so he breathes, blinks and talks), the desk edge and boom mic in the
- * foreground, a webcam look (vignette, a little grain) and the stream overlays: LIVE badge,
+ * Composes the streaming-camera frame: the room behind the chair (cached), the Head Doctor in his
+ * hooded robe seated behind his desk (repainted each frame: he breathes and his face is TV static that
+ * flares while he talks), the desk and boom mic in the foreground, a webcam look (vignette, a little grain) and the stream overlays: LIVE badge,
  * timer, camera name, clock, name plate and subtitles.
  *
  * The scene is painted small (shortest side 180 px) and scaled up with hard pixels.
  */
 import { formatSimTime, type Character, type Facility, type ScenarioEventState } from '@institute/shared';
+import { robePalette, streamRobeGrid, STREAM_ROBE_H, STREAM_ROBE_W } from '../game/art/doctorRobe';
 import { hash } from '../game/art/palette';
 import { PixelBuffer } from '../game/art/pixelBuffer';
 import type { CamOptions, Speaking } from '../store/streamcam';
-import { paintBust, type Viseme } from './bust';
 import { paintSet } from './set';
 
 const MONO = '"IBM Plex Mono", ui-monospace, monospace';
 const SANS = '"Barlow Condensed", "Oswald", system-ui, sans-serif';
 export const BASE = 180;
+
+/** Mouth shapes: closed, slightly open, open with teeth, rounded. */
+export type Viseme = 0 | 1 | 2 | 3;
 
 export interface CamFrameData {
   doctor: Character | null;
@@ -61,18 +64,6 @@ export class StreamCamRenderer {
   private setKey = '';
   private bust: PixelBuffer | null = null;
   private grain = document.createElement('canvas');
-  private portraits = new Map<string, HTMLImageElement>();
-
-  /** Custom portraits load once and are drawn when ready. */
-  private portraitImage(url: string): HTMLImageElement | null {
-    let img = this.portraits.get(url);
-    if (!img) {
-      img = new Image();
-      img.src = url;
-      this.portraits.set(url, img);
-    }
-    return img.complete && img.naturalWidth ? img : null;
-  }
 
   constructor() {
     this.grain.width = 96;
@@ -118,66 +109,29 @@ export class StreamCamRenderer {
 
     // The doctor.
     const t = now / 1000;
-    const { cursor, talking } = speechState(d.speaking, now, d.options.pace);
     const text = d.speaking?.text ?? '';
-    const blinkCycle = 3.4 + hash(Math.floor(t / 3.4), 2, 9) * 2.2;
-    const inBlink = t % blinkCycle < 0.13;
-    const glance = !talking && Math.floor(t / 6.5) % 3 === 1 && t % 6.5 < 0.9 ? (hash(Math.floor(t / 6.5), 4) > 0.5 ? 1 : -1) : 0;
-    const emphasis = talking && /[!?]/.test(text.slice(cursor, cursor + 12)) ? 1 : 0;
-    const longLine = text.length > 50;
+    const talking = speechState(d.speaking, now, d.options.pace).talking;
     if (!this.bust || this.bust.w !== bw || this.bust.h !== bh) {
       this.bust = new PixelBuffer(bw, bh);
       this.bustCanvas.width = bw;
       this.bustCanvas.height = bh;
     }
     this.bust.data.fill(0);
-    const custom = d.doctor?.appearance.portraitUrl ? this.portraitImage(d.doctor.appearance.portraitUrl) : null;
-    if (d.doctor && custom) {
-      // A custom portrait: shown big in the chair, breathing a little.
-      const h = Math.round(bh * (portrait ? 0.5 : 0.78));
-      const w = Math.round((custom.width / custom.height) * h);
-      const bob = Math.round(Math.sin((t * Math.PI * 2) / 4.2) + (talking ? Math.sin(t * 9) * 0.6 : 0));
-      lc.imageSmoothingEnabled = false;
-      lc.drawImage(custom, Math.round(cx - w / 2), bh - h + bob, w, h);
-    } else if (d.doctor) {
-      const sway = Math.round(Math.sin(t * 0.37) * 0.7 + (talking ? Math.sin(t * 2.1) * 0.8 : 0));
-      paintBust(
-        this.bust,
-        d.doctor.appearance,
-        {
-          cx: cx + sway,
-          hy: hy + (talking && Math.sin(t * 3.3) > 0.85 ? 1 : 0),
-          lid: inBlink ? 1 : 0,
-          gaze: glance,
-          mouth: talking ? visemeAt(text, cursor) : 0,
-          brow: emphasis,
-          breath: Math.sin((t * Math.PI * 2) / 4.2) * 1.2,
-          gesture: talking && longLine ? Math.max(0, Math.sin(t * 1.4)) : 0,
-          H: bh,
-          W: bw,
-          rimL: '#4ae0ff',
-          rimR: '#ff4ad5',
-          light: blackout ? 0.55 : flicker ? 0.75 : 1,
-          alarm: alarmOn ? (Math.sin(t * 5) * 0.5 + 0.5) * 0.35 : 0,
-        },
-        d.doctor.age,
-      );
+    // The Head Doctor sits behind his desk: the hooded robe at twice its own pixels, the face a
+    // block of TV static. The desk hides the lower part of the robe.
+    const deskY = hy + 40;
+    if (d.doctor) {
+      const bob = Math.round(Math.sin((t * Math.PI * 2) / 4.2) * 0.6);
+      paintSeatedRobe(this.bust, d.doctor.appearance.clothingColor, cx, deskY - 88 + bob, Math.floor(now / 80), talking, blackout ? 0.55 : flicker ? 0.75 : 1);
       this.bust.flush(this.bustCanvas.getContext('2d')!);
       lc.drawImage(this.bustCanvas, 0, 0);
     } else {
       lc.fillStyle = 'rgba(0,0,0,0.5)';
       lc.fillRect(0, 0, bw, bh);
     }
+    drawDesk(lc, bw, bh, cx, deskY, t);
 
-    // Foreground: desk edge with its LED strip and the boom mic beside his mouth.
-    lc.fillStyle = '#121318';
-    lc.fillRect(0, bh - 6, bw, 6);
-    for (let x = 0; x < bw; x++) {
-      const k = (x / bw + t * 0.05) % 1;
-      const c = k < 0.25 ? '#ff4ad5' : k < 0.5 ? '#b05aff' : k < 0.75 ? '#5a8aff' : '#4ae0ff';
-      lc.fillStyle = c;
-      lc.fillRect(x, bh - 6, 1, 1);
-    }
+    // Foreground: the boom mic beside his face.
     // Boom arm reaching in from the top right, a broadcast mic just off his chin.
     const mx = cx + 42;
     const my = hy + 25;
@@ -372,4 +326,94 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.arcTo(x, y + h, x, y, r);
   ctx.arcTo(x, y, x + w, y, r);
   ctx.closePath();
+}
+
+/** Face pixels of the stream robe and how deep each one sits inside the face (for shading). */
+let faceCache: { x: number; y: number; depth: number }[] | null = null;
+function robeFace(): { x: number; y: number; depth: number }[] {
+  if (faceCache) return faceCache;
+  const g = streamRobeGrid();
+  const isFace = (x: number, y: number) => g[y]?.[x] === 'f';
+  const out: { x: number; y: number; depth: number }[] = [];
+  for (let y = 0; y < STREAM_ROBE_H; y++)
+    for (let x = 0; x < STREAM_ROBE_W; x++) {
+      if (!isFace(x, y)) continue;
+      let depth = 1;
+      while (depth < 4 && isFace(x - depth, y) && isFace(x + depth, y) && isFace(x, y - depth) && isFace(x, y + depth)) depth++;
+      out.push({ x, y, depth });
+    }
+  faceCache = out;
+  return out;
+}
+
+const SNOW = [10, 26, 48, 74, 104, 140, 180, 226];
+
+/**
+ * The Head Doctor's hooded robe on camera, its pixels drawn 2x2, top-left at (cx - 40, top). The face
+ * is TV static: grey snow, a bright bar rolling down and now and then a torn line. It flares while he
+ * talks.
+ */
+export function paintSeatedRobe(buf: PixelBuffer, color: string | undefined, cx: number, top: number, frame: number, talking: boolean, light = 1): void {
+  const pal = robePalette(color);
+  const g = streamRobeGrid();
+  const x0 = cx - STREAM_ROBE_W;
+  const put = (x: number, y: number, c: [number, number, number]) => {
+    for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) buf.set(x0 + x * 2 + i, top + y * 2 + j, c, light);
+  };
+  for (let y = 0; y < STREAM_ROBE_H; y++)
+    for (let x = 0; x < STREAM_ROBE_W; x++) {
+      const k = g[y][x];
+      if (k !== '.' && k !== 'f') put(x, y, pal[k]);
+    }
+  const face = robeFace();
+  if (!face.length) return;
+  const fy0 = face[0].y;
+  const fy1 = face[face.length - 1].y;
+  const band = fy0 + ((frame * 3) % (fy1 - fy0 + 6)) - 3;
+  const tear = hash(frame, 7, 3) < (talking ? 0.7 : 0.4) ? fy0 + Math.floor(hash(frame, 8, 5) * (fy1 - fy0)) : -1;
+  const shift = hash(frame, 9, 2) < 0.5 ? 1 : 2;
+  for (const p of face) {
+    let v = SNOW[Math.floor(hash(frame * 131 + p.x, p.y, 17) * SNOW.length)];
+    if (Math.abs(p.y - band) <= 1) v = Math.min(255, v + 70);
+    if (p.y === tear) v = ((p.x + shift + frame) >> 1) & 1 ? 235 : 20;
+    if (talking) v = Math.min(255, v + 24);
+    v = Math.round(v * Math.min(1, 0.45 + p.depth * 0.22));
+    put(p.x, p.y, [v, v, Math.min(255, v + 10)]);
+  }
+}
+
+/** His desk across the frame: the top seen from a little above, a keyboard, a mug and a notebook,
+ * the LED strip along the front edge, then the dark front panel. */
+function drawDesk(lc: CanvasRenderingContext2D, bw: number, bh: number, cx: number, deskY: number, t: number): void {
+  lc.fillStyle = '#2b2f3b';
+  lc.fillRect(0, deskY, bw, 11);
+  lc.fillStyle = '#3d4352';
+  lc.fillRect(0, deskY, bw, 1);
+  lc.fillStyle = '#252833';
+  lc.fillRect(0, deskY + 6, bw, 5);
+  lc.fillStyle = '#121419';
+  lc.fillRect(cx - 34, deskY + 3, 46, 6);
+  lc.fillStyle = '#2a2e3a';
+  for (let i = 0; i < 11; i++) {
+    lc.fillRect(cx - 32 + i * 4, deskY + 4, 3, 1);
+    lc.fillRect(cx - 31 + i * 4, deskY + 6, 3, 1);
+  }
+  lc.fillStyle = '#d9d4c8';
+  lc.fillRect(cx - 70, deskY - 4, 7, 9);
+  lc.fillStyle = '#b9b3a6';
+  lc.fillRect(cx - 64, deskY - 4, 1, 9);
+  lc.fillRect(cx - 62, deskY - 2, 2, 4);
+  lc.fillStyle = '#3a1c24';
+  lc.fillRect(cx + 24, deskY + 2, 16, 7);
+  lc.fillStyle = '#d8b44a';
+  lc.fillRect(cx + 26, deskY + 3, 1, 5);
+  for (let x = 0; x < bw; x++) {
+    const k = (x / bw + t * 0.05) % 1;
+    lc.fillStyle = k < 0.25 ? '#ff4ad5' : k < 0.5 ? '#b05aff' : k < 0.75 ? '#5a8aff' : '#4ae0ff';
+    lc.fillRect(x, deskY + 11, 1, 1);
+  }
+  lc.fillStyle = '#15161c';
+  lc.fillRect(0, deskY + 12, bw, bh - deskY - 12);
+  lc.fillStyle = '#1b1d25';
+  for (let x = 20; x < bw; x += 64) lc.fillRect(x, deskY + 14, 1, bh - deskY - 14);
 }

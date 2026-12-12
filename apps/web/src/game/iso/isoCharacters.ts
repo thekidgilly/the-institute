@@ -14,6 +14,7 @@
  * "left" show the back.
  */
 import type { Accessory, CharacterAppearance, CharacterKind, Facing } from '@institute/shared';
+import { robePalette, robeSheetGrid, ROBE_SHEET_H, ROBE_SHEET_W } from '../art/doctorRobe';
 import { hash, hexToRgb, shade } from '../art/palette';
 import { PixelBuffer, rgb, type RGB } from '../art/pixelBuffer';
 import { sprite } from '../licensed';
@@ -785,11 +786,34 @@ function blit(dst: PixelBuffer, src: Cell, dx: number, dy: number, mirror: boole
 
 const sheetCache = new Map<string, HTMLCanvasElement>();
 
+/** The Head Doctor's robe sheet, recoloured to his robe colour. */
+function robeSheetCanvas(color: string | undefined): HTMLCanvasElement {
+  const pal = robePalette(color);
+  const grid = robeSheetGrid();
+  const buf = new PixelBuffer(ROBE_SHEET_W, ROBE_SHEET_H);
+  for (let y = 0; y < grid.length; y++)
+    for (let x = 0; x < grid[y].length; x++) {
+      const k = grid[y][x];
+      if (k !== '.') buf.set(x, y, pal[k]);
+    }
+  const c = document.createElement('canvas');
+  c.width = buf.w;
+  c.height = buf.h;
+  buf.flush(c.getContext('2d')!);
+  return c;
+}
+
 /** A whole sheet: 6 poses × 4 facings. */
 export function drawIsoCharacterSheet(a: CharacterAppearance, kind: CharacterKind): HTMLCanvasElement {
   const key = JSON.stringify([a.skinTone, a.hairStyle, a.hairColor, a.face, a.facialHair, a.clothing, a.clothingColor, a.accentColor, a.accessories, a.build, a.frame, a.shirtColor, a.pantsColor, a.shoes, a.mask, kind]);
   const hit = sheetCache.get(key);
   if (hit) return hit;
+  if (kind === 'director') {
+    // The Head Doctor always wears his hooded robe (only its colour changes).
+    const c = robeSheetCanvas(a.clothingColor);
+    sheetCache.set(key, c);
+    return c;
+  }
   if (a.clothing === 'hazmat') {
     const hz = hazmatSheet();
     if (hz) {

@@ -621,3 +621,14 @@ html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%
 .cc-tile.alert { outline-color: var(--red-2); }
 .cc-tile.alert b { color: var(--red-2); }
 .cc-looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; }
+
+/* The Head Doctor's robe colour: swatches plus a free colour picker. */
+.robe-colors { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 6px; margin: 4px 0 10px; }
+.robe-swatch { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px 5px; background: #0c0d0b; border: 1px solid var(--line-2); color: var(--text-2); cursor: pointer; font: inherit; min-width: 0; }
+.robe-swatch > span { width: 26px; height: 26px; border: 1px solid rgba(0, 0, 0, 0.6); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
+.robe-swatch small { font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.5px; text-transform: uppercase; }
+.robe-swatch:hover { border-color: var(--text-2); }
+.robe-swatch.on { border-color: var(--amber-2); color: var(--amber-2); box-shadow: 0 0 0 1px var(--amber-2) inset; }
+.robe-swatch.custom input { width: 26px; height: 26px; padding: 0; border: 1px solid rgba(0, 0, 0, 0.6); background: none; cursor: pointer; }
+.robe-swatch.custom input::-webkit-color-swatch-wrapper { padding: 0; }
+.robe-swatch.custom input::-webkit-color-swatch { border: none; }

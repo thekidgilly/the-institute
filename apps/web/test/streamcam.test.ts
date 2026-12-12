@@ -5,8 +5,8 @@
 import { describe, expect, it } from 'vitest';
 import { seedCharacters } from '@institute/shared';
 import { PixelBuffer } from '../src/game/art/pixelBuffer';
-import { paintBust, type BustPose } from '../src/streamcam/bust';
-import { baseSize, speechState, visemeAt } from '../src/streamcam/render';
+import { baseSize, paintSeatedRobe, speechState, visemeAt } from '../src/streamcam/render';
+import { robePalette, ROBE_DEFAULT } from '../src/game/art/doctorRobe';
 import { lineDuration, splitScript, useStreamCam } from '../src/store/streamcam';
 
 describe('stream camera script', () => {
@@ -52,30 +52,37 @@ describe('stream camera script', () => {
   });
 });
 
-describe('stream camera portrait', () => {
+describe('stream camera Doctor', () => {
   const doctor = seedCharacters().find((c) => c.kind === 'director')!;
-  const pose = (p: Partial<BustPose> = {}): BustPose => ({ cx: 160, hy: 77, lid: 0, gaze: 0, mouth: 0, brow: 0, breath: 0, gesture: 0, H: 180, W: 320, rimL: '#4ae0ff', rimR: '#ff4ad5', light: 1, alarm: 0, ...p });
-  const paint = (p: Partial<BustPose>) => {
+  const paint = (frame: number, talking = false, color = doctor.appearance.clothingColor) => {
     const b = new PixelBuffer(320, 180);
-    paintBust(b, doctor.appearance, pose(p), doctor.age);
+    paintSeatedRobe(b, color, 160, 29, frame, talking);
     return b;
   };
   const diff = (a: PixelBuffer, b: PixelBuffer) => a.data.reduce((n, v, i) => n + (v !== b.data[i] ? 1 : 0), 0);
+  const at = (b: PixelBuffer, x: number, y: number) => Array.from(b.data.slice((y * 320 + x) * 4, (y * 320 + x) * 4 + 4));
 
-  it('the Head Doctor is a man with a goatee, and is painted centred in frame', () => {
+  it('the Head Doctor wears the blue hooded robe, drawn at twice its 40x64 pixels and centred', () => {
     expect(doctor.firstName).toBe('Victor');
-    expect(doctor.appearance.facialHair).toBe('goatee');
-    const b = paint({});
-    const at = (x: number, y: number) => b.data[(y * 320 + x) * 4 + 3];
-    expect(at(160, 77)).toBe(255); // face
-    expect(at(160, 170)).toBe(255); // shirt and tie
-    expect(at(2, 2)).toBe(0); // background left for the room
+    expect(doctor.appearance.clothing).toBe('robe');
+    expect(doctor.appearance.clothingColor).toBe(ROBE_DEFAULT);
+    const b = paint(0);
+    expect(at(b, 160, 29 + 2)[3]).toBe(255); // hood tip
+    expect(at(b, 2, 2)[3]).toBe(0); // the room shows round him
+    expect(at(b, 160 - 41, 100)[3]).toBe(0); // 80 px wide
+    expect(at(b, 160 - 40, 29 + 128)[3]).toBe(0); // 128 px tall
   });
 
-  it('blinks, talks and gestures', () => {
-    const base = paint({});
-    expect(diff(base, paint({ lid: 1 }))).toBeGreaterThan(8);
-    expect(diff(base, paint({ mouth: 2 }))).toBeGreaterThan(8);
-    expect(diff(base, paint({ gesture: 1 }))).toBeGreaterThan(50);
+  it('his face is TV static that changes every frame and flares when he talks', () => {
+    expect(diff(paint(0), paint(1))).toBeGreaterThan(100);
+    expect(diff(paint(0), paint(0))).toBe(0);
+    expect(diff(paint(3), paint(3, true))).toBeGreaterThan(100);
+  });
+
+  it('recolours the robe but keeps the reference blue exact', () => {
+    expect(robePalette(ROBE_DEFAULT).M).toEqual([68, 114, 220]);
+    const red = robePalette('#b8283a').M;
+    expect(red[0]).toBeGreaterThan(red[2]);
+    expect(diff(paint(0), paint(0, false, '#b8283a'))).toBeGreaterThan(1000);
   });
 });

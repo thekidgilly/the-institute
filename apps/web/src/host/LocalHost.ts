@@ -16,6 +16,7 @@ import {
   type WorldView,
 } from '@institute/shared';
 import { Simulation } from '@institute/sim';
+import { ROBE_DEFAULT } from '../game/art/doctorRobe';
 import type { HostListener, SimulationHost } from './types';
 
 const STORAGE_KEY = 'institute.world.v1';
@@ -81,6 +82,7 @@ export class LocalHost implements SimulationHost {
     const local = new LocalBrain(world.settings.seed);
     this.useKimiByDefault(world);
     this.everydayClothes(world);
+    this.doctorRobe(world);
     this.scheduler = new AIScheduler({
       adapters: { kimi: new RelayAdapter('kimi', KIMI_RELAY_URL, relayHeaders) },
       fallback: local,
@@ -161,8 +163,30 @@ export class LocalHost implements SimulationHost {
 
   /**
    * Once per device: everyone moves into everyday clothes (the new mini sprites) and the Head
-   * Doctor into his hooded robe and eye mask. Later changes in the character screen stick.
+   * Doctor into his hooded robe. Later changes in the character screen stick.
    */
+  /**
+   * The Head Doctor has one look, the hooded robe; only its colour changes. Every load keeps him in
+   * it (no other outfits, masks or uploaded sprites), and once per device his robe starts blue.
+   */
+  private doctorRobe(world: WorldState): void {
+    const KEY = 'institute.looks.doctor-robe.v1';
+    let first = false;
+    try {
+      first = !localStorage.getItem(KEY);
+      if (first) localStorage.setItem(KEY, '1');
+    } catch {
+      /* storage unavailable */
+    }
+    for (const c of world.characters) {
+      if (c.kind !== 'director') continue;
+      const { spriteUrl: _s, portraitUrl: _p, ...rest } = c.appearance;
+      void _s;
+      void _p;
+      c.appearance = { ...rest, clothing: 'robe', mask: 'none', clothingColor: first ? ROBE_DEFAULT : c.appearance.clothingColor };
+    }
+  }
+
   private everydayClothes(world: WorldState): void {
     const KEY = 'institute.looks.everyday.v2';
     try {
@@ -178,7 +202,7 @@ export class LocalHost implements SimulationHost {
           return;
         }
         if (c.kind === 'director') {
-          c.appearance = { ...c.appearance, clothing: 'robe', clothingColor: '#1c1a26', accentColor: '#d8b44a', mask: c.appearance.mask ?? 'eye', accessories: c.appearance.accessories.filter((x) => x !== 'glasses' && x !== 'badge') };
+          c.appearance = { ...c.appearance, clothing: 'robe', clothingColor: ROBE_DEFAULT, mask: 'none', accessories: c.appearance.accessories.filter((x) => x !== 'glasses' && x !== 'badge') };
         } else if (uniform.has(c.appearance.clothing)) {
           c.appearance = { ...c.appearance, clothing: everyday[i % everyday.length], clothingColor: colours[i % colours.length] };
         }

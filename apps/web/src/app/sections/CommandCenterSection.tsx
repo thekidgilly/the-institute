@@ -1,15 +1,15 @@
 /**
  * Command Center: the Head Doctor's god-mode menu. One place to watch (cameras), read the record
- * (log), dress and direct the Doctor himself, and pull the facility's levers (time, freeze, AI,
+ * (log), recolour and direct the Doctor himself, and pull the facility's levers (time, freeze, AI,
  * assemblies, alarms and other events). The Overview tab sums it all up at a glance.
  */
-import { displayName, formatSimTime, MASK_STYLES, type Character, type Emotion } from '@institute/shared';
+import { displayName, formatSimTime, type Character, type Emotion } from '@institute/shared';
 import { focusMap } from '../../game/PhaserGame';
 import { useCommand, type CommandTab } from '../../store/command';
 import { openStreamCam } from '../../store/streamcam';
 import { useStore } from '../../store/store';
-import { DOCTOR_LOOKS } from '../CharacterEditor';
 import { Portrait, SectionTitle } from '../components/ui';
+import { RobeColor } from '../RobeColor';
 import { openEditor } from './CharactersSection';
 import { FacilityControls } from './DirectorSection';
 import { LogSection } from './LogSection';
@@ -192,32 +192,14 @@ function Doctor() {
               Find him
             </button>
             <button className="btn" onClick={() => openEditor(head.id)}>
-              Name, bio &amp; full look
+              Name &amp; bio
             </button>
           </div>
         </div>
       </div>
 
-      <SectionTitle>Outfit</SectionTitle>
-      <div className="cc-looks">
-        {DOCTOR_LOOKS.map((l) => {
-          const on = a.clothing === l.look.clothing && a.clothingColor === l.look.clothingColor;
-          return (
-            <button key={l.name} className={`btn ${on ? 'on' : ''}`} onClick={() => void dress(l.look, `The Doctor changes into the ${l.name.toLowerCase()}`)}>
-              {l.name}
-            </button>
-          );
-        })}
-      </div>
-
-      <SectionTitle>Mask</SectionTitle>
-      <div className="chips">
-        {MASK_STYLES.map((m) => (
-          <button key={m} className={`chip ${(a.mask ?? 'none') === m ? 'on' : ''}`} onClick={() => void dress({ mask: m }, m === 'none' ? 'Mask off' : `The Doctor puts on the ${m} mask`)}>
-            {m === 'none' ? 'No mask' : m}
-          </button>
-        ))}
-      </div>
+      <SectionTitle>Robe colour</SectionTitle>
+      <RobeColor value={a.clothingColor} onPick={(color) => void dress({ clothingColor: color }, 'The Doctor changes the colour of his robe')} />
 
       <SectionTitle>Direct him</SectionTitle>
       <div className="btn-row">

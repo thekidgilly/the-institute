@@ -81,13 +81,19 @@ describe('director interface (browser mode)', () => {
     click(byText('button', '+ Design your own')!);
     expect(el.querySelector('.editor input.text')).toBeTruthy();
     act(() => useStore.getState().openSection(null));
-    // Command Center: overview tiles, the Doctor's outfits and masks, cameras, log, controls.
+    // Command Center: overview tiles, the Doctor's robe colour, cameras, log, controls.
     click(nav[2]);
     click(byText('button', 'Overview')!);
     expect(el.textContent).toContain('in the facility');
     click(byText('button', 'The Doctor')!);
-    expect(el.textContent).toContain('Ceremonial robe');
-    expect(el.textContent).toContain('No mask');
+    expect(el.textContent).toContain('Robe colour');
+    expect(el.textContent).not.toContain('Outfit');
+    expect(el.textContent).not.toContain('No mask');
+    click(el.querySelector('button[aria-label="Crimson robe"]')!);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(useStore.getState().world!.characters.find((c) => c.kind === 'director')!.appearance.clothingColor).toBe('#b8283a');
     click(nav[2]);
     // Experiments: a template sets up a draft with people already chosen.
     click(nav[1]);
