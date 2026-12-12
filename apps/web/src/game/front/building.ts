@@ -13,6 +13,7 @@ import { PixelBuffer, type RGB } from '../art/pixelBuffer';
 import { FACE_DROP, FACE_H, ROOF_H, T, tileAtF, walkable } from './front';
 void FACE_H;
 import { canvas, dk, h2, lt, OUT, Spr } from './paint';
+const rgbHex = (c: RGB): string => '#' + [c[0], c[1], c[2]].map((n) => n.toString(16).padStart(2, '0')).join('');
 
 const rgbCache = new Map<string, RGB>();
 const C = (hex: string): RGB => {
@@ -48,70 +49,85 @@ const FLOOR_OF: Record<RoomTheme, FloorKind> = {
   quarters: 'carpet-teal',
 };
 
-/** Colour of a floor pixel at world pixel (X, Y). */
-function floorPx(kind: FloorKind, X: number, Y: number): RGB {
+/**
+ * The reference look (Mike's sci-fi room): square slate-blue floor tiles with a dark navy grout
+ * line, a lit top-left bevel, a shadowed bottom-right edge, faint per-tile variation and the odd
+ * hairline scuff. Each room keeps its own tint inside that family.
+ */
+interface TilePal {
+  body: string;
+  alt: string;
+  hi: string;
+  lo: string;
+  grout: string;
+}
+const TILE_PAL: Record<string, TilePal> = {
+  lab: { body: '#3f6081', alt: '#3b5b7b', hi: '#6688a8', lo: '#2c4764', grout: '#16243a' },
+  steel: { body: '#46617c', alt: '#425d77', hi: '#6c86a0', lo: '#314a62', grout: '#18253a' },
+  navy: { body: '#2f4868', alt: '#2c4463', hi: '#4c6890', lo: '#213650', grout: '#111b2e' },
+  deep: { body: '#28405e', alt: '#253c59', hi: '#44608a', lo: '#1c2f48', grout: '#0e1828' },
+  hall: { body: '#7f91a3', alt: '#7a8c9e', hi: '#a9b8c6', lo: '#5d6f82', grout: '#2b3a4e' },
+  concrete: { body: '#566c82', alt: '#52687d', hi: '#7c92a6', lo: '#3f5468', grout: '#1d2a3c' },
+  light: { body: '#a9b8c5', alt: '#a2b2c0', hi: '#d0dae2', lo: '#8395a6', grout: '#3a4b60' },
+  clinic: { body: '#c3d0da', alt: '#bccbd6', hi: '#e6edf2', lo: '#9aaebd', grout: '#53667c' },
+};
+
+function refTile(pal: TilePal, X: number, Y: number): RGB {
   const u = X & 15;
   const v = Y & 15;
   const tx = X >> 4;
   const ty = Y >> 4;
+  if (u === 15 || v === 15) return C(pal.grout);
+  if (u === 0 || v === 0) return C(pal.hi);
+  if (u === 14 || v === 14) return C(pal.lo);
+  if (u === 1 && v === 1) return C(lt(pal.hi, 0.12));
+  const r = h2(tx, ty, 11);
+  // Rare hairline scuffs, so big floors are not dead flat.
+  if (r < 0.12 && v === 4 + Math.floor(r * 50) % 8 && u > 3 && u < 11) return C(dk(pal.body, 0.08));
+  return C(r < 0.4 ? pal.alt : pal.body);
+}
+
+/** Colour of a floor pixel at world pixel (X, Y). */
+function floorPx(kind: FloorKind, X: number, Y: number): RGB {
+  const u = X & 15;
+  const v = Y & 15;
+  void u;
+  void v;
   switch (kind) {
-    case 'wood':
-    case 'walnut': {
-      // Planks 4 px tall, ends staggered per row.
-      const [base, seam, hi, alt] = kind === 'wood' ? ['#d1a16a', '#9c6c3e', '#e2b984', '#c5945f'] : ['#9a6440', '#5e3a22', '#b07a50', '#8c5838'];
-      const row = Y >> 2;
-      const len = 28 + Math.floor(h2(row, 0, 5) * 20);
-      const off = Math.floor(h2(row, 1, 5) * len);
-      const xi = (X + off) % len;
-      const plank = Math.floor((X + off) / len);
-      if ((Y & 3) === 3 || xi === 0) return C(seam);
-      if ((Y & 3) === 0) return C(hi);
-      return C(h2(plank, row, 9) < 0.35 ? alt : base);
-    }
     case 'lab':
-      // Blue-grey sci-fi tiles: a lit bevel, a dark grout line, a rivet in the middle.
-      if (u === 15 || v === 15) return C('#1f3044');
-      if (u === 0 || v === 0) return C('#6f8eaa');
-      if (u === 14 || v === 14) return C('#3a5470');
-      if (u === 7 && v === 7) return C('#36506a');
-      return C((tx + ty) % 2 ? '#4a6886' : '#4d6b8a');
+      return refTile(TILE_PAL.lab, X, Y);
     case 'steel':
-      if (u === 15 || v === 15) return C('#1f2a38');
-      if (u === 0 || v === 0) return C('#6f8396');
-      if (u === 14 || v === 14) return C('#3a4858');
-      return C(h2(tx, ty, 3) < 0.3 ? '#4f5f72' : '#536477');
+      return refTile(TILE_PAL.steel, X, Y);
     case 'navy':
-      if (u === 15 || v === 15) return C('#141d2c');
-      if (u === 0 || v === 0) return C('#46607f');
-      if (u === 14 || v === 14) return C('#24344c');
-      if ((u === 7 || u === 8) && (v === 7 || v === 8)) return C('#3a5272');
-      return C('#2f4462');
+    case 'wood':
+      return refTile(TILE_PAL.navy, X, Y);
+    case 'walnut':
+      return refTile(TILE_PAL.deep, X, Y);
+    case 'concrete':
+      return refTile(TILE_PAL.concrete, X, Y);
+    case 'hall':
+      return refTile(TILE_PAL.hall, X, Y);
+    case 'clinic':
+      return refTile(TILE_PAL.clinic, X, Y);
     case 'checker': {
-      const a = ((X >> 3) + (Y >> 3)) % 2 === 0;
-      if ((X & 7) === 7 || (Y & 7) === 7) return C(a ? '#d8ccaa' : '#76965f');
-      return C(a ? '#f1e6c6' : '#88aa70');
+      // Cafeteria: light tiles with every other tile a shade darker.
+      const t = refTile(TILE_PAL.light, X, Y);
+      return ((X >> 4) + (Y >> 4)) % 2 ? t : C(dk(rgbHex(t), 0.06));
     }
     case 'carpet-red':
     case 'carpet-teal': {
-      const [a, b] = kind === 'carpet-red' ? ['#9c3b3e', '#8b3337'] : ['#3e7f7c', '#357270'];
+      // Lecture hall and the Director's quarters: a deep navy carpet with a fine woven grid.
+      const [a, b, c] = kind === 'carpet-red' ? ['#263b5a', '#21344f', '#30496b'] : ['#2b4561', '#253d56', '#355373'];
+      if ((X & 3) === 0 && (Y & 3) === 0) return C(c);
       return C((X + Y * 3) % 5 === 0 || (X * 3 + Y) % 7 === 0 ? b : a);
     }
-    case 'concrete':
-      if (u === 15 || v === 15) return C('#4f5862');
-      if (u === 0 || v === 0) return C('#a9b1b9');
-      if (u === 14 || v === 14) return C('#6c7680');
-      return C(h2(tx, ty, 3) < 0.3 ? '#87919b' : '#8d97a1');
-    case 'gym':
-      if ((tx % 6 === 0 && u < 2) || (ty % 5 === 0 && v < 2)) return C('#e8b838');
-      return C((X + Y) % 9 === 0 ? '#3f5166' : '#465a70');
-    case 'hall':
-      if (u === 15 || v === 15) return C('#3a4656');
-      if (u === 0 || v === 0) return C('#9aa8b6');
-      if (u === 14 || v === 14) return C('#5e6b7a');
-      return C('#7b8898');
-    case 'clinic':
-      if ((X & 7) === 7 || (Y & 7) === 7) return C('#c2d4cf');
-      return C((X >> 3) % 3 === 0 && (Y >> 3) % 3 === 0 ? '#d7ebe5' : '#e8f0ee');
+    case 'gym': {
+      const t = refTile(TILE_PAL.navy, X, Y);
+      const tx = X >> 4;
+      const ty = Y >> 4;
+      if ((tx % 6 === 0 && (X & 15) < 2) || (ty % 5 === 0 && (Y & 15) < 2)) return C('#e8b838');
+      return t;
+    }
     case 'padded': {
       const d = (u + v) % 16 === 0 || (u - v + 16) % 16 === 0;
       return C(d ? '#cfc6ad' : u === 8 && v === 8 ? '#bdb398' : '#e6dfca');
@@ -165,35 +181,35 @@ interface FaceStyle {
 }
 
 /** The building's outside wall, seen from a courtyard or yard. */
-const EXTERIOR_FACE: FaceStyle = { face: '#cfcabd', seam: '#b3ad9e', lower: '#8a857a', lowerH: 4, kind: 'panel' };
+const EXTERIOR_FACE: FaceStyle = { face: '#c3c9cf', seam: '#949ca6', lower: '#5d6774', lowerH: 4, kind: 'panel' };
 
 const FACE: Record<RoomTheme, FaceStyle> = {
-  security: { face: '#dbe1e6', seam: '#aeb8c2', lower: '#4f5d6d', lowerH: 3, stripe: '#e8b838', kind: 'panel' },
-  command: { face: '#e8d9b9', lower: '#8c5a36', lowerH: 5, trim: '#b9844f', kind: 'plaster' },
-  observation: { face: '#d3dae1', seam: '#a9b3bd', lower: '#3a4c66', lowerH: 3, stripe: '#5fd6ff', kind: 'panel' },
-  interview: { face: '#b8c4ba', lower: '#6f7d72', lowerH: 3, trim: '#8d9a8f', kind: 'plaster' },
-  'memory-lab': { face: '#e3eaf0', seam: '#b4c0cb', lower: '#4a5e78', lowerH: 3, stripe: '#5fd6ff', kind: 'panel' },
-  'simulation-lab': { face: '#d6dde4', seam: '#aab4be', lower: '#30445e', lowerH: 3, stripe: '#5fd6ff', kind: 'panel' },
-  isolation: { face: '#ede6d2', kind: 'padded' },
-  medical: { face: '#eef4f3', lower: '#8fcfbd', lowerH: 3, trim: '#bfe3d9', kind: 'tile' },
-  residential: { face: '#dccaa3', lower: '#8a5a36', lowerH: 5, trim: '#b5824e', kind: 'plaster' },
-  cafeteria: { face: '#f1e7c9', lower: '#7da06a', lowerH: 5, trim: '#5f8450', kind: 'tile' },
-  archive: { face: '#cdb68c', lower: '#6e4429', lowerH: 5, trim: '#9a6a40', kind: 'plaster' },
-  hallway: { face: '#dde1e4', seam: '#b8bfc6', lower: '#4a5e78', lowerH: 3, stripe: '#5a95c8', kind: 'panel' },
-  courtyard: { face: '#6aa84a', kind: 'hedge' },
-  yard: { face: '#6aa84a', kind: 'hedge' },
-  garden: { face: '#6aa84a', kind: 'hedge' },
-  lecture: { face: '#e6d4b0', lower: '#7a3a30', lowerH: 5, trim: '#b0743e', kind: 'plaster' },
-  library: { face: '#e4d3ae', lower: '#7c4e2e', lowerH: 5, trim: '#a8743f', kind: 'plaster' },
-  training: { face: '#cfd7de', seam: '#a9b4bf', lower: '#4f5f70', lowerH: 3, stripe: '#e8b838', kind: 'panel' },
-  experiment: { face: '#e8eef2', seam: '#b9c4ce', lower: '#4a5e78', lowerH: 3, stripe: '#5fd6ff', kind: 'panel' },
-  quarters: { face: '#cfe0dc', lower: '#5e3c26', lowerH: 5, trim: '#a8743f', kind: 'plaster' },
+  security: { face: '#c8cfd6', seam: '#8e98a4', lower: '#2f405a', lowerH: 4, stripe: '#e8b838', kind: 'panel' },
+  command: { face: '#c8cfd6', seam: '#8e98a4', lower: '#2f405a', lowerH: 4, stripe: '#5fd6ff', kind: 'panel' },
+  observation: { face: '#c8cfd6', seam: '#8e98a4', lower: '#2f405a', lowerH: 4, stripe: '#5fd6ff', kind: 'panel' },
+  interview: { face: '#c8cfd6', seam: '#8e98a4', lower: '#2f405a', lowerH: 4, stripe: '#e8b838', kind: 'panel' },
+  'memory-lab': { face: '#c8cfd6', seam: '#8e98a4', lower: '#2f405a', lowerH: 4, stripe: '#5fd6ff', kind: 'panel' },
+  'simulation-lab': { face: '#c8cfd6', seam: '#8e98a4', lower: '#2f405a', lowerH: 4, stripe: '#5fd6ff', kind: 'panel' },
+  isolation: { face: '#e6e0cc', kind: 'padded' },
+  medical: { face: '#c8cfd6', seam: '#8e98a4', lower: '#2f405a', lowerH: 4, stripe: '#7ee0c8', kind: 'panel' },
+  residential: { face: '#c8cfd6', seam: '#8e98a4', lower: '#2f405a', lowerH: 4, stripe: '#5fd6ff', kind: 'panel' },
+  cafeteria: { face: '#c8cfd6', seam: '#8e98a4', lower: '#2f405a', lowerH: 4, stripe: '#5fd6ff', kind: 'panel' },
+  archive: { face: '#c8cfd6', seam: '#8e98a4', lower: '#2f405a', lowerH: 4, stripe: '#e8b838', kind: 'panel' },
+  hallway: { face: '#c8cfd6', seam: '#8e98a4', lower: '#2f405a', lowerH: 4, stripe: '#5a95c8', kind: 'panel' },
+  courtyard: { face: '#5e9e3e', kind: 'hedge' },
+  yard: { face: '#5e9e3e', kind: 'hedge' },
+  garden: { face: '#5e9e3e', kind: 'hedge' },
+  lecture: { face: '#c8cfd6', seam: '#8e98a4', lower: '#2f405a', lowerH: 4, stripe: '#d9534a', kind: 'panel' },
+  library: { face: '#c8cfd6', seam: '#8e98a4', lower: '#2f405a', lowerH: 4, stripe: '#5fd6ff', kind: 'panel' },
+  training: { face: '#c8cfd6', seam: '#8e98a4', lower: '#2f405a', lowerH: 4, stripe: '#e8b838', kind: 'panel' },
+  experiment: { face: '#c8cfd6', seam: '#8e98a4', lower: '#2f405a', lowerH: 4, stripe: '#5fd6ff', kind: 'panel' },
+  quarters: { face: '#c8cfd6', seam: '#8e98a4', lower: '#2f405a', lowerH: 4, stripe: '#d9534a', kind: 'panel' },
 };
 
-/** Wall tops: a warm dark grey with a lighter lip. */
-const CAP = '#555864';
-const CAP_HI = '#8a8d98';
-const CAP_LO = '#3f414b';
+/** Wall tops: light grey panel coping, as in the reference room. */
+const CAP = '#c9cfd6';
+const CAP_HI = '#eef1f4';
+const CAP_LO = '#98a1ac';
 const CAP_H = 4;
 
 export function themeOfArea(facility: Facility): Map<string, RoomTheme> {
@@ -530,6 +546,57 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor): Bu
         for (let v = 0; v < T; v++) for (let u = 0; u < T; u++) if (u < 3 || u > 12) buf.set(X + u, Y + v, C(u === 0 || u === 15 ? '#6a717a' : '#9aa1a9'));
       }
     }
+
+  // Light spilling in through each doorway: a widening path of brighter tiles into the room, the
+  // signature of the reference room. Banded in three steps with a dithered edge, so it stays pixel art.
+  const BEAM = C('#e6e9dc');
+  const beamDoor = new Map<string, string>();
+  for (const room of facility.rooms) {
+    const ds = facility.doors.filter((d) => d.areaA === room.id || d.areaB === room.id);
+    // Prefer a door in the top wall, then the widest door.
+    const score = (d: (typeof ds)[number]) => (d.orientation === 'horizontal' && d.tiles[0].y < room.bounds.y + 1 ? 10 : 0) + d.tiles.length;
+    const best = ds.sort((a, b) => score(b) - score(a))[0];
+    if (best) beamDoor.set(room.id, best.id);
+  }
+  for (const d of facility.doors) {
+    const xs = d.tiles.map((p) => p.x);
+    const ys = d.tiles.map((p) => p.y);
+    const cx = (Math.min(...xs) + Math.max(...xs) + 1) / 2;
+    const cy = (Math.min(...ys) + Math.max(...ys) + 1) / 2;
+    const half = d.tiles.length / 2;
+    const dirs = d.orientation === 'horizontal' ? [[0, -1], [0, 1]] : [[-1, 0], [1, 0]];
+    for (const [dx, dy] of dirs) {
+      const probe = d.tiles[0];
+      const id = area(probe.x + dx, probe.y + dy);
+      const th = themes.get(id);
+      if (!id || !indoor.has(id) || !th || th === 'hallway' || th === 'isolation') continue;
+      // One beam per room: from its main door (the reference's light comes from the back wall).
+      if (beamDoor.get(id) !== d.id) continue;
+      const room = facility.rooms.find((r) => r.id === id);
+      if (!room) continue;
+      const depth = dx ? room.bounds.w : room.bounds.h;
+      const L = Math.min(depth * 0.9, 11);
+      const x0 = room.bounds.x * T;
+      const y0 = room.bounds.y * T;
+      const x1 = (room.bounds.x + room.bounds.w) * T;
+      const y1 = (room.bounds.y + room.bounds.h) * T;
+      for (let Y = y0; Y < y1; Y++)
+        for (let X = x0; X < x1; X++) {
+          const along = dx ? (dx > 0 ? X / T - (cx + 0.5) : cx - 0.5 - X / T) : dy > 0 ? Y / T - (cy + 0.5) : cy - 0.5 - Y / T;
+          if (along < 0 || along > L) continue;
+          const across = Math.abs(dx ? Y / T - cy : X / T - cx);
+          const w = half + 0.2 + along * 0.32;
+          if (across > w + 0.5) continue;
+          if (!walkable(tile(X >> 4, Y >> 4))) continue;
+          let a = 0.5 * Math.pow(1 - along / L, 0.7);
+          // Soft dithered edge on the sides of the cone.
+          const edge = across - w;
+          if (edge > 0) a *= (X + Y) % 2 === 0 ? 0.5 : 0;
+          const band = Math.round(a * 3) / 3;
+          if (band > 0) buf.blend(X, Y, BEAM, band * 0.85);
+        }
+    }
+  }
 
   // ---- Walls. Every room is a box seen from above with its four walls leaning outward, so all
   // their inner faces show: a tall back wall, narrow side walls, a low front wall and mitred

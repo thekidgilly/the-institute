@@ -22,16 +22,18 @@ export interface ObjectArt {
 export const FLAT_TYPES = new Set(['rug', 'drain', 'stage']);
 
 // Palette.
-const WOOD = { t: '#c98f56', f: '#9c6236', hi: '#dcaa72' };
-const WALNUT = { t: '#8e5838', f: '#683c22', hi: '#a8704a' };
+// Mike's reference sets one palette for the whole facility: cream tops, navy fronts, grey steel,
+// blue screens and red accents. The old wood names stay so every painter picks the new colours.
+const WOOD = { t: '#e4dfcf', f: '#33405a', hi: '#5a6d90' };
+const WALNUT = { t: '#3c4b66', f: '#26324a', hi: '#56688a' };
 const WHITE = { t: '#f1f4f6', f: '#c7d0d8' };
 const STEEL = { t: '#bcc4cb', f: '#8b959f' };
 const DARK = { t: '#3d4a5e', f: '#28323f' };
-const TEAL = { t: '#46a29a', f: '#2f7872' };
+const TEAL = { t: '#4a6f96', f: '#2f4a6a' };
 /** Sci-fi furniture, like the reference: cream tops over navy fronts. */
 const SCI = { t: '#ece7d8', f: '#2f3b52', p: '#3f4e6a', hi: '#5a6d90' };
 const SCI_ROOMS = new Set(['security', 'memory-lab', 'sim-lab', 'exp-a', 'exp-b', 'observation', 'medical', 'isolation', 'training', 'interview']);
-const isSci = (o: FacilityObject) => SCI_ROOMS.has(o.roomId);
+const isSci = (o: FacilityObject) => SCI_ROOMS.has(o.roomId) || true;
 const SCREEN = '#3fb6ff';
 const SCREEN_HI = '#b8f0ff';
 const GREEN_SCREEN = '#5fe08a';
@@ -712,7 +714,7 @@ const P: Partial<Record<string, Painter>> = {
   },
   rug(o, seed) {
     const f = frame(o, 0);
-    const c = pick(['#b84a3e', '#3e6aa0', '#6a8a4a', '#a0784a'], h2(seed, o.variant ?? 0));
+    const c = pick(['#3e5a82', '#34507a', '#4a6690', '#8c3a3a'], h2(seed, o.variant ?? 0));
     const long = o.h > o.w * 3;
     f.s.r(f.x + 1, f.y + 1, f.w - 2, f.h - 2, dk(c, 0.2));
     f.s.r(f.x + 3, f.y + 3, f.w - 6, f.h - 6, c);
@@ -775,16 +777,16 @@ const P: Partial<Record<string, Painter>> = {
   'seat-row'(o) {
     const f = frame(o, 8);
     for (let x = f.x; x < f.x + f.w; x += 8) {
-      f.s.r(x + 1, f.bot - 16, 6, 8, '#a83a3a').r(x + 1, f.bot - 16, 6, 2, '#c85a52');
-      f.s.r(x + 1, f.bot - 8, 6, 5, '#c84a44').r(x + 1, f.bot - 8, 6, 1, '#e06a5a');
+      f.s.r(x + 1, f.bot - 16, 6, 8, '#2f3c56').r(x + 1, f.bot - 16, 6, 2, '#4a5a7a');
+      f.s.r(x + 1, f.bot - 8, 6, 5, '#3a4866').r(x + 1, f.bot - 8, 6, 1, '#c8463a');
       f.s.r(x, f.bot - 12, 1, 10, '#3a3a40');
     }
     return done(f);
   },
   stage(o) {
     const f = frame(o, 6);
-    const { top } = solid(f, f.x, f.w, f.h - 6, 6, '#a8703e', '#7a4a28');
-    for (let y = top + 3; y < top + f.h - 6; y += 4) f.s.hl(f.x + 1, f.x + f.w - 2, y, '#94602e');
+    const { top } = solid(f, f.x, f.w, f.h - 6, 6, '#b9c1ca', '#3a475f');
+    for (let y = top + 3; y < top + f.h - 6; y += 4) f.s.hl(f.x + 1, f.x + f.w - 2, y, '#a6afba');
     return done(f);
   },
   screen(o) {
