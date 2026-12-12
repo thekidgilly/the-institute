@@ -82,7 +82,14 @@ Findings: today's characters are only ~1.4 tiles tall (the `mini()` painter in `
 16×22 logical figure), and our own painted furniture (`paintFrontObject` painters in `furniture.ts`: lectern, flag,
 candelabra, altar, desks, etc.) is drawn for that small character at 16 px per tile. Both look small next to pack art.
 
-## Next steps (Mike said: go ahead with all four, then release together)
+## Status (later on 2026-12-12)
+
+Steps 1, 2 and the furniture part of 3 are done and released (see DEVLOG "32 px art pass"). Mike approved the new
+characters. Left from step 3: **floors and walls at 32 px** (Mike: next release). Plan: render floors per room (or in
+chunks of at most 2048 px) at 32 px per tile with 32-px tile patterns (refTile/finishPx rewritten for 32-px tiles),
+shown at half size under a wall layer; keep door beams and shading; watch phone texture limits (4096 px max).
+
+## Next steps (original plan; 1, 2 and the furniture part of 3 are done)
 
 1. **Facility grade filter** on all pack art, applied once when the atlas is built (add to `build_atlas.py`, re-upload
    the atlas): one shared outline colour `#11111a` round every piece, saturation ×0.82, contrast ×1.08 around mid grey,

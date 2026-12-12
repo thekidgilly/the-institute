@@ -2,6 +2,25 @@
 
 Newest entries at the top.
 
+## 2026-12-12 — 32 px art pass (characters, furniture, grade)
+
+One pixel size for the whole set: 1 tile = 32x32 art pixels, a person one tile wide and two tall.
+
+- **Facility grade** on every pack frame except characters and vehicles (`scripts/licensed/grade.py`, called by
+  `build_atlas.py`; the atlas json carries `graded: true` so frames are never graded twice): saturation x0.82,
+  contrast x1.08, cool shadow tint towards #1a2440, and the outermost pixel ring of free-standing pieces set to the
+  shared outline #11111a (tiles and edge-to-edge rectangles keep their edges). Live atlas re-uploaded graded; the
+  ungraded one is kept outside the repo as a backup.
+- **Characters** redrawn by `game/iso/tall.ts`: 32 x 64 art pixels in 40x76 cells (`CH` 76, `FOOT_Y` 73), front,
+  profile and back, walk, breathe, sit and lie; all clothing, hair, facial hair, masks and accessories. The hazmat
+  staff are painted to match (sealed hood, clear face shield, red gloves) instead of the 1.5x LabNPCs sheet. The Head
+  Doctor's robe sheet is redrawn two tiles tall (`scripts/doctor/robe_sheet.py` → `doctorRobe.ts`). Name, status and
+  bubble offsets, follow-cam and the portrait crop follow the taller figure. The old mini/chibi painters are gone.
+- **Painted furniture** at 32 px per tile: `game/front/hires.ts` runs each painter with its outline held back,
+  doubles it with Scale2x (smooth diagonals, no 2x2 staircases) and draws a one-pixel outline at the new size.
+- Still 16 px: floors and walls (`building.ts` paints the map as one image; doubling it needs splitting into
+  pieces for phone texture limits). Next release.
+
 ## 2026-12-12 — Renamed to Artificial Kontrol
 
 The app is now **Artificial Kontrol — Behavioral Research System** (the earlier name is gone from the app, the
