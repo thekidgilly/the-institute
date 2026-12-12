@@ -955,7 +955,8 @@ export function paintSiteLayers(facility: Facility, floor: FacilityFloor, site: 
   broad.forEach((c, i) => kindOf.set(c, `broad:${i}`));
   bushSprites.forEach((c) => kindOf.set(c, 'bush'));
   rockSprites.forEach((c) => kindOf.set(c, 'rock'));
-  const step = 1.15;
+  // Dense, mixed forest: tight spacing so the canopy closes over the forest floor.
+  const step = 0.92;
   const gridRect: Rect = { x: -2, y: -2, w: floor.width + 4, h: floor.height + 4 };
   for (let gy = B.y; gy < B.y + B.h; gy += step)
     for (let gx = B.x; gx < B.x + B.w; gx += step) {
@@ -971,7 +972,7 @@ export function paintSiteLayers(facility: Facility, floor: FacilityFloor, site: 
         if (m !== M.LAWN || inRect(gridRect, x, y, 2) || distToOutline(iz, x, y) < 3) continue;
         if (inRect(site.parking, x, y, 3) || inRect(site.plaza, x, y, 3) || Math.hypot(x - hp.x, y - hp.y) < hp.r + 4) continue;
         if (site.outbuildings.some((b) => inRect(b.rect, x, y, 3))) continue;
-        if (vnoise(x, y, 7, 44) > 0.6 && r3 < 0.42) sprites.push({ x, y, img: broad[Math.floor(r1 * broad.length)], shadowW: 10 });
+        if (vnoise(x, y, 7, 44) > 0.6 && r3 < 0.42) sprites.push({ x, y, img: broad[[0, 1, 4, 5, 0, 5, 2][Math.floor(r1 * 7)]], shadowW: 10 });
         continue;
       }
       if (m !== M.FOREST && m !== M.MEADOW) continue;
@@ -979,14 +980,20 @@ export function paintSiteLayers(facility: Facility, floor: FacilityFloor, site: 
       const dInner = distToOutline(iz, x, y);
       if (dOuter < 1.8) continue;
       void dInner;
-      const dens = insideOuter ? 0.5 + vnoise(x, y, 6, 8) * 0.4 : 0.8 + vnoise(x, y, 8, 9) * 0.2;
-      const p = m === M.MEADOW ? 0.07 : dens;
+      const dens = insideOuter ? 0.72 + vnoise(x, y, 6, 8) * 0.26 : 0.9 + vnoise(x, y, 8, 9) * 0.1;
+      const p = m === M.MEADOW ? 0.1 : dens;
       if (r3 > p) {
-        if (r3 < p + 0.06) sprites.push({ x, y, img: bushSprites[Math.floor(r1 * bushSprites.length)], shadowW: 4 });
+        // Undergrowth fills the gaps: shrubs and ferns under the canopy.
+        if (r3 < p + 0.22) sprites.push({ x, y, img: bushSprites[[1, 2, 4, 5][Math.floor(r1 * 4)]], shadowW: 4 });
         else if (r3 > 0.985) sprites.push({ x, y, img: rockSprites[Math.floor(r2 * rockSprites.length)], shadowW: 4 });
         continue;
       }
-      const big = insideOuter ? r1 * 0.8 : 0.3 + r1 * 0.7;
+      const big = insideOuter ? 0.15 + r1 * 0.85 : 0.35 + r1 * 0.65;
+      // Stands of broadleaf trees break up the pines, so the forest reads lush rather than planted.
+      if (vnoise(x, y, 11, 31) > 0.58 && r2 < 0.75) {
+        sprites.push({ x, y, img: broad[[0, 1, 4, 5, 1, 5, 0, 4, 1, 5, 3][Math.floor(r1 * 11)]], shadowW: 12 });
+        continue;
+      }
       const sizeIdx = Math.min(4, Math.floor(big * 5));
       const pal = Math.floor(vnoise(x, y, 14, 12) * 2.99);
       sprites.push({ x, y, img: pines[pal * 5 + sizeIdx], shadowW: [6, 8, 10, 12, 15][sizeIdx] });
