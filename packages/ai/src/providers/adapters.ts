@@ -97,6 +97,8 @@ export class OpenAIAdapter implements ChatAdapter {
     private fetchFn: FetchLike = fetch as unknown as FetchLike,
     /** Official OpenAI uses max_completion_tokens; most compatible servers still expect max_tokens. */
     private official = true,
+    /** Some providers fix the temperature for their newest models; leave it to them. */
+    private sendTemperature = true,
   ) {}
   async call(req: ChatRequest): Promise<ChatResponse> {
     const body: Record<string, unknown> = {
@@ -109,7 +111,7 @@ export class OpenAIAdapter implements ChatAdapter {
     if (this.official) body.max_completion_tokens = req.maxTokens;
     else {
       body.max_tokens = req.maxTokens;
-      body.temperature = req.temperature;
+      if (this.sendTemperature) body.temperature = req.temperature;
     }
     if (req.json) body.response_format = { type: 'json_object' };
     const headers: Record<string, string> = this.key ? { authorization: `Bearer ${this.key}` } : {};
@@ -143,5 +145,26 @@ export class GeminiAdapter implements ChatAdapter {
     const text = (cand?.content?.parts ?? []).map((p) => p.text ?? '').join('');
     const usage = (data.usageMetadata ?? {}) as Record<string, unknown>;
     return { text, inputTokens: num(usage.promptTokenCount), outputTokens: num(usage.candidatesTokenCount) };
+  }
+}
+
+/**
+ * Calls a model through a relay that holds the key (the Supabase function `kimi-chat` for the
+ * phone app). The relay takes { provider, model, system, user, maxTokens, json } and answers
+ * { text, inputTokens, outputTokens }. `headers` is asked fresh for every call (a sign-in token).
+ */
+export class RelayAdapter implements ChatAdapter {
+  constructor(
+    readonly providerId: string,
+    private url: string,
+    private headers: () => Promise<Record<string, string> | null>,
+    private fetchFn: FetchLike = fetch as unknown as FetchLike,
+  ) {}
+  async call(req: ChatRequest): Promise<ChatResponse> {
+    const h = await this.headers();
+    if (!h) throw new ProviderError('Not signed in', 401, false);
+    const data = await post(this.fetchFn, this.url, h, { provider: this.providerId, model: req.model, system: req.system, user: req.user, maxTokens: req.maxTokens, json: req.json }, req.signal);
+    if (typeof data.error === 'string') throw new ProviderError(data.error, 502, true);
+    return { text: String(data.text ?? ''), inputTokens: num(data.inputTokens), outputTokens: num(data.outputTokens) };
   }
 }

@@ -6,7 +6,7 @@
  * readout. Override them with AI_PRICING, e.g. {"claude-haiku-5-5":[1,5]}, and the model lists with
  * ANTHROPIC_MODELS, OPENAI_MODELS, GEMINI_MODELS (comma-separated ids).
  */
-import { AIScheduler, AnthropicAdapter, GeminiAdapter, OpenAIAdapter, type ChatAdapter, type FetchLike, type UsageDelta } from '@institute/ai';
+import { AIScheduler, AnthropicAdapter, GeminiAdapter, KIMI, OpenAIAdapter, type ChatAdapter, type FetchLike, type UsageDelta } from '@institute/ai';
 import type { AIProvider, Brain } from '@institute/shared';
 import type { ServerConfig } from './config';
 
@@ -24,6 +24,7 @@ const DEFAULT_MODELS: Record<string, [string, string][]> = {
     ['gemini-2.5-flash', 'Gemini 2.5 Flash'],
     ['gemini-2.5-pro', 'Gemini 2.5 Pro'],
   ],
+  kimi: KIMI.models,
 };
 
 const DEFAULT_PRICES: Record<string, [number, number]> = {
@@ -58,6 +59,7 @@ export function providerCatalogue(cfg: ServerConfig, env: NodeJS.ProcessEnv = pr
     { id: 'anthropic', name: 'Anthropic Claude', kind: 'anthropic', configured: !!cfg.keys.anthropic, models: modelList('anthropic', env).map(([id, n]) => m('anthropic', id, n)) },
     { id: 'openai', name: 'OpenAI', kind: 'openai', configured: !!cfg.keys.openai, models: modelList('openai', env).map(([id, n]) => m('openai', id, n)) },
     { id: 'gemini', name: 'Google Gemini', kind: 'gemini', configured: !!cfg.keys.gemini, models: modelList('gemini', env).map(([id, n]) => m('gemini', id, n)) },
+    { id: 'kimi', name: 'Kimi (Moonshot AI)', kind: 'kimi', configured: !!cfg.keys.kimi, models: modelList('kimi', env).map(([id, n]) => m('kimi', id, n)) },
     { id: 'compatible', name: cfg.compatible.name, kind: 'openai-compatible', configured: !!cfg.compatible.baseUrl, models: cfg.compatible.models.map((id) => m('compatible', id, id)) },
   ];
 }
@@ -67,6 +69,8 @@ export function buildAdapters(cfg: ServerConfig, fetchFn?: FetchLike): Record<st
   if (cfg.keys.anthropic) a.anthropic = new AnthropicAdapter(cfg.keys.anthropic, fetchFn);
   if (cfg.keys.openai) a.openai = new OpenAIAdapter('openai', cfg.keys.openai, 'https://api.openai.com/v1', fetchFn, true);
   if (cfg.keys.gemini) a.gemini = new GeminiAdapter(cfg.keys.gemini, fetchFn);
+  // Kimi speaks the OpenAI format; its newest models set their own temperature.
+  if (cfg.keys.kimi) a.kimi = new OpenAIAdapter('kimi', cfg.keys.kimi, cfg.kimi.baseUrl, fetchFn, false, false);
   if (cfg.compatible.baseUrl) a.compatible = new OpenAIAdapter('compatible', cfg.keys.compatible, cfg.compatible.baseUrl, fetchFn, false);
   return a;
 }
@@ -79,7 +83,8 @@ export function buildScheduler(cfg: ServerConfig, fallback: Brain, spent: () => 
     fallback,
     limits: cfg.limits,
     pricing: (_providerId, modelId) => ({ input: p[modelId]?.[0] ?? 0, output: p[modelId]?.[1] ?? 0 }),
-    defaultModel: (providerId) => catalogue.find((c) => c.id === providerId)?.models[0]?.id,
+    defaultModel: (providerId) => catalogue.find((c) => c.id === providerId)?.models.find((x) => x.id !== 'auto')?.id,
+    tierModels: (providerId) => (providerId === 'kimi' ? { focus: cfg.kimi.focus, ambient: cfg.kimi.ambient } : undefined),
     spent,
     onUsage,
   });

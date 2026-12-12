@@ -12,6 +12,7 @@
  *
  * Any failure rejects the promise; the engine then falls back to local behaviour for that turn.
  */
+import { AUTO_MODEL, conversationTier, decisionTier, type FocusCheck, type ModelTier } from './tiers';
 import type { Brain, ConversationContext, ConversationResult, Decision, DecisionContext } from '@institute/shared';
 import { ProviderError, type ChatAdapter } from './adapters';
 import { conversationPrompt, decisionPrompt, parseConversation, parseDecision } from './prompts';
@@ -54,6 +55,13 @@ export interface SchedulerOptions {
   /** Money already spent (persisted), so the cap survives restarts. */
   spent: () => number;
   onUsage?: (u: UsageDelta) => void;
+  /**
+   * Models per tier for providers that pick automatically (see tiers.ts). Used when a character's
+   * model is "auto" or empty.
+   */
+  tierModels?: (providerId: string) => { focus: string; ambient: string } | undefined;
+  /** Is the Director working with this character right now (selected, followed, interviewing)? */
+  isFocused?: FocusCheck;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
 }
@@ -151,10 +159,18 @@ export class AIScheduler implements Brain {
     });
   }
 
+  /** The model for this request: the character's own, or the tier's when set to automatic. */
+  private pick(providerId: string, modelId: string, tier: () => ModelTier): string | undefined {
+    const tiers = this.opts.tierModels?.(providerId);
+    if (tiers && (!modelId || modelId === AUTO_MODEL)) return tiers[tier()];
+    if (modelId === AUTO_MODEL) return this.opts.defaultModel(providerId);
+    return modelId || this.opts.defaultModel(providerId);
+  }
+
   decide(ctx: DecisionContext): Decision | Promise<Decision> {
     const ai = ctx.self.ai;
     const providerId = ai.providerId;
-    const modelId = ai.modelId || this.opts.defaultModel(providerId);
+    const modelId = this.pick(providerId, ai.modelId, () => decisionTier(ctx, this.opts.isFocused));
     const local = (why: string) => {
       const d = this.opts.fallback.decide(ctx) as Decision;
       return { ...d, reason: `${d.reason} (local: ${why})` };
@@ -173,7 +189,7 @@ export class AIScheduler implements Brain {
   converse(ctx: ConversationContext): ConversationResult | Promise<ConversationResult> {
     const ai = ctx.a.self.ai;
     const providerId = ai.providerId;
-    const modelId = ai.modelId || this.opts.defaultModel(providerId);
+    const modelId = this.pick(providerId, ai.modelId, () => conversationTier(ctx, this.opts.isFocused));
     const why = this.blocked(ctx.a.self.id, providerId, modelId);
     if (why) return this.opts.fallback.converse(ctx);
     return this.call(ctx.a.self.id, providerId, modelId!, conversationPrompt(ctx), 700, (t) => parseConversation(t, ctx, modelId!));

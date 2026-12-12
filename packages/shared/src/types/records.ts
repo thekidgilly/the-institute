@@ -2,7 +2,7 @@ import type { DecisionSource, ID, SimMinutes } from './core';
 
 // ---------- AI providers ----------
 
-export type AIProviderKind = 'anthropic' | 'openai' | 'gemini' | 'openai-compatible' | 'local';
+export type AIProviderKind = 'anthropic' | 'openai' | 'gemini' | 'kimi' | 'openai-compatible' | 'local';
 
 export interface AIModel {
   id: string;

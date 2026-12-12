@@ -1,4 +1,6 @@
 import { LocalBrain } from '@institute/ai/local';
+import { AIScheduler, KIMI, RelayAdapter, type FocusCheck, type UsageDelta } from '@institute/ai';
+import { KIMI_RELAY_URL, relayAvailable, relayHeaders } from '../cloud/cloud';
 import {
   createSeedWorld,
   searchIncidents,
@@ -29,6 +31,34 @@ export const BROWSER_PROVIDERS: AIProvider[] = [
 ];
 
 /**
+ * Kimi runs from the phone through the Supabase relay, so it is available whenever the player is
+ * signed in. Prices are per million tokens; set them in KIMI_PRICES once known (cost tracking and
+ * the spending cap use them).
+ */
+const KIMI_PRICES: Record<string, [number, number]> = {};
+function browserProviders(): AIProvider[] {
+  return [
+    ...BROWSER_PROVIDERS,
+    {
+      id: 'kimi',
+      name: 'Kimi (Moonshot AI)',
+      kind: 'kimi',
+      configured: relayAvailable(),
+      models: KIMI.models.map(([id, name]) => ({ id, providerId: 'kimi', name, inputCostPerMTok: KIMI_PRICES[id]?.[0] ?? 0, outputCostPerMTok: KIMI_PRICES[id]?.[1] ?? 0 })),
+    },
+  ];
+}
+
+/** Who the Director is working with right now (selected, followed, filmed). Set by the app. */
+let focusSource: FocusCheck = () => false;
+export function setFocusSource(fn: FocusCheck): void {
+  focusSource = fn;
+}
+
+/** Characters move to Kimi once, the first time this version runs with a save. */
+const KIMI_DEFAULT_KEY = 'institute.ai.kimiDefault.v1';
+
+/**
  * Runs the full simulation engine inside this browser tab with local behaviour only.
  * Saves to localStorage when the browser allows it (some embedded previews do not).
  */
@@ -38,6 +68,7 @@ export class LocalHost implements SimulationHost {
   private listener?: HostListener;
   private timer?: ReturnType<typeof setInterval>;
   private sentVersion = -1;
+  scheduler?: AIScheduler;
   private lastView = 0;
   private lastSave = 0;
   private pending: Incident[] = [];
@@ -46,10 +77,23 @@ export class LocalHost implements SimulationHost {
   start(listener: HostListener): void {
     this.listener = listener;
     const world = this.loadSaved() ?? createSeedWorld();
-    const brain = new LocalBrain(world.settings.seed);
+    const local = new LocalBrain(world.settings.seed);
+    this.useKimiByDefault(world);
+    this.scheduler = new AIScheduler({
+      adapters: { kimi: new RelayAdapter('kimi', KIMI_RELAY_URL, relayHeaders) },
+      fallback: local,
+      limits: { maxConcurrent: 2, requestsPerMinute: 30, perCharacterPerHour: 60, timeoutMs: 25000, maxRetries: 2, spendCapUsd: 5 },
+      pricing: (_p, m) => ({ input: KIMI_PRICES[m]?.[0] ?? 0, output: KIMI_PRICES[m]?.[1] ?? 0 }),
+      defaultModel: () => KIMI.ambient,
+      tierModels: (p) => (p === 'kimi' ? { focus: KIMI.focus, ambient: KIMI.ambient } : undefined),
+      isFocused: (id) => focusSource(id),
+      spent: () => this.sim?.world.aiUsage.costUsd ?? 0,
+      onUsage: (u) => this.recordUsage(u),
+    });
+    const brain = this.scheduler;
     this.sim = new Simulation(world, {
       brain,
-      fallback: brain,
+      fallback: local,
       maxIncidents: 1500,
       onEvent: (e) => {
         if (e.type === 'incident') this.pending.push(e.incident);
@@ -61,7 +105,7 @@ export class LocalHost implements SimulationHost {
       },
     });
     listener.connection('online');
-    listener.init(this.view(), BROWSER_PROVIDERS);
+    listener.init(this.view(), browserProviders());
     this.timer = setInterval(() => this.loop(), TICK_MS);
     window.addEventListener('beforeunload', this.save);
     // Phones rarely fire beforeunload: save whenever the app goes to the background.
@@ -100,6 +144,34 @@ export class LocalHost implements SimulationHost {
   private view(): WorldView {
     const w = this.sim.world;
     return { ...w, incidents: w.incidents.slice(-300), directorLog: w.directorLog.slice(-200) };
+  }
+
+  /** Point every character still on local behaviour at Kimi (automatic tier), once per device. */
+  private useKimiByDefault(world: WorldState): void {
+    try {
+      if (localStorage.getItem(KIMI_DEFAULT_KEY)) return;
+      for (const c of world.characters) if (c.ai.providerId === 'local') c.ai = { ...c.ai, providerId: 'kimi', modelId: 'auto' };
+      localStorage.setItem(KIMI_DEFAULT_KEY, '1');
+    } catch {
+      /* storage unavailable: try again next start */
+    }
+  }
+
+  private recordUsage(u: UsageDelta): void {
+    const a = this.sim.world.aiUsage;
+    a.requests += u.requests;
+    a.failures += u.failures;
+    a.inputTokens += u.inputTokens;
+    a.outputTokens += u.outputTokens;
+    a.costUsd += u.costUsd;
+    const by = (a.byModel ??= {});
+    const m = (by[`${u.providerId}/${u.modelId}`] ??= { requests: 0, failures: 0, inputTokens: 0, outputTokens: 0, costUsd: 0, avgMs: 0 });
+    m.avgMs = (m.avgMs * m.requests + u.ms) / (m.requests + 1);
+    m.requests += u.requests;
+    m.failures += u.failures;
+    m.inputTokens += u.inputTokens;
+    m.outputTokens += u.outputTokens;
+    m.costUsd += u.costUsd;
   }
 
   async searchIncidents(q: IncidentQuery): Promise<Incident[]> {

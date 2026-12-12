@@ -276,3 +276,20 @@ export async function resolveConflict(take: 'theirs' | 'mine'): Promise<void> {
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   return Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error('No connection')), ms))]);
 }
+
+/** The Supabase function that relays character requests to Kimi (the key stays on Supabase). */
+export const KIMI_RELAY_URL = `${URL}/functions/v1/kimi-chat`;
+
+/** Headers for the relay: the signed-in player's token. Null when playing offline. */
+export async function relayHeaders(): Promise<Record<string, string> | null> {
+  if (useCloud.getState().offline) return null;
+  const { data } = await sb().auth.getSession();
+  const token = data.session?.access_token;
+  return token ? { authorization: `Bearer ${token}`, apikey: KEY } : null;
+}
+
+/** Signed in, so the AI relay can be used. */
+export function relayAvailable(): boolean {
+  const s = useCloud.getState();
+  return !s.offline && !!s.session;
+}

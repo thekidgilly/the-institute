@@ -8,7 +8,7 @@ import './styles/theme.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app/App';
-import { LocalHost } from './host/LocalHost';
+import { LocalHost, setFocusSource } from './host/LocalHost';
 import { RemoteHost } from './host/RemoteHost';
 import { connectHost, useStore } from './store/store';
 import { useCamera } from './store/camera';
@@ -47,3 +47,12 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>,
 );
+
+// The stronger Kimi model goes to whoever the Director is working with: the selected person,
+// anyone the cinematic camera is filming, and anyone in a scene with them.
+setFocusSource((id) => {
+  const sel = useStore.getState().selection;
+  if (sel?.kind === 'character' && sel.id === id) return true;
+  const track = useCamera.getState().track;
+  return !!track?.ids.includes(id);
+});
