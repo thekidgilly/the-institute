@@ -59,7 +59,6 @@ export function PlaceBar() {
   const character = useEditor((s) => s.character);
   const hint = useEditor((s) => s.hint);
   const run = useStore((s) => s.run);
-  if (tool === 'select') return null;
   const finish = useEditor((s) => s.finish);
   const lastLaid = useEditor((s) => s.lastLaid);
   const roomName = useStore((s) => {
@@ -68,6 +67,7 @@ export function PlaceBar() {
     const a = fl.areas[lastLaid.y * fl.width + lastLaid.x];
     return s.world!.facility.rooms.find((r) => r.id === a)?.name ?? s.world!.facility.hallways.find((h) => h.id === a)?.name ?? '';
   });
+  if (tool === 'select') return null;
   const what = character
     ? `Tap a room to bring in ${character.name}`
     : item
