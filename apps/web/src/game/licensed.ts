@@ -7,6 +7,16 @@
 interface Atlas {
   img: HTMLImageElement;
   frames: Record<string, [number, number, number, number]>;
+  /** Pixels per map tile each frame was drawn at (16 or 32), when the atlas says. */
+  density?: Record<string, number>;
+}
+
+/** Packs drawn on a 16 px grid (or reduced to it when the atlas was built). Everything else is 32. */
+const DENSITY_16 = ['lab_', 'kt_', 'sh_', 'sf_', 'hosp_', 'hazmat_'];
+
+/** Pixels per map tile a frame was drawn at: the atlas's own note, else by pack. */
+export function artDensity(name: string): number {
+  return atlas?.density?.[name] ?? (DENSITY_16.some((p) => name.startsWith(p)) ? 16 : 32);
 }
 
 let atlas: Atlas | null = null;
@@ -21,11 +31,11 @@ export async function loadLicensed(base = import.meta.env.BASE_URL ?? '/'): Prom
     const res = await fetch(`${base}licensed/atlas.json`, { signal: ctl.signal });
     clearTimeout(timer);
     if (!res.ok) return false;
-    const json = (await res.json()) as { frames: Atlas['frames'] };
+    const json = (await res.json()) as { frames: Atlas['frames']; density?: Atlas['density'] };
     const img = new Image();
     img.src = `${base}licensed/atlas.png`;
     await img.decode();
-    atlas = { img, frames: json.frames };
+    atlas = { img, frames: json.frames, density: json.density };
     return true;
   } catch {
     return false;

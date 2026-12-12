@@ -53,10 +53,11 @@ export class MapEditor {
     let bestScore = -1;
     for (const o of f.objects) {
       const art = paintFrontObject(o);
-      const x0 = o.x * T - art.ox;
-      const y0 = o.y * T - art.oy;
-      const lx = Math.floor(wx - x0);
-      const ly = Math.floor(wy - y0);
+      const k = art.scale ?? 1;
+      const x0 = o.x * T - art.ox * k;
+      const y0 = o.y * T - art.oy * k;
+      const lx = Math.floor((wx - x0) / k);
+      const ly = Math.floor((wy - y0) / k);
       if (lx < 0 || ly < 0 || lx >= art.base.width || ly >= art.base.height) continue;
       const a = art.base.getContext('2d', { willReadFrequently: true })!.getImageData(lx, ly, 1, 1).data[3];
       const inFoot = wx >= o.x * T && wx < (o.x + o.w) * T && wy >= o.y * T && wy < (o.y + o.h) * T;
@@ -219,7 +220,8 @@ export class MapEditor {
       if (!this.ghost) this.ghost = this.host.scene.add.image(0, 0, key).setOrigin(0, 0).setDepth(4140);
       this.ghost
         .setTexture(key)
-        .setPosition(ghost.x * T - art.ox, ghost.y * T - art.oy)
+        .setPosition(ghost.x * T - art.ox * (art.scale ?? 1), ghost.y * T - art.oy * (art.scale ?? 1))
+        .setScale(art.scale ?? 1)
         .setAlpha(0.72)
         .setTint(why ? BAD : 0xffffff)
         .setVisible(true);
@@ -232,7 +234,8 @@ export class MapEditor {
     const sel = st.selectedId ? f.objects.find((o) => o.id === st.selectedId) : null;
     if (sel && !this.dragging) {
       const art = paintFrontObject(sel);
-      g.lineStyle(1, 0xe8b838, 1).strokeRect(sel.x * T - art.ox + 0.5, sel.y * T - art.oy + 0.5, art.base.width - 1, art.base.height - 1);
+      const k = art.scale ?? 1;
+      g.lineStyle(1, 0xe8b838, 1).strokeRect(sel.x * T - art.ox * k + 0.5, sel.y * T - art.oy * k + 0.5, art.base.width * k - 1, art.base.height * k - 1);
       g.lineStyle(1, 0xe8b838, 0.5).strokeRect(sel.x * T + 0.5, sel.y * T + 0.5, sel.w * T - 1, sel.h * T - 1);
     }
     if (st.tool === 'wall' || st.tool === 'floor' || st.tool === 'erase') {

@@ -7,7 +7,7 @@
  * the screen over whatever stands behind them. The scene places the image at
  * (o.x * T - ox, o.y * T - oy) and sorts it by its footprint's bottom edge.
  */
-import { hasLicensed, sprite } from '../licensed';
+import { artDensity, hasLicensed, sprite } from '../licensed';
 const OUT_DARK = '#11111a';
 import type { FacilityObject } from '@institute/shared';
 import { FACE_DROP, T } from './front';
@@ -16,8 +16,15 @@ import { dk, h2, INNER, lt, OUT, pick, Spr } from './paint';
 export interface ObjectArt {
   base: HTMLCanvasElement;
   emissive: HTMLCanvasElement | null;
+  /** Offset of the footprint's top-left corner inside the image, in image pixels. */
   ox: number;
   oy: number;
+  /**
+   * World pixels per image pixel. Painted pieces are drawn at 16 px per tile (1); art-pack pieces
+   * are composed at 32 px per tile, the packs' own resolution, and shown at half size (0.5) so
+   * none of their detail is thrown away.
+   */
+  scale?: number;
 }
 
 /** Flat pieces lie on the floor under everyone. */
@@ -1245,28 +1252,27 @@ function licensedPick(o: FacilityObject): string[] | null {
   }
 }
 
-/** Compose the chosen licensed sprites over the object's footprint, standing on its floor line. */
-/** Types whose licensed art may be drawn at half size. */
-const HALVES = new Set<FacilityObject['type']>(['armchair', 'bed']);
+/** Art-pack pieces are composed at the packs' own 32 px per tile. */
+const LIC_TILE = 32;
 
+/** Compose the chosen licensed sprites over the object's footprint, standing on its floor line. */
 function licensedArt(o: FacilityObject, names: string[]): ObjectArt | null {
   const parts = names.map((n) => sprite(n));
   if (parts.some((p) => !p)) return null;
-  const FW = o.w * T;
-  const FH = o.h * T;
-  const totalW = parts.reduce((a, p) => a + p!.width, 0);
-  const maxH = Math.max(...parts.map((p) => p!.height));
-  // Shrink a little to fit a footprint, never enlarge (keeps the pixels crisp).
-  let scale = totalW > FW + 6 ? FW / totalW : 1;
-  // Furniture drawn on a 32 px grid (the mansion pack) halves cleanly onto our 16 px tiles.
+  const FW = o.w * LIC_TILE;
+  const FH = o.h * LIC_TILE;
+  // Packs drawn on a 16 px grid are doubled (whole pixels) to sit on the 32 px grid.
+  const mult = names.map((n) => LIC_TILE / artDensity(n));
+  const totalW = parts.reduce((a, p, i) => a + p!.width * mult[i], 0);
+  const maxH = Math.max(...parts.map((p, i) => p!.height * mult[i]));
+  // Shrink to fit a footprint only when a piece is clearly too wide; never enlarge.
+  const scale = totalW > FW + 12 ? FW / totalW : 1;
   const vehicle = names[0].startsWith('veh_');
-  const halve = (scale < 0.74 && HALVES.has(o.type) && totalW / 2 <= FW + 6) || (vehicle && scale < 1);
-  if (halve && !vehicle) scale = 0.5;
-  else if (scale < 0.74 && !vehicle) return null;
+  if (scale < 0.5 && !vehicle) return null;
   const crystal = o.type === 'specimen-tank' && names[0].startsWith('crystal');
-  const plinth = crystal ? 5 : 0;
-  const cw = Math.max(FW, Math.round(totalW * scale)) + 4;
-  const ch = Math.max(FH, Math.round(maxH * scale) + plinth) + 2;
+  const plinth = crystal ? 10 : 0;
+  const cw = Math.max(FW, Math.round(totalW * scale)) + 8;
+  const ch = Math.max(FH, Math.round(maxH * scale) + plinth) + 4;
   const base = document.createElement('canvas');
   base.width = cw;
   base.height = ch;
@@ -1275,25 +1281,25 @@ function licensedArt(o: FacilityObject, names: string[]): ObjectArt | null {
   if (crystal) {
     // A specimen plinth: navy base with a lit steel top.
     ctx.fillStyle = OUT_DARK;
-    ctx.fillRect(Math.round(cw / 2) - 8, ch - 8, 16, 7);
+    ctx.fillRect(Math.round(cw / 2) - 16, ch - 16, 32, 14);
     ctx.fillStyle = '#33405a';
-    ctx.fillRect(Math.round(cw / 2) - 7, ch - 7, 14, 5);
+    ctx.fillRect(Math.round(cw / 2) - 14, ch - 14, 28, 10);
     ctx.fillStyle = '#9aa6b6';
-    ctx.fillRect(Math.round(cw / 2) - 7, ch - 7, 14, 1);
+    ctx.fillRect(Math.round(cw / 2) - 14, ch - 14, 28, 2);
   }
   let x = Math.round((cw - totalW * scale) / 2);
-  for (const p of parts) {
-    const w = Math.round(p!.width * scale);
-    const h = Math.round(p!.height * scale);
-    if (halve) {
-      // Average each 2x2 block rather than dropping pixels.
+  parts.forEach((p, i) => {
+    const w = Math.round(p!.width * mult[i] * scale);
+    const h = Math.round(p!.height * mult[i] * scale);
+    if (scale < 1) {
+      // Average pixels when shrinking rather than dropping them.
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
     }
-    ctx.drawImage(p!, x, ch - h - 1 - plinth, w, h);
+    ctx.drawImage(p!, x, ch - h - 2 - plinth, w, h);
     ctx.imageSmoothingEnabled = false;
     x += w;
-  }
+  });
   let emissive: HTMLCanvasElement | null = null;
   if (crystal) {
     // Specimens glow faintly in the dark.
@@ -1304,7 +1310,7 @@ function licensedArt(o: FacilityObject, names: string[]): ObjectArt | null {
     e.globalAlpha = 0.35;
     e.drawImage(base, 0, 0);
   }
-  return { base, emissive, ox: Math.round((cw - FW) / 2), oy: ch - FH };
+  return { base, emissive, ox: Math.round((cw - FW) / 2), oy: ch - FH, scale: T / LIC_TILE };
 }
 
 /** Paint one piece of furniture. */

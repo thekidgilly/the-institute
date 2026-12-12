@@ -4,7 +4,14 @@ or free-licensed packs. The packs and the atlas are NOT committed: their license
 the files. The atlas lives in the private Supabase bucket `licensed-assets` and CI downloads it
 (see scripts/licensed/README.md).
 
-Usage: python3 build_atlas.py <packs dir> <out dir>
+Usage: python3 build_atlas.py <packs dir> <out dir> [<current atlas dir>]
+  Packs missing from <packs dir> are skipped; if a current atlas dir is given, their frames are
+  copied over from it unchanged, so a rebuild never loses art.
+
+The map shows art-pack pieces at 32 px per tile. Packs drawn on a 16 px grid are doubled by the
+app; the high-resolution hospital and sci-fi props are reduced straight to 32 px per tile here.
+atlas.json records each frame's density (16 or 32 px per tile) so the app scales it right.
+
   <packs dir> holds: trees/ (craftpix top-down trees), crystals/ (craftpix crystals),
   guild/ (craftpix guild hall), hosp/ (Modern Hospital 2D Props Pack v1.0), lab/ (LandOfPixels
   laboratory tiles), cyber/ (dylestorm pixel cyberpunk interior), scifi/ (unchinth Sci-fi Facility
@@ -15,8 +22,18 @@ import json, os, sys
 from PIL import Image
 
 src, out = sys.argv[1], sys.argv[2]
+old = sys.argv[3] if len(sys.argv) > 3 else None
 OUT = (17, 17, 26)
 imgs = []
+density = {}
+# Reduced props are built at twice their old map-scale width: 32 px per tile.
+R = 2
+
+def have(path):
+    ok = os.path.exists(path)
+    if not ok:
+        print('missing, skipped:', path)
+    return ok
 
 def crop(im):
     return im.crop(im.getbbox())
@@ -81,7 +98,8 @@ def pixelize_from(im, tw):
     return o_im
 
 for k, (p, tw) in HOSP.items():
-    imgs.append((k, pixelize(p, tw)))
+    imgs.append((k, pixelize(p, tw * R)))
+    density[k] = 32
 
 # ---- Pack 2 (2026-12-12): LandOfPixels laboratory (16px), dylestorm cyberpunk interior,
 # unchinth Sci-fi Facility Builder, and the orange hazmat staff from LabNPCs.png.
@@ -91,7 +109,8 @@ for k, box in {'lab_core_blue': (45, 66, 131, 110), 'lab_core_red': (157, 66, 24
                'lab_screen_a': (417, 177, 463, 208), 'lab_screen_b': (529, 193, 575, 224), 'lab_screen_c': (529, 225, 575, 256),
                'lab_machine': (269, 212, 307, 254), 'lab_shelf': (426, 213, 480, 254), 'lab_terminal': (276, 112, 285, 151)}.items():
     imgs.append((k, crop(L.crop(box))))
-imgs.append(('lab_tank', pixelize_from(crop(L.crop((493, 112, 515, 168))), 15)))
+imgs.append(('lab_tank', pixelize_from(crop(L.crop((493, 112, 515, 168))), 15 * R)))
+density['lab_tank'] = 32
 
 Cy = Image.open(f'{src}/cyber/pixel_cyberpunk_interior_free_1.0.1/pixel-cyberpunk-interior.png').convert('RGBA')
 for k, box in {'cyber_terminal_cyan': (208, 65, 272, 93), 'cyber_terminal_orange': (208, 98, 272, 126), 'cyber_fridge_a': (226, 170, 254, 216),
@@ -102,28 +121,32 @@ SF = f'{src}/scifi/Scifi_Facility_Buider_Pack_1_ver 2.0/Props/'
 for k, (f, tw) in {'sf_crates_a': ('Small Props/plastic_crate_g2.png', 16), 'sf_crates_b': ('Small Props/plastic_crate_g5.png', 11),
                    'sf_shelf_a': ('Furniture/shelf_filled_v1.png', 30), 'sf_shelf_b': ('Furniture/shelf_filled_v2.png', 30),
                    'sf_ebox': ('Utility/Electrical Box/electrical_box_closed.png', 14)}.items():
-    imgs.append((k, pixelize_from(crop(Image.open(SF + f).convert('RGBA')), tw)))
+    imgs.append((k, pixelize_from(crop(Image.open(SF + f).convert('RGBA')), tw * R)))
+    density[k] = 32
 
 # Orange hazmat staff: 4 rows (back, left, right, front with the face shield) x 3 walk frames, 24x36
 # each. The app maps them onto its down/left/right/up facings (hazmatSheet in isoCharacters.ts).
-N = Image.open(f'{src}/LabNPCs.png').convert('RGBA')
-for r, (y0, y1) in enumerate([(13, 47), (61, 95), (109, 143), (158, 191)]):
-    for c, x0 in enumerate([206, 239, 271]):
-        imgs.append((f'hazmat_{r}_{c}', N.crop((x0 - 3, y0, x0 + 21, y1 + 1))))
+if have(f'{src}/LabNPCs.png'):
+    N = Image.open(f'{src}/LabNPCs.png').convert('RGBA')
+    for r, (y0, y1) in enumerate([(13, 47), (61, 95), (109, 143), (158, 191)]):
+        for c, x0 in enumerate([206, 239, 271]):
+            imgs.append((f'hazmat_{r}_{c}', N.crop((x0 - 3, y0, x0 + 21, y1 + 1))))
 
 # ---- Pack 3 (2026-12-12): 0-mem0ry Post Apoc Shelter (16px grid), 0-mem0ry Fancy Mansion
 # furniture, Cainos Pixel Art Top Down Basic (stone ritual pieces).
-SH = Image.open(f'{src}/shelter/Post Apoc Shelter - Asset Pack/Post Apoc - Shelter 16x16 Grid/Shelter_Furniture_16x16.png').convert('RGBA')
-for k, box in {'sh_chairs': (64, 7, 112, 43), 'sh_supply_shelf': (193, 4, 239, 72), 'sh_water_shelf': (240, 1, 272, 88), 'sh_bunk': (482, 5, 510, 95),
-               'sh_firstaid_red': (34, 65, 46, 94), 'sh_firstaid_green': (50, 65, 62, 94), 'sh_metal_shelf': (161, 81, 207, 136), 'sh_bunk_double': (485, 101, 539, 174),
-               'sh_gas': (32, 151, 112, 191), 'sh_box': (295, 160, 313, 191), 'sh_locker_a': (150, 198, 170, 254), 'sh_locker_b': (182, 198, 202, 254),
-               'sh_locker_open': (276, 197, 304, 255), 'sh_cot_a': (418, 196, 446, 255), 'sh_cot_b': (450, 196, 478, 255), 'sh_ammo_a': (309, 201, 333, 223),
-               'sh_ammo_b': (340, 201, 364, 223), 'sh_trunk': (369, 205, 399, 223), 'sh_case': (337, 233, 367, 255), 'sh_footlocker': (369, 256, 399, 287),
-               'sh_army_cot': (421, 261, 475, 296), 'sh_mil_chest_a': (257, 264, 287, 287), 'sh_mil_chest_b': (289, 268, 319, 289), 'sh_generator': (64, 288, 96, 311),
-               'sh_toxic': (162, 308, 191, 334), 'sh_board': (40, 320, 72, 348), 'sh_sign_radiation': (226, 322, 253, 349), 'sh_sign_map': (354, 325, 382, 347),
-               'sh_barrel_rust': (7, 354, 25, 383), 'sh_barrel_green': (71, 354, 89, 383), 'sh_barrel_red': (199, 354, 217, 383), 'sh_barrel_grey': (295, 354, 313, 383),
-               'sh_sign_toxic': (417, 353, 447, 383), 'sh_sign_warning': (484, 326, 509, 348)}.items():
-    imgs.append((k, crop(SH.crop(box))))
+SHP = f'{src}/shelter/Post Apoc Shelter - Asset Pack/Post Apoc - Shelter 16x16 Grid/Shelter_Furniture_16x16.png'
+if have(SHP):
+    SH = Image.open(SHP).convert('RGBA')
+    for k, box in {'sh_chairs': (64, 7, 112, 43), 'sh_supply_shelf': (193, 4, 239, 72), 'sh_water_shelf': (240, 1, 272, 88), 'sh_bunk': (482, 5, 510, 95),
+                   'sh_firstaid_red': (34, 65, 46, 94), 'sh_firstaid_green': (50, 65, 62, 94), 'sh_metal_shelf': (161, 81, 207, 136), 'sh_bunk_double': (485, 101, 539, 174),
+                   'sh_gas': (32, 151, 112, 191), 'sh_box': (295, 160, 313, 191), 'sh_locker_a': (150, 198, 170, 254), 'sh_locker_b': (182, 198, 202, 254),
+                   'sh_locker_open': (276, 197, 304, 255), 'sh_cot_a': (418, 196, 446, 255), 'sh_cot_b': (450, 196, 478, 255), 'sh_ammo_a': (309, 201, 333, 223),
+                   'sh_ammo_b': (340, 201, 364, 223), 'sh_trunk': (369, 205, 399, 223), 'sh_case': (337, 233, 367, 255), 'sh_footlocker': (369, 256, 399, 287),
+                   'sh_army_cot': (421, 261, 475, 296), 'sh_mil_chest_a': (257, 264, 287, 287), 'sh_mil_chest_b': (289, 268, 319, 289), 'sh_generator': (64, 288, 96, 311),
+                   'sh_toxic': (162, 308, 191, 334), 'sh_board': (40, 320, 72, 348), 'sh_sign_radiation': (226, 322, 253, 349), 'sh_sign_map': (354, 325, 382, 347),
+                   'sh_barrel_rust': (7, 354, 25, 383), 'sh_barrel_green': (71, 354, 89, 383), 'sh_barrel_red': (199, 354, 217, 383), 'sh_barrel_grey': (295, 354, 313, 383),
+                   'sh_sign_toxic': (417, 353, 447, 383), 'sh_sign_warning': (484, 326, 509, 348)}.items():
+        imgs.append((k, crop(SH.crop(box))))
 MA = Image.open(f'{src}/mansion/FancyMansion_Furniture/fancy_mansion_furnitureset.png').convert('RGBA')
 for k, box in {'mn_wingchair': (97, 22, 127, 64), 'mn_desk': (196, 20, 252, 62), 'mn_desk_b': (260, 20, 316, 62), 'mn_armchair': (129, 32, 159, 64),
                'mn_portrait_a': (260, 65, 284, 96), 'mn_portrait_b': (292, 65, 316, 96), 'mn_painting': (225, 68, 255, 92), 'mn_candelabra': (70, 72, 90, 96),
@@ -159,25 +182,37 @@ for k, box in {'kt_espresso': (288, 1, 320, 30), 'kt_microwave': (322, 1, 350, 2
                'kt_plates': (1, 529, 32, 576), 'kt_salad': (353, 531, 400, 576), 'kt_pots': (209, 538, 256, 576)}.items():
     imgs.append((k, crop(KI.crop(box))))
 V = f'{src}/vehicles'
-def car_views(path):
-    im = Image.open(path).convert('RGBA')
-    c = im.width // 3
-    return crop(im.crop((0, 0, c, c))), crop(im.crop((2 * c, 0, 3 * c, c)))
-for k, f in {'van_black': 'VAN TOP DOWN/Black/Black_VAN_CLEAN_8D_000-sheet.png', 'suv_black': 'SUV TOPDOWN/Black/Black_SUV_CLEAN_8D_000-sheet.png',
-             'limo_black': 'LIMO TOPDOWN/Black/LIMO_CLEAN_8D0000-sheet.png', 'sedan_black': 'SEDAN TOPDOWN/Black/Black_SEDAN_CLEAN_8D_000-sheet.png',
-             'luxury_black': 'LUXURY TOPDOWN/Black/Black_LUXURY_CLEAN_8D_000-sheet.png', 'jeep_green': 'JEEP TOP DOWN/Green/Green_JEEP_CLEAN_8D_000-sheet.png',
-             'jeep_black': 'JEEP TOP DOWN/Black/Black_JEEP_CLEAN_8D_000-sheet.png', 'ambulance': 'AMBULANCE TOPDOWN/ALL DIRECTION/AMBULANCE_CLEAN_8D0000-sheet.png',
-             'police': 'POLICE TOPDOWN/ALL DIRECTION/POLICE_CLEAN_8D0000-sheet.png', 'boxtruck_white': 'BOX TRUCK TOPDOWN/White/White_BOXTRUCK_CLEAN_8D_000-sheet.png',
-             'truck_green': 'MEDIUM TRUCK TOPDOWN/Green/Green_MEDIUMTRUCK_CLEAN_8D_000-sheet.png', 'bus_white': 'BUS TOPDOWN/White/White_BUS_CLEAN_8D_000-sheet.png',
-             'pickup_white': 'PICKUP TOPDOWN/White/White_PICKUP_CLEAN_8D_000-sheet.png', 'minivan_white': 'MINIVAN TOPDOWN/White/White_MINIVAN_CLEAN_8D_000-sheet.png',
-             'sedan_white': 'SEDAN TOPDOWN/White/White_SEDAN_CLEAN_8D_000-sheet.png', 'sedan_brown': 'SEDAN TOPDOWN/Brown/Brown_SEDAN_CLEAN_8D_000-sheet.png',
-             'civic_blue': 'CIVIC TOPDOWN/Blue/Blue_CIVIC_CLEAN_8D_000-sheet.png', 'hatch_green': 'HATCHBACK TOPDOWN/Green/Green_HatchBack_CLEAN_8D_000-sheet.png',
-             'wagon_red': 'WAGON TOPDOWN/Red/Red_WAGON_CLEAN_8D_000-sheet.png'}.items():
-    side, front = car_views(f'{V}/{f}')
-    imgs.append((f'veh_{k}', side))
-    imgs.append((f'veh_{k}_front', front))
-for k, f in {'wreck_jeep': 'Wreckage/Abandoned/Jeep/Black/Black_JEEP_Wreck_000.png', 'wreck_suv': 'Wreckage/Abandoned/SUV/Black/Black_SUV_Wreck_000.png'}.items():
-    imgs.append((f'veh_{k}', crop(Image.open(f'{V}/{f}').convert('RGBA'))))
+if have(V):
+    def car_views(path):
+        im = Image.open(path).convert('RGBA')
+        c = im.width // 3
+        return crop(im.crop((0, 0, c, c))), crop(im.crop((2 * c, 0, 3 * c, c)))
+    for k, f in {'van_black': 'VAN TOP DOWN/Black/Black_VAN_CLEAN_8D_000-sheet.png', 'suv_black': 'SUV TOPDOWN/Black/Black_SUV_CLEAN_8D_000-sheet.png',
+                 'limo_black': 'LIMO TOPDOWN/Black/LIMO_CLEAN_8D0000-sheet.png', 'sedan_black': 'SEDAN TOPDOWN/Black/Black_SEDAN_CLEAN_8D_000-sheet.png',
+                 'luxury_black': 'LUXURY TOPDOWN/Black/Black_LUXURY_CLEAN_8D_000-sheet.png', 'jeep_green': 'JEEP TOP DOWN/Green/Green_JEEP_CLEAN_8D_000-sheet.png',
+                 'jeep_black': 'JEEP TOP DOWN/Black/Black_JEEP_CLEAN_8D_000-sheet.png', 'ambulance': 'AMBULANCE TOPDOWN/ALL DIRECTION/AMBULANCE_CLEAN_8D0000-sheet.png',
+                 'police': 'POLICE TOPDOWN/ALL DIRECTION/POLICE_CLEAN_8D0000-sheet.png', 'boxtruck_white': 'BOX TRUCK TOPDOWN/White/White_BOXTRUCK_CLEAN_8D_000-sheet.png',
+                 'truck_green': 'MEDIUM TRUCK TOPDOWN/Green/Green_MEDIUMTRUCK_CLEAN_8D_000-sheet.png', 'bus_white': 'BUS TOPDOWN/White/White_BUS_CLEAN_8D_000-sheet.png',
+                 'pickup_white': 'PICKUP TOPDOWN/White/White_PICKUP_CLEAN_8D_000-sheet.png', 'minivan_white': 'MINIVAN TOPDOWN/White/White_MINIVAN_CLEAN_8D_000-sheet.png',
+                 'sedan_white': 'SEDAN TOPDOWN/White/White_SEDAN_CLEAN_8D_000-sheet.png', 'sedan_brown': 'SEDAN TOPDOWN/Brown/Brown_SEDAN_CLEAN_8D_000-sheet.png',
+                 'civic_blue': 'CIVIC TOPDOWN/Blue/Blue_CIVIC_CLEAN_8D_000-sheet.png', 'hatch_green': 'HATCHBACK TOPDOWN/Green/Green_HatchBack_CLEAN_8D_000-sheet.png',
+                 'wagon_red': 'WAGON TOPDOWN/Red/Red_WAGON_CLEAN_8D_000-sheet.png'}.items():
+        side, front = car_views(f'{V}/{f}')
+        imgs.append((f'veh_{k}', side))
+        imgs.append((f'veh_{k}_front', front))
+    for k, f in {'wreck_jeep': 'Wreckage/Abandoned/Jeep/Black/Black_JEEP_Wreck_000.png', 'wreck_suv': 'Wreckage/Abandoned/SUV/Black/Black_SUV_Wreck_000.png'}.items():
+        imgs.append((f'veh_{k}', crop(Image.open(f'{V}/{f}').convert('RGBA'))))
+
+# Frames from packs not given this time: carried over from the current atlas.
+if old:
+    prev = json.load(open(f'{old}/atlas.json'))
+    pimg = Image.open(f'{old}/atlas.png').convert('RGBA')
+    have_k = {k for k, _ in imgs}
+    for k, (x0, y0, w0, h0) in prev['frames'].items():
+        if k not in have_k:
+            imgs.append((k, pimg.crop((x0, y0, x0 + w0, y0 + h0))))
+            if k in prev.get('density', {}):
+                density[k] = prev['density'][k]
 
 # Shelf-pack into one atlas.
 W = 768
@@ -196,5 +231,5 @@ for k, (x, y, w, h) in frames.items():
     atlas.paste(d[k], (x, y))
 os.makedirs(out, exist_ok=True)
 atlas.save(f'{out}/atlas.png')
-json.dump({'version': 1, 'frames': frames}, open(f'{out}/atlas.json', 'w'))
+json.dump({'version': 2, 'frames': frames, 'density': density}, open(f'{out}/atlas.json', 'w'))
 print(atlas.size, len(frames))

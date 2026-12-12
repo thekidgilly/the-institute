@@ -305,15 +305,17 @@ export class FacilityScene extends Phaser.Scene {
       if (!this.textures.exists(key)) this.textures.addCanvas(key, art.base);
       const p = iso(o.x, o.y);
       const flat = FLAT_TYPES.has(o.type) || (o.type === 'training-rig' && o.variant === 2) || isFlatObject(o);
-      const x = p.x - art.ox;
-      const y = p.y - art.oy;
+      // Art-pack pieces carry twice the pixels (32 per tile) and are shown at half size.
+      const k = art.scale ?? 1;
+      const x = p.x - art.ox * k;
+      const y = p.y - art.oy * k;
       if (!flat) {
         bg.save();
         bg.globalAlpha = 0.26;
-        bg.drawImage(shadowOf(art.base), x + 3, y + 2);
+        bg.drawImage(shadowOf(art.base), x + 3, y + 2, art.base.width * k, art.base.height * k);
         bg.restore();
       }
-      const img = this.add.image(x, y, key).setOrigin(0, 0);
+      const img = this.add.image(x, y, key).setOrigin(0, 0).setScale(k);
       // The gaming chair sits under whoever is in it, so the Head Doctor reads clearly at his desk.
       const under = o.type === 'gaming-chair';
       img.setDepth(flat ? DEPTH.BUILDING + 1 : under ? 10 + p.y : 10 + (o.y + o.h) * T - 0.5);
@@ -321,7 +323,7 @@ export class FacilityScene extends Phaser.Scene {
       if (art.emissive) {
         const ek = `${key}-emissive`;
         if (!this.textures.exists(ek)) this.textures.addCanvas(ek, art.emissive);
-        const e = this.add.image(x, y, ek).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.85);
+        const e = this.add.image(x, y, ek).setOrigin(0, 0).setScale(k).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.85);
         e.setData(outdoorRooms.has(o.roomId) ? 'night' : 'emissive', true);
         this.staticLayer.push(e);
       }
