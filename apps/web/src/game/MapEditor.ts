@@ -88,7 +88,8 @@ export class MapEditor {
       const k = art.scale ?? 1;
       const x0 = o.x * T - art.ox * k;
       const y0 = o.y * T - art.oy * k;
-      const lx = Math.floor((wx - x0) / k);
+      const lx0 = Math.floor((wx - x0) / k);
+      const lx = o.flip ? art.base.width - 1 - lx0 : lx0;
       const ly = Math.floor((wy - y0) / k);
       if (lx < 0 || ly < 0 || lx >= art.base.width || ly >= art.base.height) continue;
       const a = art.base.getContext('2d', { willReadFrequently: true })!.getImageData(lx, ly, 1, 1).data[3];
@@ -230,10 +231,24 @@ export class MapEditor {
       });
       return true;
     }
+    if (st.tool === 'door' || st.tool === 'door-move') {
+      void this.placeDoor(tx, ty);
+      return true;
+    }
     // Select: a tap on a piece opens its settings; anywhere else goes on to the room or person.
     // With building locked (the burger menu), furniture ignores taps.
     if (!st.unlocked) return false;
-    const o = this.objectAt(wx, wy, true);
+    // Doors: the door tile, or the wall face just above a door in a back wall.
+    const f0 = this.host.facility();
+    const door = f0?.doors.find((d) => d.tiles.some((t) => t.x === tx && (t.y === ty || (d.orientation === 'horizontal' && t.y === ty + 1))));
+    if (door) {
+      st.selectDoor(door.id);
+      useStore.getState().select(null);
+      return true;
+    }
+    if (st.doorId) st.selectDoor(null);
+    // Standing pieces first; with nothing standing there, flat ones (courts, pads, roofs, rugs).
+    const o = this.objectAt(wx, wy, true) ?? this.objectAt(wx, wy);
     if (o) {
       st.select(o.id);
       useStore.getState().select(null);
@@ -241,6 +256,25 @@ export class MapEditor {
     }
     if (st.selectedId) st.select(null);
     return false;
+  }
+
+  /** Add a door where the wall was tapped; when moving one, then take the old one out. */
+  private async placeDoor(tx: number, ty: number): Promise<void> {
+    const st = useEditor.getState();
+    const f = this.host.facility();
+    if (!f) return;
+    // A tap on the wall face below a back wall's top counts as that wall.
+    const fl = f.floors[0];
+    const wallAt = (x: number, y: number) => x >= 0 && y >= 0 && x < fl.width && y < fl.height && fl.tiles[y * fl.width + x] === TILE.WALL;
+    const y = wallAt(tx, ty) ? ty : wallAt(tx, ty - 1) ? ty - 1 : ty;
+    const old = st.tool === 'door-move' ? f.doors.find((d) => d.id === st.doorId) : undefined;
+    const r = await useStore.getState().run({ type: 'editFacility', edit: { op: 'addDoor', x: tx, y, kind: old?.kind } }, old ? undefined : 'Door added');
+    if (!r.ok) return;
+    if (old) {
+      const rm = await useStore.getState().run({ type: 'editFacility', edit: { op: 'removeDoor', id: old.id } }, 'Door moved');
+      if (!rm.ok) await useStore.getState().run({ type: 'undo' });
+    }
+    useEditor.getState().cancel();
   }
 
   /** Bring the chosen library character into the room that was tapped, then open their settings. */

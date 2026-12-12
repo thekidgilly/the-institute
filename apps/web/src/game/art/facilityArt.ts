@@ -6,6 +6,7 @@
  * Everything is drawn once into canvases and handed to the renderer as textures. Finished art can
  * replace any of it through assets/manifest.ts.
  */
+import { groundLights } from '../front/groundsArt';
 import { TILE, YARD_COURT, type Facility, type FacilityFloor, type FacilityObject, type LightDef, type RoomTheme } from '@institute/shared';
 import { hash, mix, PAL, px, shade, vnoise, type Ctx } from './palette';
 import { PixelBuffer, rgb, type RGB } from './pixelBuffer';
@@ -1448,6 +1449,7 @@ export function objectLights(o: FacilityObject): LightDef[] {
   const cx = o.x + o.w / 2;
   const cy = o.y + o.h / 2;
   const r = Math.max(o.w, o.h);
+  if (o.type === 'grounds') return groundLights(o);
   switch (o.type) {
     // Map editor library: candles and fire flicker warm, stage and ceiling lights are bright.
     case 'candelabra':

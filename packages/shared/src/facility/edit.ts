@@ -13,7 +13,7 @@
  */
 import type { ActivityKind } from '../types/character';
 import type { Facing, ID } from '../types/core';
-import { TILE, type Facility, type FacilityFloor, type FacilityObject, type FacilityObjectType, type InteractionSpot, type Room, type RoomLighting } from '../types/facility';
+import { GROUNDS, TILE, type Door, type Facility, type FacilityFloor, type FacilityObject, type FacilityObjectType, type InteractionSpot, type Room, type RoomLighting } from '../types/facility';
 
 export interface NewObject {
   id?: ID;
@@ -26,6 +26,7 @@ export interface NewObject {
   sprite?: string;
   label?: string;
   blocking?: boolean;
+  flip?: boolean;
 }
 
 export type FacilityEdit =
@@ -38,7 +39,14 @@ export type FacilityEdit =
   /** Lay floor finishes ('' = back to the room's own floor). */
   | { op: 'paintFloor'; cells: { x: number; y: number; finish: string }[] }
   /** Rename a room or change its lights. */
-  | { op: 'setRoom'; id: ID; patch: { name?: string; code?: string; lighting?: RoomLighting | null } };
+  | { op: 'setRoom'; id: ID; patch: { name?: string; code?: string; lighting?: RoomLighting | null } }
+  /** One time: the grounds' painted features become editable pieces. */
+  | { op: 'initGrounds'; objects: NewObject[] }
+  /** Cut a door into a wall (one or two tiles), take one out (back to wall), or change its kind. */
+  | { op: 'addDoor'; x: number; y: number; kind?: Door['kind']; id?: ID }
+  | { op: 'removeDoor'; id: ID }
+  | { op: 'restoreDoor'; door: Door }
+  | { op: 'setDoorKind'; id: ID; kind: Door['kind'] };
 
 export interface EditResult {
   facility: Facility;
@@ -57,8 +65,11 @@ export const FLAT_OBJECT_TYPES = new Set<FacilityObjectType>(['rug', 'drain', 'r
 /** Licensed sprites that lie flat (stone circles, spills, rugs). */
 export const FLAT_PROPS = new Set(['st_circle', 'st_circle_ruin', 'sh_toxic', 'mn_rug']);
 
+/** Grounds pieces seen from above, lying flat (roofs, pads, courts, beds). */
+export const FLAT_GROUNDS = new Set(['g:helipad', 'g:canopy', 'g:planter', 'g:marker', 'g:jetty', 'g:court', 'g:annex', 'g:utility', 'g:greenhouse', 'g:mast']);
+
 export function isFlatObject(o: { type: FacilityObjectType; sprite?: string }): boolean {
-  return FLAT_OBJECT_TYPES.has(o.type) || (o.type === 'prop' && FLAT_PROPS.has(o.sprite ?? ''));
+  return FLAT_OBJECT_TYPES.has(o.type) || (o.type === 'prop' && FLAT_PROPS.has(o.sprite ?? '')) || (o.type === 'grounds' && FLAT_GROUNDS.has(o.sprite ?? ''));
 }
 
 const label = (t: string) => t.replace(/-/g, ' ');
@@ -189,9 +200,35 @@ function connected(open: Uint8Array, w: number): boolean {
 }
 
 /** Why an object cannot go here, or null when it can. */
+/** Is this tile outside the building and its yards (the open grounds)? */
+export function onGrounds(floor: FacilityFloor, x: number, y: number): boolean {
+  if (x < 0 || y < 0 || x >= floor.width || y >= floor.height) return true;
+  const i = y * floor.width + x;
+  const t = floor.tiles[i];
+  return !floor.areas[i] && t !== TILE.WALL && t !== TILE.GLASS && t !== TILE.DOOR;
+}
+
+/** Where pieces may stand outside: within the perimeter fence. */
+const GROUNDS_RECT = { x: -45, y: -35, w: 214, h: 148 };
+
+function groundsProblem(facility: Facility, o: { type: FacilityObjectType; x: number; y: number; w: number; h: number; sprite?: string }, ignoreId?: string): string | null {
+  const floor = facility.floors[0];
+  const g = GROUNDS_RECT;
+  if (o.x < g.x || o.y < g.y || o.x + o.w > g.x + g.w || o.y + o.h > g.y + g.h) return 'Outside the perimeter fence';
+  for (let y = o.y; y < o.y + o.h; y++) for (let x = o.x; x < o.x + o.w; x++) if (!onGrounds(floor, x, y)) return 'Keep it outside, or inside one room';
+  if (isFlatObject(o)) return null;
+  for (const other of facility.objects) {
+    if (other.id === ignoreId || other.roomId !== GROUNDS || isFlatObject(other)) continue;
+    if (o.x < other.x + other.w && o.x + o.w > other.x && o.y < other.y + other.h && o.y + o.h > other.y) return `Overlaps the ${other.label ?? label(other.type)}`;
+  }
+  return null;
+}
+
 export function placementProblem(facility: Facility, o: { type: FacilityObjectType; x: number; y: number; w: number; h: number; blocking?: boolean; sprite?: string }, ignoreId?: string): string | null {
   const floor = facility.floors[0];
-  if (!Number.isInteger(o.x) || !Number.isInteger(o.y) || o.w < 1 || o.h < 1 || o.w > 16 || o.h > 16) return 'Invalid position or size';
+  if (!Number.isInteger(o.x) || !Number.isInteger(o.y) || o.w < 1 || o.h < 1 || o.w > 24 || o.h > 24) return 'Invalid position or size';
+  // Out on the grounds: anywhere inside the fence that is not the building.
+  if (onGrounds(floor, o.x, o.y)) return groundsProblem(facility, o, ignoreId);
   if (o.x < 0 || o.y < 0 || o.x + o.w > floor.width || o.y + o.h > floor.height) return 'Outside the facility';
   const area = floor.areas[o.y * floor.width + o.x];
   const doorTiles = new Set<number>();
@@ -230,6 +267,7 @@ export function placementProblem(facility: Facility, o: { type: FacilityObjectTy
 
 function finishObject(facility: Facility, base: Omit<FacilityObject, 'spots' | 'roomId'> & { spots?: InteractionSpot[] }): FacilityObject {
   const floor = facility.floors[0];
+  if (onGrounds(floor, base.x, base.y)) return { ...base, roomId: GROUNDS, blocking: false, spots: [] };
   const roomId = floor.areas[base.y * floor.width + base.x];
   const open = solidAt(facility, floor, base.id);
   for (let y = base.y; y < base.y + base.h; y++) for (let x = base.x; x < base.x + base.w; x++) if (base.blocking) open[y * floor.width + x] = 0;
@@ -258,8 +296,94 @@ export function applyFacilityEdit(facility: Facility, e: FacilityEdit): EditResu
       const why = placementProblem(facility, { ...n, blocking });
       if (why) fail(why);
       const id = n.id && !facility.objects.some((o) => o.id === n.id) ? n.id : freshId();
-      const obj = finishObject(facility, { id, floorId: floor.id, type: n.type, x: n.x, y: n.y, w: n.w, h: n.h, blocking, variant: n.variant, sprite: n.sprite, label: n.label });
+      const obj = finishObject(facility, { id, floorId: floor.id, type: n.type, x: n.x, y: n.y, w: n.w, h: n.h, blocking, variant: n.variant, sprite: n.sprite, label: n.label, ...(n.flip ? { flip: true } : {}) });
       return { facility: next([...facility.objects, obj]), inverse: { op: 'remove', id }, summary: `Placed ${obj.label ?? label(obj.type)}`, object: obj, tiles: [] };
+    }
+    case 'addDoor': {
+      const at = (x: number, y: number) => (x < 0 || y < 0 || x >= floor.width || y >= floor.height ? -1 : y * floor.width + x);
+      const open = (i: number) => i >= 0 && (floor.tiles[i] === TILE.FLOOR || floor.tiles[i] === TILE.HALL) && !!floor.areas[i];
+      const i0 = at(e.x, e.y);
+      if (i0 < 0 || floor.tiles[i0] !== TILE.WALL) fail('Doors go in walls: tap a wall');
+      // Which way does it face: floor above and below, or left and right?
+      let orientation: Door['orientation'] | null = null;
+      if (open(at(e.x, e.y - 1)) && open(at(e.x, e.y + 1))) orientation = 'horizontal';
+      else if (open(at(e.x - 1, e.y)) && open(at(e.x + 1, e.y))) orientation = 'vertical';
+      if (!orientation) fail('A door needs floor on both sides of the wall');
+      const sideA = orientation === 'horizontal' ? floor.areas[at(e.x, e.y - 1)] : floor.areas[at(e.x - 1, e.y)];
+      const sideB = orientation === 'horizontal' ? floor.areas[at(e.x, e.y + 1)] : floor.areas[at(e.x + 1, e.y)];
+      if (sideA === sideB) fail('Both sides are the same room');
+      if (facility.doors.some((d) => d.tiles.some((t) => Math.abs(t.x - e.x) + Math.abs(t.y - e.y) <= 1))) fail('There is already a door here');
+      // Two tiles wide where the wall allows it, like the facility's other doors.
+      const tiles = [{ x: e.x, y: e.y }];
+      const [nx, ny] = orientation === 'horizontal' ? [e.x + 1, e.y] : [e.x, e.y + 1];
+      const j = at(nx, ny);
+      const twin = orientation === 'horizontal' ? [at(nx, ny - 1), at(nx, ny + 1)] : [at(nx - 1, ny), at(nx + 1, ny)];
+      if (j >= 0 && floor.tiles[j] === TILE.WALL && floor.areas[twin[0]] === sideA && floor.areas[twin[1]] === sideB && open(twin[0]) && open(twin[1])) tiles.push({ x: nx, y: ny });
+      for (const t of tiles)
+        if (facility.objects.some((o) => o.blocking && o.roomId !== GROUNDS && [[0, -1], [0, 1], [-1, 0], [1, 0]].some(([dx, dy]) => t.x + dx >= o.x && t.x + dx < o.x + o.w && t.y + dy >= o.y && t.y + dy < o.y + o.h)))
+          fail('Furniture is in the way of the doorway');
+      const id = e.id ?? `door-${Date.now().toString(36)}`;
+      const t2 = [...floor.tiles];
+      const a2 = [...floor.areas];
+      for (const t of tiles) {
+        t2[at(t.x, t.y)] = TILE.DOOR;
+        a2[at(t.x, t.y)] = id;
+      }
+      const acc = (a: string) => facility.rooms.find((r) => r.id === a)?.accessLevel ?? 0;
+      const door: Door = { id, floorId: floor.id, tiles, orientation: orientation!, areaA: sideA, areaB: sideB, locked: false, accessLevel: Math.max(acc(sideA), acc(sideB)) as Door['accessLevel'], kind: e.kind ?? 'standard' };
+      return { facility: { ...next(facility.objects, { ...floor, tiles: t2, areas: a2 }), doors: [...facility.doors, door] }, inverse: { op: 'removeDoor', id }, summary: 'Added a door', tiles: [] };
+    }
+    case 'removeDoor': {
+      const d = facility.doors.find((x) => x.id === e.id) ?? fail('No such door');
+      const t2 = [...floor.tiles];
+      const a2 = [...floor.areas];
+      for (const t of d.tiles) {
+        t2[t.y * floor.width + t.x] = TILE.WALL;
+        a2[t.y * floor.width + t.x] = '';
+      }
+      const shut = solidAt({ ...facility, doors: facility.doors.filter((x) => x.id !== d.id) }, { ...floor, tiles: t2, areas: a2 });
+      if (!connected(shut, floor.width)) fail('That would shut a room off: add another door first');
+      return { facility: { ...next(facility.objects, { ...floor, tiles: t2, areas: a2 }), doors: facility.doors.filter((x) => x.id !== d.id) }, inverse: { op: 'restoreDoor', door: d }, summary: 'Removed a door', tiles: d.tiles };
+    }
+    case 'restoreDoor': {
+      const d = e.door;
+      if (facility.doors.some((x) => x.id === d.id)) fail('That door is already there');
+      const t2 = [...floor.tiles];
+      const a2 = [...floor.areas];
+      for (const t of d.tiles) {
+        const i = t.y * floor.width + t.x;
+        if (t2[i] !== TILE.WALL) fail('The wall there has changed');
+        t2[i] = TILE.DOOR;
+        a2[i] = d.id;
+      }
+      return { facility: { ...next(facility.objects, { ...floor, tiles: t2, areas: a2 }), doors: [...facility.doors, d] }, inverse: { op: 'removeDoor', id: d.id }, summary: 'Put a door back', tiles: [] };
+    }
+    case 'setDoorKind': {
+      const d = facility.doors.find((x) => x.id === e.id) ?? fail('No such door');
+      return { facility: { ...next(facility.objects), doors: facility.doors.map((x) => (x.id === d.id ? { ...x, kind: e.kind } : x)) }, inverse: { op: 'setDoorKind', id: d.id, kind: d.kind }, summary: `Door changed to ${e.kind}`, tiles: [] };
+    }
+    case 'initGrounds': {
+      if (facility.groundsInit) fail('The grounds are already set up');
+      const made: FacilityObject[] = e.objects.map((n, i) => {
+        const inside = !onGrounds(floor, n.x, n.y);
+        return {
+          id: n.id ?? `g-${i}`,
+          floorId: floor.id,
+          roomId: inside ? floor.areas[n.y * floor.width + n.x] : GROUNDS,
+          type: n.type,
+          x: n.x,
+          y: n.y,
+          w: n.w,
+          h: n.h,
+          blocking: false,
+          spots: [],
+          variant: n.variant,
+          sprite: n.sprite,
+          label: n.label,
+          ...(n.flip ? { flip: true } : {}),
+        };
+      });
+      return { facility: { ...next([...facility.objects, ...made]), groundsInit: 1 }, inverse: { op: 'initGrounds', objects: [] }, summary: `Set up ${made.length} pieces on the grounds`, tiles: [] };
     }
     case 'paintFloor': {
       const fin = floor.finish ? [...floor.finish] : new Array<string>(floor.width * floor.height).fill('');

@@ -9,7 +9,7 @@
  * with the lighting so light always comes from something visible.
  */
 import { hasLicensed, sprite, tinted } from '../licensed';
-import { crossingX, SITE, TILE, type Facility, type FacilityFloor, type LightDef, type Rect, type SitePlan, type Vec2 } from '@institute/shared';
+import { crossingX, SITE, TILE, YARD_COURT, type Facility, type FacilityFloor, type LightDef, type Rect, type SitePlan, type Vec2 } from '@institute/shared';
 import { indoorAreas, isBuildingWall, outdoorAreas, T } from './facilityArt';
 import { hash, PAL, px, shade, vnoise, type Ctx } from './palette';
 
@@ -131,10 +131,11 @@ export function siteFeatures(site: SitePlan = SITE): SiteFeatures {
 export type SiteLightKind = 'site-lamp' | 'flood' | 'tower' | 'booth' | 'gate' | 'heli' | 'entrance';
 
 /** Every light on the grounds. All are night lights: the renderer fades them out in daylight. */
-export function siteLights(site: SitePlan = SITE): (LightDef & { siteKind: SiteLightKind })[] {
+export function siteLights(site: SitePlan = SITE, asPieces = false): (LightDef & { siteKind: SiteLightKind })[] {
   const f = siteFeatures(site);
   const L: (LightDef & { siteKind: SiteLightKind })[] = [];
-  for (const l of f.lamps) {
+  // Once the grounds are pieces, lamps, towers, the gatehouse, helipad and canopy light themselves.
+  for (const l of asPieces ? [] : f.lamps) {
     if (l.kind === 'flood') {
       const iz = site.innerZone;
       // Floodlights aim inward: put the pool a few tiles in from the pole.
@@ -144,14 +145,15 @@ export function siteLights(site: SitePlan = SITE): (LightDef & { siteKind: SiteL
     } else if (l.kind === 'road') L.push({ x: l.x, y: l.y + 0.6, radius: 4.2, color: 0xffb35a, intensity: 0.8, flicker: hash(Math.round(l.x), Math.round(l.y)) > 0.93 ? 0.06 : 0, siteKind: 'site-lamp' });
     else L.push({ x: l.x, y: l.y + 0.3, radius: 2.4, color: 0xffd8a0, intensity: 0.6, siteKind: 'site-lamp' });
   }
-  for (const t of site.towers) L.push({ x: t.x + 1, y: t.y - 0.5, radius: 2.4, color: 0xffd08a, intensity: 0.6, siteKind: 'tower' });
-  for (const b of site.booths) L.push({ x: b.x + 1, y: b.y + 1.5, radius: 3.4, color: 0xffd8a0, intensity: 0.75, siteKind: 'booth' });
+  if (!asPieces) for (const t of site.towers) L.push({ x: t.x + 1, y: t.y - 0.5, radius: 2.4, color: 0xffd08a, intensity: 0.6, siteKind: 'tower' });
+  if (!asPieces) for (const b of site.booths) L.push({ x: b.x + 1, y: b.y + 1.5, radius: 3.4, color: 0xffd8a0, intensity: 0.75, siteKind: 'booth' });
   const og = site.outerFence.y + site.outerFence.h;
   for (const [x, y] of [[f.outerGateX, og]] as const) {
     L.push({ x: x - site.roadWidth / 2 - 1, y, radius: 1.6, color: 0xff4a3a, intensity: 0.7, siteKind: 'gate' });
     L.push({ x: x + site.roadWidth / 2 + 1, y, radius: 1.6, color: 0xff4a3a, intensity: 0.7, siteKind: 'gate' });
     L.push({ x, y: y - 1.5, radius: 5, color: 0xeef2ff, intensity: 0.75, siteKind: 'flood' });
   }
+  if (asPieces) return L;
   const h = site.helipad;
   for (let a = 0; a < Math.PI * 2; a += Math.PI / 4) L.push({ x: h.x + Math.cos(a) * h.r, y: h.y + Math.sin(a) * h.r, radius: 1.2, color: a % (Math.PI / 2) === 0 ? 0x7dffb0 : 0xffffff, intensity: 0.6, siteKind: 'heli' });
   const e = site.entrance;
@@ -310,7 +312,7 @@ function makeBush(seed: number, flowers: boolean): HTMLCanvasElement {
 }
 
 /** A licensed vehicle (side view, facing right), smoothly scaled to a length in pixels. */
-function licensedCar(name: string, len: number): HTMLCanvasElement | null {
+export function licensedCar(name: string, len: number): HTMLCanvasElement | null {
   const s = sprite(name);
   if (!s) return null;
   const k = len / s.width;
@@ -327,7 +329,7 @@ function licensedCar(name: string, len: number): HTMLCanvasElement | null {
 /** Staff cars in the lot: mostly dark, a few civilian colours. */
 const LOT_CARS = ['veh_sedan_black', 'veh_suv_black', 'veh_van_black', 'veh_sedan_white', 'veh_jeep_green', 'veh_luxury_black', 'veh_sedan_brown', 'veh_pickup_white', 'veh_civic_blue', 'veh_minivan_white', 'veh_hatch_green', 'veh_wagon_red'];
 
-function makeCar(color: string, len: number, seed: number): HTMLCanvasElement {
+export function makeCar(color: string, len: number, seed: number): HTMLCanvasElement {
   // Horizontal car, nose to the right.
   const c = canvas(len, 13);
   const ctx = c.getContext('2d')!;
@@ -371,17 +373,38 @@ export interface SiteLayers {
   /** Standing scenery (trees, bushes, rocks) and parked cars, for renderers that draw them separately. */
   trees: { x: number; y: number; kind: string }[];
   cars: { x: number; y: number; color: string; along: 'x' | 'y' }[];
+  /** The grounds' features as editable pieces (used once, to set them up in the facility). */
+  pieces: GroundSeed[];
+}
+
+/** A grounds feature as a map piece (see game/front/groundsArt.ts). */
+export interface GroundSeed {
+  type: 'grounds';
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  sprite: string;
+  label: string;
+  flip?: boolean;
 }
 
 const siteCache = new WeakMap<FacilityFloor, SiteLayers>();
 const groundCache = new WeakMap<FacilityFloor, SiteLayers>();
+/** The same, once the grounds' features are separate pieces (not baked into the picture). */
+const siteCacheP = new WeakMap<FacilityFloor, SiteLayers>();
+const groundCacheP = new WeakMap<FacilityFloor, SiteLayers>();
 
 /**
  * groundOnly: paint just the ground (terrain, roads, paving, markings, water) and report standing
  * scenery as data, for the isometric renderer which draws everything that stands up itself.
  */
 export function paintSiteLayers(facility: Facility, floor: FacilityFloor, site: SitePlan = SITE, groundOnly = false): SiteLayers {
-  const cache = groundOnly ? groundCache : siteCache;
+  // Once the grounds are pieces, their features are drawn by the pieces, not baked in here.
+  const asPieces = !!facility.groundsInit;
+  const cache = asPieces ? (groundOnly ? groundCacheP : siteCacheP) : groundOnly ? groundCache : siteCache;
+  const pieces: GroundSeed[] = [];
+  const piece = (sprite: string, label: string, x: number, y: number, w: number, h: number, flip = false) => pieces.push({ type: 'grounds', sprite, label, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, w, h, ...(flip ? { flip } : {}) });
   const hit = cache.get(floor);
   if (hit) return hit;
   const B = site.bounds;
@@ -766,13 +789,17 @@ export function paintSiteLayers(facility: Facility, floor: FacilityFloor, site: 
         const seed = Math.round(y * 7 + col * 13);
         const color = carCols[Math.floor(hash(seed, 3) * carCols.length)];
         const len = hash(seed, 9) > 0.85 ? 34 : 26;
-        const lic = licensedCar(LOT_CARS[Math.floor(hash(seed, 11) * LOT_CARS.length)], 50);
+        const licName = LOT_CARS[Math.floor(hash(seed, 11) * LOT_CARS.length)];
+        const lic = licensedCar(licName, 50);
+        piece(`g:car:${lic ? licName : color}`, 'Parked car', col + 0.2, y, 3, 1, flip);
         // Licensed cars are taller; lift them so the wheels sit in the stall.
         cars.push({ x: col + 0.2, y: lic ? y + 0.9 - lic.height / T : y + 0.2, flip, c: lic ?? makeCar(color, len, seed), color });
       }
     }
   }
-  if (!groundOnly) {
+  piece('g:court', 'Games court', YARD_COURT.x, YARD_COURT.y, YARD_COURT.w, YARD_COURT.h);
+  piece('g:limo', 'Black limousine', site.road[site.road.length - 1].x, site.road[site.road.length - 1].y, 2, 2);
+  if (!groundOnly && !asPieces) {
   for (const car of cars) {
     shadow(X(car.x) + car.c.width / 2 + 3, Y(car.y) + 11, car.c.width / 2, 4, 0.35);
     if (car.flip) {
@@ -808,6 +835,8 @@ export function paintSiteLayers(facility: Facility, floor: FacilityFloor, site: 
 
   // ---- 6. Helipad.
   const hp = site.helipad;
+  piece('g:helipad', 'Helipad', hp.x - hp.r, hp.y - hp.r, hp.r * 2, hp.r * 2);
+  if (!asPieces) {
   ctx.strokeStyle = 'rgba(230,226,210,0.7)';
   ctx.lineWidth = 1;
   ctx.beginPath();
@@ -825,6 +854,7 @@ export function paintSiteLayers(facility: Facility, floor: FacilityFloor, site: 
     const col = a % (Math.PI / 2) === 0 ? PAL.phosphor : '#ffffff';
     P(ctx, lx, ly, 1, 1, col);
     P(nctx, lx - 1, ly - 1, 3, 3, col);
+  }
   }
 
   if (!groundOnly) {
@@ -849,6 +879,12 @@ export function paintSiteLayers(facility: Facility, floor: FacilityFloor, site: 
   // ---- 8. Plaza: entrance canopy, planters, bollards and a dark granite marker.
   const pl = site.plaza;
   const en = site.entrance;
+  piece('g:canopy', 'Entrance canopy', en.x, en.y, en.w, en.h);
+  piece('g:marker', 'Granite marker', pl.x - 6, pl.y + 6, 4, 1);
+  piece('g:planter', 'Planter bed', pl.x + 1, pl.y + 1, 2, 2);
+  piece('g:planter', 'Planter bed', pl.x + pl.w - 3, pl.y + 1, 2, 2);
+  for (const ob of site.outbuildings) piece(`g:${ob.kind}`, ob.name, ob.rect.x, ob.rect.y, ob.rect.w, ob.rect.h);
+  if (!asPieces) {
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
   ctx.fillRect(X(en.x) + 6, Y(en.y) + 8, en.w * T, en.h * T);
   P(ctx, X(en.x), Y(en.y), en.w * T, en.h * T, '#1a2226');
@@ -856,10 +892,12 @@ export function paintSiteLayers(facility: Facility, floor: FacilityFloor, site: 
   P(ctx, X(en.x), Y(en.y), 1, en.h * T, '#6a7478');
   P(ctx, X(en.x), Y(en.y), en.w * T, 1, '#8a9498');
   P(nctx, X(en.x) + 2, Y(en.y) + 2, en.w * T - 4, en.h * T - 4, 'rgba(255,214,150,0.18)');
+  }
   for (let y = pl.y + 1; y < pl.y + pl.h - 1; y += 2) {
     P(ctx, X(pl.x + 0.4), Y(y), 3, 3, '#3a3c3a');
     P(ctx, X(pl.x + 0.4), Y(y), 3, 1, '#7a7c78');
   }
+  if (!asPieces) {
   const mk = { x: pl.x - 6, y: pl.y + 6 };
   ctx.fillStyle = 'rgba(0,0,0,0.4)';
   ctx.fillRect(X(mk.x) + 4, Y(mk.y) + 6, 4 * T, 12);
@@ -874,9 +912,10 @@ export function paintSiteLayers(facility: Facility, floor: FacilityFloor, site: 
     P(ctx, X(x) + 1, Y(y) + 1, 30, 14, '#3a2e22');
     for (let i = 0; i < 26; i++) ctx.drawImage(bushSprites[i % bushSprites.length], X(x) + 2 + ((i * 7) % 24), Y(y) + 1 + ((i * 3) % 8));
   }
+  }
 
   // ---- 9b. Outbuildings, seen as roofs: parapets, gravel, plant, skylights.
-  for (const ob of site.outbuildings) {
+  for (const ob of asPieces ? [] : site.outbuildings) {
     const x = X(ob.rect.x);
     const y = Y(ob.rect.y);
     const w = ob.rect.w * T;
@@ -1013,8 +1052,13 @@ export function paintSiteLayers(facility: Facility, floor: FacilityFloor, site: 
         if (inRect(site.parking, x, y, 3) || inRect(site.plaza, x, y, 3) || Math.hypot(x - hp.x, y - hp.y) < hp.r + 4) continue;
         if (site.outbuildings.some((b) => inRect(b.rect, x, y, 3))) continue;
         if (vnoise(x, y, 7, 44) > 0.6 && r3 < (lic ? 0.25 : 0.42)) {
-          const t = lic ? licTree(r2 < 0.85 ? 'leaf' : 'moss', r1, r1 < 0.3 ? 's' : 'm') : null;
-          sprites.push(t ? { x, y, img: t, shadowW: 0 } : { x, y, img: broad[[0, 1, 4, 5, 0, 5][Math.floor(r1 * 6)]], shadowW: 10 });
+          const kind = r2 < 0.85 ? 'leaf' : 'moss';
+          const size = r1 < 0.3 ? 's' : 'm';
+          const bi = [0, 1, 4, 5, 0, 5][Math.floor(r1 * 6)];
+          piece(lic ? `g:tree:${kind}:${size}:${r1 < 0.3 ? 0 : r1 < 0.65 ? 1 : 2}` : `g:broad:${bi}`, 'Tree', x - 1, y, 2, 1);
+          if (asPieces) continue;
+          const t = lic ? licTree(kind, r1, size) : null;
+          sprites.push(t ? { x, y, img: t, shadowW: 0 } : { x, y, img: broad[bi], shadowW: 10 });
         }
         continue;
       }
@@ -1061,7 +1105,10 @@ export function paintSiteLayers(facility: Facility, floor: FacilityFloor, site: 
       const x = p.x + 0.5 + n.x * side * (site.roadWidth / 2 + 2.4);
       const y = p.y + 0.5 + n.y * side * (site.roadWidth / 2 + 2.4);
       if (!inRect(iz, x, y, -5) || inRect(gridRect, x, y, 1) || inRect(site.parking, x, y, 2) || inRect(site.plaza, x, y, 2) || matAt(x, y) !== M.LAWN) continue;
-      const t = lic ? licTree('leaf', hash(i, 3), 'm') : null;
+      const hr = hash(i, 3);
+      piece(lic ? `g:tree:leaf:m:${hr < 0.3 ? 0 : hr < 0.65 ? 1 : 2}` : `g:broad:${4 + (i % 2)}`, 'Tree', x - 1, y, 2, 1);
+      if (asPieces) continue;
+      const t = lic ? licTree('leaf', hr, 'm') : null;
       sprites.push(t ? { x, y, img: t, shadowW: 0 } : { x, y, img: broad[4 + (i % 2)], shadowW: 10 });
     }
   });
@@ -1082,7 +1129,8 @@ export function paintSiteLayers(facility: Facility, floor: FacilityFloor, site: 
     P(ctx, x + 1, y, 1, 1, '#5a8a44');
   }
   // A small timber jetty on the west shore.
-  for (let i = 0; i < 4; i++) P(ctx, X(pond.x - pond.rx - 1) + i * 6, Y(pond.y) - 6, 5, 12, i % 2 ? '#6a4a2e' : '#5a3e26');
+  piece('g:jetty', 'Timber jetty', pond.x - pond.rx - 1, pond.y - 0.4, 2, 1);
+  if (!asPieces) for (let i = 0; i < 4; i++) P(ctx, X(pond.x - pond.rx - 1) + i * 6, Y(pond.y) - 6, 5, 12, i % 2 ? '#6a4a2e' : '#5a3e26');
 
   sprites.sort((a, b) => a.y - b.y);
   if (!groundOnly) for (const s of sprites) if (s.shadowW > 0) shadow(X(s.x) + s.shadowW * 0.6, Y(s.y) + 2, s.shadowW, s.shadowW * 0.42, 0.34);
@@ -1142,6 +1190,8 @@ export function paintSiteLayers(facility: Facility, floor: FacilityFloor, site: 
   };
   gate(feats.outerGateX, of.y + of.h);
   const sign = (tx: number, ty: number) => {
+    piece('g:sign', 'Warning sign', tx, ty - 0.4, 1, 1);
+    if (asPieces) return;
     const x = X(tx);
     const y = Y(ty);
     P(ctx, x + 3, y, 1, 8, '#2a2a28');
@@ -1157,7 +1207,9 @@ export function paintSiteLayers(facility: Facility, floor: FacilityFloor, site: 
   sign(feats.outerGateX + gateHalf + 1.5, of.y + of.h + 2.2);
 
   // ---- 12. Guard towers, gatehouse and checkpoint booth.
-  for (const t of site.towers) {
+  for (const t of site.towers) piece('g:tower', 'Guard tower', t.x, t.y, 2, 2);
+  for (const b of site.booths) piece('g:booth', 'Gatehouse', b.x, b.y, 2, 2);
+  for (const t of asPieces ? [] : site.towers) {
     const x = X(t.x);
     const y = Y(t.y);
     ctx.fillStyle = 'rgba(4,8,6,0.35)';
@@ -1183,7 +1235,7 @@ export function paintSiteLayers(facility: Facility, floor: FacilityFloor, site: 
     P(ctx, x + 14, y - 21, 4, 2, '#e8e8e0');
     P(nctx, x + 13, y - 22, 6, 4, '#ffffff');
   }
-  for (const b of site.booths) {
+  for (const b of asPieces ? [] : site.booths) {
     const x = X(b.x);
     const y = Y(b.y);
     ctx.fillStyle = 'rgba(4,8,6,0.4)';
@@ -1199,7 +1251,8 @@ export function paintSiteLayers(facility: Facility, floor: FacilityFloor, site: 
   }
 
   // ---- 13. Lamps (poles drawn here; the light itself comes from the lighting pass).
-  for (const l of feats.lamps) {
+  for (const l of feats.lamps) piece(`g:lamp:${l.kind}`, l.kind === 'flood' ? 'Floodlight' : l.kind === 'road' ? 'Road lamp' : 'Path lamp', l.x - 0.5, l.y - 0.5, 1, 1);
+  for (const l of asPieces ? [] : feats.lamps) {
     const x = X(l.x);
     const y = Y(l.y);
     const tall = l.kind === 'flood' ? 22 : l.kind === 'road' ? 18 : 5;
@@ -1230,6 +1283,7 @@ export function paintSiteLayers(facility: Facility, floor: FacilityFloor, site: 
     y: B.y,
     trees: sprites.map((sp) => ({ x: sp.x, y: sp.y, kind: kindOf.get(sp.img) ?? 'bush' })),
     cars: cars.map((c) => ({ x: c.x, y: c.y, color: c.color, along: 'x' as const })),
+    pieces,
   };
   cache.set(floor, out);
   return out;

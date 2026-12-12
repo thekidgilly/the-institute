@@ -22,6 +22,7 @@ export type CatalogCategory =
   | 'Decor & plants'
   | 'Lighting'
   | 'Outdoors'
+  | 'Grounds & buildings'
   | 'Kitchen'
   | 'Vehicles';
 
@@ -39,6 +40,7 @@ export const CATEGORIES: CatalogCategory[] = [
   'Lighting',
   'Kitchen',
   'Outdoors',
+  'Grounds & buildings',
   'Vehicles',
 ];
 
@@ -384,8 +386,41 @@ const LICENSED: CatalogItem[] = [
 ];
 
 /** Everything placeable in this build (licensed pieces only when the atlas is present). */
+/** Pieces for the grounds outside the building (drawn by game/front/groundsArt.ts). */
+const G = (key: string, name: string, w: number, h: number, category: CatalogCategory = 'Grounds & buildings', tags?: string): CatalogItem => ({ id: `grounds-${key}`, name, category, type: 'grounds', w, h, sprite: `g:${key}`, tags: `outside grounds exterior ${tags ?? ''}` });
+const GROUNDS_ITEMS: CatalogItem[] = [
+  G('tower', 'Guard tower', 2, 2, 'Grounds & buildings', 'watchtower security military'),
+  G('booth', 'Gatehouse', 2, 2, 'Grounds & buildings', 'checkpoint booth security'),
+  G('annex', 'Research annex', 10, 17, 'Grounds & buildings', 'building roof'),
+  G('utility', 'Power and utility plant', 9, 8, 'Grounds & buildings', 'building generator roof'),
+  G('greenhouse', 'Botany glasshouse', 12, 6, 'Grounds & buildings', 'building greenhouse'),
+  G('mast', 'Communications mast', 4, 4, 'Grounds & buildings', 'antenna radio dish'),
+  G('helipad', 'Helipad', 10, 10, 'Grounds & buildings', 'helicopter landing'),
+  G('canopy', 'Entrance canopy', 3, 7, 'Grounds & buildings', 'awning roof'),
+  G('court', 'Games court', 16, 8, 'Outdoors', 'soccer football basketball field pitch sports'),
+  G('planter', 'Planter bed', 2, 2, 'Outdoors', 'flowers garden'),
+  G('marker', 'Granite marker', 4, 1, 'Outdoors', 'monument stone plaque'),
+  G('jetty', 'Timber jetty', 2, 1, 'Outdoors', 'dock pier'),
+  G('sign', 'Warning sign', 1, 1, 'Outdoors', 'restricted keep out'),
+  G('lamp:road', 'Road lamp', 1, 1, 'Lighting', 'street light outside'),
+  G('lamp:flood', 'Floodlight', 1, 1, 'Lighting', 'security light outside'),
+  G('lamp:path', 'Path lamp', 1, 1, 'Lighting', 'bollard light outside'),
+  G('limo', 'Black limousine (front)', 2, 2, 'Vehicles', 'car'),
+  G('car:#141618', 'Black sedan (painted)', 3, 1, 'Vehicles', 'car'),
+  G('car:#2e3a26', 'Olive car (painted)', 3, 1, 'Vehicles', 'car'),
+  G('car:#8a7a5a', 'Sand car (painted)', 3, 1, 'Vehicles', 'car'),
+  ...['sedan_black', 'suv_black', 'van_black', 'jeep_green', 'luxury_black', 'sedan_white', 'pickup_white'].map((v) => G(`car:veh_${v}`, `Parked ${v.replace('_', ' ')}`, 3, 1, 'Vehicles', 'car parked')),
+  ...(['leaf', 'moss', 'pine'] as const).flatMap((k) => (['s', 'm', 'l'] as const).map((sz) => G(`tree:${k}:${sz}:1`, `${k === 'leaf' ? 'Oak' : k === 'moss' ? 'Old mossy tree' : 'Pine'} (${sz === 's' ? 'small' : sz === 'm' ? 'medium' : 'large'})`, 2, 1, 'Outdoors', 'tree forest'))),
+  ...[0, 1, 2, 3, 4, 5].map((i) => G(`broad:${i}`, `Broadleaf tree ${i + 1}`, 2, 1, 'Outdoors', 'tree')),
+  ...[0, 1, 2, 3, 4, 5].map((i) => G(`bush:${i}`, `Shrub ${i + 1}`, 1, 1, 'Outdoors', 'bush hedge')),
+  ...[0, 1, 2].map((i) => G(`rock:${i}`, `Rock ${i + 1}`, 1, 1, 'Outdoors', 'stone boulder')),
+];
+
 export function catalog(): CatalogItem[] {
-  return [...PAINTED, ...(hasLicensed() ? LICENSED.filter((i) => sprite(i.sprite!)) : [])];
+  const lic = hasLicensed();
+  // Licensed trees and cars need the atlas; without it their painted versions stand in.
+  const grounds = GROUNDS_ITEMS.filter((i) => lic || !/^g:(tree|car:veh_)/.test(i.sprite ?? ''));
+  return [...PAINTED, ...grounds, ...(lic ? LICENSED.filter((i) => sprite(i.sprite!)) : [])];
 }
 
 export function searchCatalog(items: CatalogItem[], q: string, category: CatalogCategory | 'All'): CatalogItem[] {

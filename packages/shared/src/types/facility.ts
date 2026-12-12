@@ -153,6 +153,8 @@ export interface Door {
 }
 
 export type FacilityObjectType =
+  /** A piece on the grounds outside the building (sprite: 'g:<kind>'). */
+  | 'grounds'
   | 'desk'
   | 'console'
   | 'crt-bank'
@@ -268,7 +270,12 @@ export interface FacilityObject {
   label?: string;
   /** For 'prop' objects: the licensed atlas frame to draw. */
   sprite?: string;
+  /** Drawn mirrored (cars parked facing the other way). */
+  flip?: boolean;
 }
+
+/** roomId of pieces on the grounds outside the building. */
+export const GROUNDS = 'grounds';
 
 export interface SurveillanceCamera {
   id: ID;
@@ -291,6 +298,8 @@ export interface Facility {
   rev?: number;
   /** Edited in the map editor: the automatic set dressing is never re-added. */
   edited?: boolean;
+  /** The grounds outside the building have been turned into editable pieces. */
+  groundsInit?: number;
   /** Version of the licensed-art pieces placed into the facility (facility/extras.ts). */
   extras?: number;
 }

@@ -435,6 +435,7 @@ function handle(sim: Simulation, cmd: DirectorCommand): Outcome {
       if ((cmd.edit.op === 'setTile' && cmd.edit.tile === 'floor') || cmd.edit.op === 'paintFloor') covered.length = 0;
       for (const t of covered) if (sim.occupancy.has(sim.grid.idx(t.x, t.y))) fail('Someone is standing there');
       sim.applyFacilityChange(res.facility);
+      if (cmd.edit.op === 'initGrounds') return { summary: res.summary, quiet: true };
       return { summary: res.summary, inverse: { type: 'editFacility', edit: res.inverse }, createdId: res.object?.id };
     }
     case 'clearEvents': {

@@ -133,12 +133,13 @@ export class FacilityLighting {
       if (!r.outdoor && !r.lighting?.off) this.roomFill.push({ clip: expand(r.bounds), color: r.lighting?.color ?? r.lights[0]?.color ?? 0xffffff, id: r.id });
     }
     for (const h of facility.hallways) for (const l of h.lights) push(l, 'hall', h.id);
-    for (const o of facility.objects) for (const l of objectLights(o)) push(l, 'object', o.roomId);
+    for (const o of facility.objects) for (const l of objectLights(o)) if (o.roomId === 'grounds') push(l, 'site', '', true);
+      else push(l, 'object', o.roomId);
     for (const f of fixtureLights(wallFixtures(facility, floor))) {
       const area = floor.areas[Math.floor(f.y + 0.6) * floor.width + Math.floor(f.x)] ?? '';
       push(f, 'fixture', area);
     }
-    for (const l of siteLights(site)) push(l, 'site', '', true);
+    for (const l of siteLights(site, !!facility.groundsInit)) push(l, 'site', '', true);
     // Red emergency lamps used during blackouts and alarms: every other corridor lamp.
     for (const h of facility.hallways)
       h.lights.forEach((l, i) => {

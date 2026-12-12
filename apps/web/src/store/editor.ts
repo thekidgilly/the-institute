@@ -10,7 +10,7 @@ import { create } from 'zustand';
 import type { CatalogItem } from '../editor/catalog';
 
 /** select: tap pieces. place: the next tap adds `item` or `character`. wall/floor: paint walls. */
-export type EditorTool = 'select' | 'place' | 'wall' | 'floor' | 'finish';
+export type EditorTool = 'select' | 'place' | 'wall' | 'floor' | 'finish' | 'door' | 'door-move';
 
 interface EditorState {
   /** Off only while the cinematic camera or a full-screen view owns the map. */
@@ -20,6 +20,9 @@ interface EditorState {
   /** A character from the library waiting to be placed. */
   character: { draft: CharacterDraft; name: string } | null;
   selectedId: string | null;
+  /** A door tapped on the map (its settings are open). */
+  doorId: string | null;
+  selectDoor(id: string | null): void;
   /** Building unlocked: furniture can be tapped, moved and changed. Locked by default. */
   unlocked: boolean;
   setUnlocked(on: boolean): void;
@@ -61,6 +64,8 @@ export const useEditor = create<EditorState>((set) => ({
   item: null,
   character: null,
   selectedId: null,
+  doorId: null,
+  selectDoor: (doorId) => set({ doorId, selectedId: null }),
   unlocked: readUnlocked(),
   setUnlocked: (unlocked) => {
     try {
@@ -78,7 +83,7 @@ export const useEditor = create<EditorState>((set) => ({
   setTool: (tool) => set({ ...unlock(tool !== 'select'), tool, ...(tool !== 'place' ? { item: null, character: null } : {}), ...(tool !== 'finish' ? { finish: null } : {}), hint: '', selectedId: null }),
   pick: (item) => set({ ...unlock(!!item), item, character: null, tool: item ? 'place' : 'select', selectedId: null, replacing: false, hint: '' }),
   pickCharacter: (character) => set({ character, item: null, tool: character ? 'place' : 'select', selectedId: null, replacing: false, hint: '' }),
-  select: (selectedId) => set({ selectedId, replacing: false }),
+  select: (selectedId) => set({ selectedId, replacing: false, ...(selectedId ? { doorId: null } : {}) }),
   setReplacing: (replacing) => set({ replacing }),
   pickFinish: (finish) => set({ ...unlock(!!finish), finish, lastLaid: null, tool: finish ? 'finish' : 'select', item: null, character: null, selectedId: null, hint: '' }),
   setHint: (hint) => set({ hint }),

@@ -112,6 +112,8 @@ export class FacilityScene extends Phaser.Scene {
   private epoch = -1;
   private facilityRev = -1;
   private siteCache: ReturnType<typeof paintSiteLayers> | null = null;
+  private siteAsPieces = false;
+  private groundsAsked = false;
   private chars = new Map<string, CharView>();
   private doors = new Map<string, DoorView>();
   private staticLayer: Phaser.GameObjects.GameObject[] = [];
@@ -284,7 +286,7 @@ export class FacilityScene extends Phaser.Scene {
     const lights = f.objects.map((o) => objectLights(o).map((l) => `${l.x},${l.y},${l.radius}`).join(';')).filter(Boolean).join('|');
     const finish = (fl.finish ?? []).map((x, i) => (x ? `${i}=${x}` : '')).filter(Boolean).join(',');
     const rooms = f.rooms.map((r) => `${r.code}/${r.name}/${r.lighting ? JSON.stringify(r.lighting) : ''}`).join('|');
-    return `${h}:${f.doors.map((d) => d.id + d.tiles.map((t) => `${t.x},${t.y}`).join('.')).join('|')}:${lights}:${finish}:${rooms}`;
+    return `${f.groundsInit ?? 0}:${h}:${f.doors.map((d) => d.id + d.kind + d.tiles.map((t) => `${t.x},${t.y}`).join('.')).join('|')}:${lights}:${finish}:${rooms}`;
   }
 
   private clearObjects(): void {
@@ -305,7 +307,7 @@ export class FacilityScene extends Phaser.Scene {
     for (const o of facility.objects) {
       seen.add(o.id);
       const key = objectKey(o);
-      const sig = `${key}@${o.x},${o.y}`;
+      const sig = `${key}@${o.x},${o.y}${o.flip ? 'f' : ''}`;
       const had = this.objViews.get(o.id);
       if (had && had.sig === sig) continue;
       if (had) for (const i of had.imgs) i.destroy();
@@ -321,9 +323,9 @@ export class FacilityScene extends Phaser.Scene {
       if (!flat) {
         const sk = `${key}-shadow`;
         if (!this.textures.exists(sk)) this.textures.addCanvas(sk, shadowOf(art.base));
-        imgs.push(this.add.image(x + 3, y + 2, sk).setOrigin(0, 0).setScale(k).setAlpha(0.26).setDepth(DEPTH.BUILDING + 0.5));
+        imgs.push(this.add.image(x + 3, y + 2, sk).setOrigin(0, 0).setScale(k).setAlpha(0.26).setDepth(DEPTH.BUILDING + 0.5).setFlipX(!!o.flip));
       }
-      const img = this.add.image(x, y, key).setOrigin(0, 0).setScale(k);
+      const img = this.add.image(x, y, key).setOrigin(0, 0).setScale(k).setFlipX(!!o.flip);
       // The gaming chair sits under whoever is in it, so the Head Doctor reads clearly at his desk.
       const under = o.type === 'gaming-chair';
       img.setDepth(flat ? DEPTH.BUILDING + 1 : under ? 10 + p.y : 10 + (o.y + o.h) * T - 0.5);
@@ -332,7 +334,8 @@ export class FacilityScene extends Phaser.Scene {
         const ek = `${key}-emissive`;
         if (!this.textures.exists(ek)) this.textures.addCanvas(ek, art.emissive);
         const e = this.add.image(x, y, ek).setOrigin(0, 0).setScale(k).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.85);
-        e.setData(outdoorRooms.has(o.roomId) ? 'night' : 'emissive', true);
+        e.setFlipX(!!o.flip);
+        e.setData(outdoorRooms.has(o.roomId) || o.roomId === 'grounds' ? 'night' : 'emissive', true);
         imgs.push(e);
       }
       this.objViews.set(o.id, { sig, imgs });
@@ -372,7 +375,14 @@ export class FacilityScene extends Phaser.Scene {
 
     // The campus around the building (cut into chunks: GPU textures have size limits), and its
     // lamps and lit windows after dark.
+    if (this.siteCache && !!facility.groundsInit !== this.siteAsPieces) this.siteCache = null;
+    this.siteAsPieces = !!facility.groundsInit;
     const site = (this.siteCache ??= paintSiteLayers(facility, floor));
+    // First run: the grounds' features become pieces you can tap, move, replace or remove.
+    if (!facility.groundsInit && site.pieces.length && !this.groundsAsked) {
+      this.groundsAsked = true;
+      void useStore.getState().run({ type: 'editFacility', edit: { op: 'initGrounds', objects: site.pieces } });
+    }
     this.facilityRev = facility.rev ?? 0;
     const sx = site.x * T;
     const sy = site.y * T;

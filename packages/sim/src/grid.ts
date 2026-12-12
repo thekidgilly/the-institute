@@ -37,7 +37,7 @@ export class NavGrid {
     }
     for (const o of facility.objects) {
       if (o.floorId !== floor.id) continue;
-      if (DECOR_TYPES.includes(o.type)) continue;
+      if (DECOR_TYPES.includes(o.type) || o.roomId === 'grounds') continue;
       for (let y = o.y; y < o.y + o.h; y++)
         for (let x = o.x; x < o.x + o.w; x++) {
           const i = this.idx(x, y);

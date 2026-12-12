@@ -143,6 +143,16 @@ function Walls() {
           <span style={{ fontSize: 26 }}>▢</span>
           <span>Open wall</span>
         </button>
+        <button
+          className="lib-item"
+          onClick={() => {
+            setTool('door');
+            closeLibrary();
+          }}
+        >
+          <span style={{ fontSize: 26 }}>🚪</span>
+          <span>Add door</span>
+        </button>
       </div>
     </>
   );

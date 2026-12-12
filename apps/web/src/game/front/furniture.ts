@@ -7,6 +7,7 @@
  * the screen over whatever stands behind them. The scene places the image at
  * (o.x * T - ox, o.y * T - oy) and sorts it by its footprint's bottom edge.
  */
+import { paintGroundPiece } from './groundsArt';
 import { artDensity, hasLicensed, sprite } from '../licensed';
 const OUT_DARK = '#11111a';
 import type { FacilityObject } from '@institute/shared';
@@ -1171,6 +1172,7 @@ const cache = new Map<string, ObjectArt>();
 
 /** Texture key for a piece: pieces that look the same share one. */
 export function objectKey(o: FacilityObject): string {
+  if (o.type === 'grounds') return `front-g-${o.sprite}-${o.w}x${o.h}`;
   const seed = Math.round(o.x * 31 + o.y * 17);
   const lic = licensedPick(o);
   return lic ? `front-lic-${o.type}-${o.w}x${o.h}-${lic.join('+')}` : `front-${o.type}-${o.w}x${o.h}-${o.variant ?? 0}-${seed % 9}-${isSci(o) ? 's' : 'w'}`;
@@ -1319,6 +1321,11 @@ export function paintFrontObject(o: FacilityObject): ObjectArt {
   const key = objectKey(o);
   const hit = cache.get(key);
   if (hit) return hit;
+  if (o.type === 'grounds') {
+    const g = paintGroundPiece(o);
+    cache.set(key, g);
+    return g;
+  }
   const lic = licensedPick(o);
   const painter = P[o.type];
   const art = (lic && licensedArt(o, lic)) || (painter ? painter(o, seed % 9) : fallback(o));
