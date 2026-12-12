@@ -569,6 +569,20 @@ html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%
 @keyframes bootBar { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
 @media (max-width: 760px) and (orientation: portrait) { .brand-wordmark { height: 12px; } .brand-symbol { width: 26px; height: 26px; } }
 
+/* Phone held upright: section panels are bottom sheets like the inspector, so the map (the
+   workspace) stays visible and can still be tapped above them. */
+.panel.section-sheet .sheet-handle { display: none; }
+@media (max-width: 760px) and (orientation: portrait) {
+  .panel.section-sheet { top: auto; bottom: 0; left: 0; right: 0; width: 100%; height: 52%; max-height: calc(100% - 40px); border-right: 0; border-top: 1px solid #000; box-shadow: inset 0 1px 0 var(--line), 0 -14px 40px rgba(0,0,0,0.6); animation: sheetUp 0.22s cubic-bezier(.2,.8,.2,1); transition: height 0.2s, transform 0.2s; }
+  .panel.section-sheet.expanded { height: calc(100% - 8px); max-height: calc(100% - 8px); }
+  .panel.section-sheet .sheet-handle { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: 26px; width: 100%; background: transparent; border: 0; cursor: pointer; flex: none; touch-action: none; }
+  .panel.section-sheet .sheet-handle i { width: 44px; height: 4px; border-radius: 2px; background: var(--line-2); }
+  .panel.section-sheet .sheet-handle span { font-family: var(--font-mono); font-size: 8.5px; letter-spacing: 1px; color: var(--muted); text-transform: uppercase; }
+  .panel.section-sheet .panel-head.grab { touch-action: none; padding-top: 6px; }
+  /* The person or room inspector opens over the section sheet. */
+  .panel.inspector { z-index: 12; }
+}
+
 /* ------------------------------------------------------------------ Map editor (Build) */
 .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
 .chip { font-family: var(--font-mono); font-size: 10px; letter-spacing: 1px; text-transform: uppercase; padding: 4px 7px; background: #0c0d0b; color: var(--text-2); border: 1px solid var(--line-2); cursor: pointer; }
@@ -580,8 +594,9 @@ html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%
 .lib-item.on { border-color: var(--amber-2); box-shadow: 0 0 0 1px var(--amber-2) inset; color: var(--amber-2); }
 .lib-item:hover { border-color: var(--text-2); }
 
-/* Build on a phone: a short bottom sheet so the map stays visible and pieces can be tapped. */
-@media (max-width: 760px), (max-height: 520px) {
+/* Build on a phone held upright: a short bottom sheet so the map stays visible and pieces can be
+   tapped. Held sideways it stays a side panel with the map beside it. */
+@media (max-width: 760px) and (orientation: portrait) {
   .panel:has(.editor-body) { top: auto !important; bottom: var(--tabbar, 0px); height: 40%; max-height: 40%; border-top: 1px solid #000; }
   .editor-body > p.muted:first-child { display: none; }
 }

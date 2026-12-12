@@ -3,14 +3,31 @@ import { useEffect, useRef, useState, type PointerEvent as RPointerEvent, type R
 import { portraitDataUrl } from '../../game/art/characterArt';
 import { useStore } from '../../store/store';
 
+/** True on a phone held upright, where panels become bottom sheets so the map stays in view. */
+function usePortraitPhone(): boolean {
+  const q = '(max-width: 760px) and (orientation: portrait)';
+  const [on, setOn] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.(q).matches);
+  useEffect(() => {
+    const m = window.matchMedia?.(q);
+    if (!m) return;
+    const f = () => setOn(m.matches);
+    f();
+    m.addEventListener?.('change', f);
+    return () => m.removeEventListener?.('change', f);
+  }, []);
+  return on;
+}
+
 export function Panel({ title, code, onClose, children, side = 'left' }: { title: string; code?: string; onClose: () => void; children: ReactNode; side?: 'left' | 'right' }) {
-  // On a phone the inspector is a sheet over the bottom half of the map. Drag its handle or title
-  // down to put it away, up to give it the whole screen; tap the handle to switch sizes.
+  // On a phone held upright every panel is a sheet over the bottom of the map, so the map stays in
+  // view. Drag its handle or title down to put it away, up to give it the whole screen; tap the
+  // handle to switch sizes. (The inspector is always this kind of sheet on a phone.)
+  const portrait = usePortraitPhone();
   const [full, setFull] = useState(false);
   const [drag, setDrag] = useState<{ y0: number; dy: number; moved: boolean } | null>(null);
   // A drag ends with a click on the handle: that click must not toggle the size again.
   const dragged = useRef(false);
-  const sheet = side === 'right';
+  const sheet = side === 'right' || portrait;
   const grab = sheet
     ? {
         onPointerDown: (e: RPointerEvent) => {
@@ -39,7 +56,7 @@ export function Panel({ title, code, onClose, children, side = 'left' }: { title
     : {};
   const style = drag && drag.moved ? { transform: `translateY(${Math.max(full ? 0 : -40, drag.dy)}px)`, transition: 'none' } : undefined;
   return (
-    <aside className={sheet ? `panel inspector ${full ? 'expanded' : ''}` : 'panel'} aria-label={title} style={style}>
+    <aside className={sheet ? `panel ${side === 'right' ? 'inspector' : 'section-sheet'} sheet ${full ? 'expanded' : ''}` : 'panel'} aria-label={title} style={style}>
       {sheet && (
         <button
           className="sheet-handle"
