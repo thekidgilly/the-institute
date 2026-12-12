@@ -1,5 +1,5 @@
 import { AccountSettings } from '../Account';
-import { BUILDING_VIEWS, useStore } from '../../store/store';
+import { useStore } from '../../store/store';
 
 const DISPLAY: { key: 'cinematic' | 'motes' | 'labels'; label: string; sub: string }[] = [
   { key: 'cinematic', label: 'Cinematic grade', sub: 'Bloom, vignette, scanlines and film grain. Included in recordings. Needs WebGL.' },
@@ -22,19 +22,23 @@ function DisplaySettings() {
         </label>
       ))}
       <div className="field" style={{ marginTop: 6 }}>
-        <span>Building view · V on the map</span>
-        <div className="list">
-          {BUILDING_VIEWS.map((v) => (
-            <button key={v.id} className={`row ${visuals.building === v.id ? 'on' : ''}`} onClick={() => setVisual('building', v.id)}>
-              <span className="grow">
-                <span className="name">{v.label}</span>
-                <span className="sub" style={{ whiteSpace: 'normal' }}>
-                  {v.sub}
-                </span>
-              </span>
+        <span>Thought bubbles</span>
+        <div className="btn-row">
+          {(
+            [
+              ['experiments', 'In experiments'],
+              ['all', 'Everyone'],
+              ['off', 'Off'],
+            ] as const
+          ).map(([k, label]) => (
+            <button key={k} className={`btn ${visuals.thoughts === k ? 'on' : ''}`} onClick={() => setVisual('thoughts', k)}>
+              {label}
             </button>
           ))}
         </div>
+        <span className="sub small muted" style={{ textTransform: 'none' }}>
+          What people are thinking, in clouds over their heads. Speech always shows. The building view is switched on the map (or V).
+        </span>
       </div>
     </div>
   );

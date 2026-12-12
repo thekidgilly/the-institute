@@ -93,7 +93,7 @@ export function SurveillanceSection() {
               className="btn"
               onClick={() => {
                 useCamera.getState().play(`room:${current.roomId}:security`);
-                setSection('studio');
+                useStudio.getState().setTab('camera');
               }}
             >
               Open in the cinematic camera

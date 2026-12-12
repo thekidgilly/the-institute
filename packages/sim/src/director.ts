@@ -627,6 +627,13 @@ function validateCharacter(sim: Simulation, c: Character): void {
     if (!Number.isFinite(v) || v < 0 || v > 100) fail(`${k} must be 0 to 100`);
   }
   if (!Number.isFinite(c.ai.memoryDepth) || c.ai.memoryDepth < 1 || c.ai.memoryDepth > 30) fail('Memory depth must be 1 to 30');
+  // Custom sprites and portraits are small images carried inside the save.
+  for (const k of ['spriteUrl', 'portraitUrl'] as const) {
+    const u = c.appearance[k];
+    if (u === undefined || u === '') continue;
+    if (!/^data:image\/(png|jpeg|webp);base64,/.test(u) && !/^https:\/\//.test(u)) fail('Custom images must be PNG, JPEG or WebP');
+    if (u.length > 400_000) fail('That image is too large (keep custom sprites under about 300 KB)');
+  }
 }
 
 // ---------------------------------------------------------------- scenario events

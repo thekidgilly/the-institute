@@ -11,7 +11,7 @@
 import Phaser from 'phaser';
 import { areaAt, SITE, TILE, type CharacterFrame, type Facility, type FacilityFloor, type RenderFrame, type WorldView } from '@institute/shared';
 import { castMember, frameBus, useStore } from '../store/store';
-import { CH as SPRITE_H, drawIsoCharacterSheet as drawCharacterSheet, FOOT_Y, ISO_FACINGS as FACINGS, ISO_FRAMES as FRAMES_PER_FACING, POSE } from './iso/isoCharacters';
+import { CH as SPRITE_H, CW as SPRITE_W, drawIsoCharacterSheet as drawCharacterSheet, FOOT_Y, ISO_FACINGS as FACINGS, ISO_FRAMES as FRAMES_PER_FACING, POSE, SPRITE_SCALE } from './iso/isoCharacters';
 import { paintFloorLayers, paintLight, paintMote, T } from './art/facilityArt';
 import { FacilityLighting, LIGHTMAP_SCALE, skyAt } from './art/lighting';
 import { numToHex } from './art/palette';
@@ -38,6 +38,11 @@ interface CharView {
   bubbleTag: Phaser.GameObjects.Text;
   bubbleBg: Phaser.GameObjects.Graphics;
   bubbleKey: string;
+  /** Thought bubble (a cloud) for inner thoughts. */
+  thought: Phaser.GameObjects.Container;
+  thoughtText: Phaser.GameObjects.Text;
+  thoughtBg: Phaser.GameObjects.Graphics;
+  thoughtKey: string;
   textureKey: string;
   /** Tile coordinates (centre of the tile), interpolated between frames. */
   from: { x: number; y: number };
@@ -119,7 +124,10 @@ export class FacilityScene extends Phaser.Scene {
   private longObjects: { x0: number; x1: number; y0: number; y1: number; depth: number }[] = [];
   private alarmOverlay?: Phaser.GameObjects.Rectangle;
   private hoverTile?: Phaser.GameObjects.Rectangle;
-  private roomHighlight?: Phaser.GameObjects.Rectangle;
+  /** LED glow around a tapped (cyan, chasing lights) or selected (amber) room. */
+  private roomGlow?: Phaser.GameObjects.Graphics;
+  private glowRoom: { id: string; mode: 'tap' | 'selected' } | null = null;
+  private freeCache = { at: 0, r: { x: 0, y: 0, w: 1, h: 1 } };
   private lastFrame: RenderFrame | null = null;
   private lastFrameAt = 0;
   private drag = { down: false, moved: false, x: 0, y: 0, sx: 0, sy: 0 };
@@ -158,7 +166,7 @@ export class FacilityScene extends Phaser.Scene {
     this.unsub.push(
       useStore.subscribe((s, prev) => {
         if (s.world && s.world !== prev.world) this.syncWorld(s.world);
-        if (s.selection !== prev.selection) this.updateSelectionVisuals();
+        if (s.selection !== prev.selection || s.highlight !== prev.highlight) this.updateSelectionVisuals();
       }),
     );
     this.unsub.push(frameBus.subscribe((f) => this.onFrame(f)));
@@ -331,8 +339,9 @@ export class FacilityScene extends Phaser.Scene {
     this.buildLighting(facility, floor);
     const hover = this.isoGroup(DEPTH.HOVER);
     this.hoverTile = this.add.rectangle(0, 0, T, T).setOrigin(0, 0).setStrokeStyle(1.2, 0xe6a93c, 0.8).setVisible(false);
-    this.roomHighlight = this.add.rectangle(0, 0, 1, 1).setOrigin(0, 0).setStrokeStyle(1.2, 0xe6a93c, 0.95).setFillStyle(0xe6a93c, 0.06).setVisible(false);
-    hover.add([this.roomHighlight, this.hoverTile]);
+    this.roomGlow = this.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
+    hover.add([this.roomGlow, this.hoverTile]);
+    this.updateSelectionVisuals();
 
     const sr = this.siteRect;
     this.cameras.main.setBounds(sr.x, sr.y, sr.w, sr.h);
@@ -396,13 +405,14 @@ export class FacilityScene extends Phaser.Scene {
   private createChar(cf: CharacterFrame): CharView {
     const textureKey = this.ensureCharTexture(cf);
     const p = iso(cf.x + 0.5, cf.y + 0.5);
-    const sprite = this.add.sprite(p.x, p.y, textureKey, 'f0').setOrigin(0.5, FOOT_Y / SPRITE_H);
+    const sprite = this.add.sprite(p.x, p.y, textureKey, 'f0').setOrigin(0.5, FOOT_Y / SPRITE_H).setScale(SPRITE_SCALE);
     sprite.setInteractive({ useHandCursor: true, pixelPerfect: false });
     sprite.on('pointerup', (ptr: Phaser.Input.Pointer) => {
       if (this.drag.moved || ptr.rightButtonReleased()) return;
       const st = useStore.getState();
       const already = st.selection?.kind === 'character' && st.selection.id === cf.id;
-      st.select({ kind: 'character', id: cf.id }, already);
+      // On a touch screen, follow straight away so they stay in view above the sheet.
+      st.select({ kind: 'character', id: cf.id }, already || ptr.wasTouch);
     });
     const ring = this.add.ellipse(sprite.x, sprite.y, 20, 10).setStrokeStyle(1, 0xd8b45a, 1).setVisible(false);
     const name = this.add
@@ -414,8 +424,11 @@ export class FacilityScene extends Phaser.Scene {
     const bubbleText = this.add.text(0, 0, '', { fontFamily: 'Inter, sans-serif', fontSize: '7px', color: '#151510', wordWrap: { width: 110 } }).setResolution(5);
     const bubbleTag = this.add.text(0, 0, '', { fontFamily: FONT_UI, fontSize: '5px', color: '#8a6d1f' }).setResolution(5);
     const bubble = this.add.container(0, 0, [bubbleBg, bubbleText, bubbleTag]).setVisible(false).setDepth(DEPTH.BUBBLES);
+    const thoughtBg = this.add.graphics();
+    const thoughtText = this.add.text(0, 0, '', { fontFamily: 'Inter, sans-serif', fontSize: '7px', fontStyle: 'italic', color: '#2a2440', wordWrap: { width: 104 } }).setResolution(5);
+    const thought = this.add.container(0, 0, [thoughtBg, thoughtText]).setVisible(false).setDepth(DEPTH.BUBBLES - 1);
     const tile = { x: cf.x + 0.5, y: cf.y + 0.5 };
-    const v: CharView = { id: cf.id, sprite, ring, name, status, bubble, bubbleBg, bubbleText, bubbleTag, bubbleKey: '', textureKey, from: { ...tile }, to: { ...tile }, tile, frame: cf };
+    const v: CharView = { id: cf.id, sprite, ring, name, status, bubble, bubbleBg, bubbleText, bubbleTag, bubbleKey: '', thought, thoughtText, thoughtBg, thoughtKey: '', textureKey, from: { ...tile }, to: { ...tile }, tile, frame: cf };
     this.chars.set(cf.id, v);
     this.updateCharDecor(v);
     this.updateSelectionVisuals();
@@ -436,13 +449,21 @@ export class FacilityScene extends Phaser.Scene {
       return key + '-tmp';
     }
     if (c.appearance.spriteUrl && !this.textures.exists(key)) {
-      // Finished art supplied: load it and swap when ready.
-      this.load.spritesheet(key, c.appearance.spriteUrl, { frameWidth: 22, frameHeight: 38 });
-      this.load.once(Phaser.Loader.Events.COMPLETE, () => {
+      // A custom sprite sheet (uploaded in the character editor, same layout as ours): load it,
+      // then swap it in. Until then the drawn sprite stands in.
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = SPRITE_W * FRAMES_PER_FACING;
+        canvas.height = SPRITE_H * FACINGS.length;
+        const ctx = canvas.getContext('2d')!;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        this.addSheet(key, canvas);
         const v = this.chars.get(cf.id);
         if (v) this.retexture(v, cf);
-      });
-      this.load.start();
+      };
+      img.src = c.appearance.spriteUrl;
       this.addSheet(key + '-tmp', drawCharacterSheet(c.appearance, c.kind));
       return key + '-tmp';
     }
@@ -473,6 +494,7 @@ export class FacilityScene extends Phaser.Scene {
     v.name.destroy();
     v.status.destroy();
     v.bubble.destroy();
+    v.thought.destroy();
     this.chars.delete(id);
   }
 
@@ -502,12 +524,51 @@ export class FacilityScene extends Phaser.Scene {
         v.bubble.setVisible(true);
       }
     }
+    // Thought bubble: only when not speaking, and only for the people the setting covers.
+    const showThought = !!f.thought && !f.speech && this.thoughtsFor(f);
+    const tkey = showThought ? f.thought! : '';
+    if (tkey !== v.thoughtKey) {
+      v.thoughtKey = tkey;
+      if (!tkey) v.thought.setVisible(false);
+      else {
+        v.thoughtText.setText(tkey);
+        const w = v.thoughtText.width + 10;
+        const h = v.thoughtText.height + 6;
+        const g = v.thoughtBg.clear();
+        const fill = 0xebe6f7;
+        const edge = 0x3a3150;
+        // A cloud: a rounded body with scalloped edges, and three little puffs down to the head.
+        const puffs: [number, number, number][] = [];
+        for (let x = -w / 2 + 4; x <= w / 2 - 4; x += 7) puffs.push([x, -h, 4], [x + 3.5, 0 - 1, 3.5]);
+        for (let y = -h + 4; y <= -4; y += 6) puffs.push([-w / 2, y, 3.5], [w / 2, y, 3.5]);
+        g.fillStyle(edge, 0.85);
+        for (const [x, y, r] of puffs) g.fillCircle(x, y, r + 0.8);
+        g.fillRoundedRect(-w / 2 - 0.8, -h - 0.8, w + 1.6, h + 1.6, 5);
+        g.fillCircle(2, 4, 2.6).fillCircle(-1, 8.5, 1.9).fillCircle(-3, 12, 1.3);
+        g.fillStyle(fill, 0.97);
+        for (const [x, y, r] of puffs) g.fillCircle(x, y, r);
+        g.fillRoundedRect(-w / 2, -h, w, h, 5);
+        g.fillCircle(2, 4, 1.8).fillCircle(-1, 8.5, 1.2).fillCircle(-3, 12, 0.7);
+        v.thoughtText.setPosition(-w / 2 + 5, -h + 3);
+        v.thought.setVisible(true);
+      }
+    }
+  }
+
+  /** Whose thoughts are shown: people in a running experiment (or the one being watched), whoever is selected, or everyone. */
+  private thoughtsFor(f: CharacterFrame): boolean {
+    const st = useStore.getState();
+    const mode = st.visuals.thoughts;
+    if (mode === 'off') return false;
+    if (mode === 'all') return true;
+    if (st.selection?.kind === 'character' && st.selection.id === f.id) return true;
+    return !!f.experimentId;
   }
 
   /** Interface objects drawn over the world: hidden on surveillance monitors and in recordings. */
   decor(): Phaser.GameObjects.GameObject[] {
     const out: Phaser.GameObjects.GameObject[] = [...this.plates];
-    for (const v of this.chars.values()) out.push(v.ring, v.name, v.status, v.bubble);
+    for (const v of this.chars.values()) out.push(v.ring, v.name, v.status, v.bubble, v.thought);
     for (const d of this.doors.values()) out.push(d.light);
     const hover = this.hoverTile?.parentContainer?.parentContainer;
     if (hover) out.push(hover);
@@ -562,9 +623,12 @@ export class FacilityScene extends Phaser.Scene {
       v.sprite.setPosition(x, y).setDepth(depth);
       v.sprite.setFrame(`f${row * FRAMES_PER_FACING + col}`);
       v.ring.setPosition(x, y).setDepth(9 + p.y);
-      v.name.setPosition(x, y + 3).setDepth(DEPTH.NAMES);
+      v.name.setPosition(x, y + 3).setDepth(DEPTH.NAMES).setScale(Phaser.Math.Clamp(1.6 / zoom, 0.5, 2));
       v.status.setPosition(x, y - 34).setDepth(DEPTH.STATUS);
-      v.bubble.setPosition(x, y - 37);
+      // Bubbles keep a readable size on screen whatever the zoom.
+      const bs = Phaser.Math.Clamp(1.7 / zoom, 0.55, 2.4);
+      v.bubble.setPosition(x, y - 33).setScale(bs);
+      v.thought.setPosition(x - 3, y - 37).setScale(bs);
       v.name.setVisible(!cine && (zoom >= 1.6 || (st.selection?.kind === 'character' && st.selection.id === v.id)));
       v.status.setVisible(!cine);
       if (cine) v.ring.setVisible(false);
@@ -574,9 +638,14 @@ export class FacilityScene extends Phaser.Scene {
       const v = this.chars.get(st.selection.id);
       if (v) {
         const cam = this.cameras.main;
-        cam.centerOn(cam.midPoint.x + (v.sprite.x - cam.midPoint.x) * 0.15, cam.midPoint.y + (v.sprite.y - cam.midPoint.y) * 0.15);
+        // Keep them in the middle of the part of the map the panels leave visible.
+        const free = this.freeRect();
+        const tx = v.sprite.x - (free.x + free.w / 2 - cam.width / 2) / cam.zoom;
+        const ty = v.sprite.y - 16 - (free.y + free.h / 2 - cam.height / 2) / cam.zoom;
+        cam.centerOn(cam.midPoint.x + (tx - cam.midPoint.x) * 0.15, cam.midPoint.y + (ty - cam.midPoint.y) * 0.15);
       }
     }
+    if (this.glowRoom && !cine) this.drawRoomGlow(time);
     this.updateRoof();
     this.drawLighting(time);
   }
@@ -837,9 +906,11 @@ export class FacilityScene extends Phaser.Scene {
           v.name.setVisible(false);
           v.status.setVisible(false);
           v.bubble.setVisible(false);
+          v.thought.setVisible(false);
           v.ring.setVisible(false);
         } else {
           if (v.frame.speech && !v.bubble.visible) v.bubble.setVisible(true);
+          if (v.thoughtKey && !v.thought.visible) v.thought.setVisible(true);
           const sel = useStore.getState().selection;
           v.ring.setVisible(!this.rig.on && sel?.kind === 'character' && sel.id === v.id);
         }
@@ -953,7 +1024,7 @@ export class FacilityScene extends Phaser.Scene {
       if (this.rig.on) return; // the cinematic camera is for footage, not for picking tiles
       if (over.length && over.some((o) => o instanceof Phaser.GameObjects.Sprite)) return;
       const t = this.tileAt(p.x, p.y);
-      this.onTileClick(t.x, t.y, p.rightButtonReleased());
+      this.onTileClick(t.x, t.y, p.rightButtonReleased(), p.wasTouch);
     });
     this.input.on('wheel', (p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number) => {
       const c = cam();
@@ -971,7 +1042,7 @@ export class FacilityScene extends Phaser.Scene {
     });
   }
 
-  private onTileClick(tx: number, ty: number, right: boolean): void {
+  private onTileClick(tx: number, ty: number, right: boolean, touch = false): void {
     if (!this.floor) return;
     const st = useStore.getState();
     const sel = st.selection;
@@ -990,18 +1061,132 @@ export class FacilityScene extends Phaser.Scene {
     if (right) return;
     const area = areaAt(this.floor, tx, ty);
     const room = st.world?.facility.rooms.find((r) => r.id === area);
-    if (room) st.select({ kind: 'room', id: room.id });
-    else st.select(null);
+    if (!room) {
+      st.select(null);
+      st.setHighlight(null);
+      return;
+    }
+    if (touch) {
+      // Touch: the first tap only lights the room up; a second tap opens it, framed above the sheet.
+      const open = sel?.kind === 'room' && sel.id === room.id;
+      if (open) {
+        this.focusRoom(room.id);
+        return;
+      }
+      if (st.highlight !== room.id) {
+        if (sel) st.select(null);
+        st.setHighlight(room.id);
+        return;
+      }
+      st.select({ kind: 'room', id: room.id });
+      this.focusRoom(room.id);
+      return;
+    }
+    st.select({ kind: 'room', id: room.id });
   }
 
   private updateSelectionVisuals(): void {
     const sel = useStore.getState().selection;
     for (const v of this.chars.values()) v.ring.setVisible(sel?.kind === 'character' && sel.id === v.id);
-    if (this.roomHighlight && this.facility) {
-      const room = sel?.kind === 'room' ? this.facility.rooms.find((r) => r.id === sel.id) : undefined;
-      if (room) this.roomHighlight.setPosition(room.bounds.x * T, room.bounds.y * T).setSize(room.bounds.w * T, room.bounds.h * T).setVisible(true);
-      else this.roomHighlight.setVisible(false);
+    const hl = useStore.getState().highlight;
+    this.glowRoom = hl ? { id: hl, mode: 'tap' } : sel?.kind === 'room' ? { id: sel.id, mode: 'selected' } : null;
+    this.drawRoomGlow(this.time?.now ?? 0);
+  }
+
+  /** Draw the room's LED outline: soft halo, bright core, and on a first tap a chase of LEDs. */
+  private drawRoomGlow(time: number): void {
+    const g = this.roomGlow;
+    if (!g) return;
+    g.clear();
+    const room = this.glowRoom && this.facility?.rooms.find((r) => r.id === this.glowRoom!.id);
+    if (!room) return;
+    const tap = this.glowRoom!.mode === 'tap';
+    const color = tap ? 0x4ae0ff : 0xe6a93c;
+    const pulse = tap ? 0.75 + 0.25 * Math.sin(time / 180) : 1;
+    const { x, y, w, h } = room.bounds;
+    const X = x * T;
+    const Y = y * T;
+    const W = w * T;
+    const H = h * T;
+    g.fillStyle(color, (tap ? 0.12 : 0.07) * pulse).fillRect(X, Y, W, H);
+    for (const [lw, a] of [
+      [9, 0.1],
+      [5, 0.22],
+      [2.5, 0.5],
+      [1.1, 1],
+    ] as const)
+      g.lineStyle(lw, color, a * pulse).strokeRect(X, Y, W, H);
+    if (!tap) return;
+    // Running LEDs around the edge.
+    const per = 2 * (w + h) * 2;
+    const head = Math.floor(time / 70) % per;
+    for (let i = 0; i < per; i++) {
+      const d = i / 2;
+      const px = d < w ? X + d * T : d < w + h ? X + W : d < 2 * w + h ? X + W - (d - w - h) * T : X;
+      const py = d < w ? Y : d < w + h ? Y + (d - w) * T : d < 2 * w + h ? Y + H : Y + H - (d - 2 * w - h) * T;
+      const k = (i - head + per) % per;
+      const lit = k < 6 ? 1 - k / 6 : 0.18;
+      g.fillStyle(0xbff6ff, lit).fillRect(px - 1.2, py - 1.2, 2.4, 2.4);
     }
+  }
+
+  /**
+   * The part of the map the panels leave visible, in canvas pixels: a bottom sheet, a left
+   * section panel or a right inspector each cut it down. Measured from the page (cached briefly).
+   */
+  freeRect(): { x: number; y: number; w: number; h: number } {
+    const now = performance.now();
+    if (now - this.freeCache.at < 200) return this.freeCache.r;
+    const canvas = this.game.canvas.getBoundingClientRect();
+    let x0 = 0;
+    let y0 = 0;
+    let x1 = canvas.width;
+    let y1 = canvas.height;
+    for (const el of Array.from(document.querySelectorAll('.panel, .watch-hud, .tap-hint'))) {
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      const L = r.left - canvas.left;
+      const R = r.right - canvas.left;
+      const Tt = r.top - canvas.top;
+      const B = r.bottom - canvas.top;
+      if (R <= 0 || L >= canvas.width || B <= 0 || Tt >= canvas.height) continue;
+      if (r.width >= canvas.width * 0.92 && r.height >= canvas.height * 0.92) continue; // full screen: nothing to avoid
+      if (r.width >= canvas.width * 0.8) {
+        if (Tt > canvas.height * 0.25) y1 = Math.min(y1, Tt);
+        else y0 = Math.max(y0, B);
+      } else if (L <= 4) x0 = Math.max(x0, R);
+      else x1 = Math.min(x1, L);
+    }
+    if (x1 - x0 < 80 || y1 - y0 < 80) return (this.freeCache = { at: now, r: { x: 0, y: 0, w: canvas.width, h: canvas.height } }).r;
+    return (this.freeCache = { at: now, r: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } }).r;
+  }
+
+  /** Frame a room in the visible part of the map (after the panels have opened). */
+  focusRoom(roomId: string): void {
+    const room = this.facility?.rooms.find((r) => r.id === roomId);
+    if (!room) return;
+    useStore.getState().setFollow(false);
+    const go = () => {
+      this.freeCache.at = 0;
+      const free = this.freeRect();
+      const cam = this.cameras.main;
+      const { x, y, w, h } = room.bounds;
+      const pts = [iso(x, y), iso(x + w, y), iso(x, y + h), iso(x + w, y + h)];
+      const minX = Math.min(...pts.map((p) => p.x));
+      const maxX = Math.max(...pts.map((p) => p.x));
+      const minY = Math.min(...pts.map((p) => p.y)) - WALL_H * 0.6;
+      const maxY = Math.max(...pts.map((p) => p.y));
+      const zoom = Phaser.Math.Clamp(Math.min((free.w * 0.88) / (maxX - minX), (free.h * 0.86) / (maxY - minY)), this.minZoom(), 5);
+      const cx = (minX + maxX) / 2;
+      const cy = (minY + maxY) / 2;
+      // Put the room's centre at the centre of the free area.
+      const mx = cx - (free.x + free.w / 2 - cam.width / 2) / zoom;
+      const my = cy - (free.y + free.h / 2 - cam.height / 2) / zoom;
+      cam.zoomTo(zoom, 420, 'Sine.easeInOut');
+      cam.pan(mx, my, 420, 'Sine.easeInOut');
+    };
+    // Let React open the panel first so its size is known.
+    requestAnimationFrame(() => requestAnimationFrame(go));
   }
 
   // ---------------------------------------------------------------- cinematic camera
@@ -1062,7 +1247,7 @@ export class FacilityScene extends Phaser.Scene {
       cam.removeBounds();
       useStore.getState().setFollow(false);
       this.hoverTile?.setVisible(false);
-      this.roomHighlight?.setVisible(false);
+      this.roomGlow?.clear();
     }
     this.keyFly(dt);
     const now = useCamera.getState();

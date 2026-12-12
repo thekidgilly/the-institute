@@ -29,8 +29,10 @@ import { library, type ClipMeta } from '../../studio/library';
 import { download } from '../download';
 import { confirmAction, SectionTitle } from '../components/ui';
 import { CameraControls } from './CameraControls';
+import { SurveillanceSection } from './SurveillanceSection';
 
 const TABS: { id: StudioTab; label: string }[] = [
+  { id: 'monitors', label: 'Monitors' },
   { id: 'record', label: 'Record' },
   { id: 'camera', label: 'Camera' },
   { id: 'library', label: 'Library' },
@@ -59,6 +61,7 @@ export function StudioSection() {
           </button>
         ))}
       </div>
+      {tab === 'monitors' && <SurveillanceSection />}
       {tab === 'record' && <RecordTab />}
       {tab === 'camera' && <CameraControls />}
       {tab === 'library' && <LibraryTab />}

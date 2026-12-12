@@ -48,7 +48,7 @@ afterAll(() => {
 });
 
 describe('director interface (browser mode)', () => {
-  it('renders the shell with all eight sections', async () => {
+  it('renders the shell with all six sections and their tabs', async () => {
     connectHost(host);
     await act(async () => {
       root.render(<App />);
@@ -56,11 +56,37 @@ describe('director interface (browser mode)', () => {
     });
     expect(useStore.getState().world).toBeTruthy();
     const nav = el.querySelectorAll('nav button');
-    expect(nav.length).toBeGreaterThanOrEqual(8);
+    expect(nav.length).toBe(6);
+    expect([...nav].map((b) => b.textContent)).toEqual(['Facility', 'People', 'Experiments', 'Cameras', 'Log', 'Settings']);
     for (const b of nav) {
       click(b);
       expect(el.textContent!.length).toBeGreaterThan(50);
+      // Every tab inside the section renders too.
+      for (const t of [...el.querySelectorAll('.panel .tabs button')]) {
+        click(t);
+        expect(el.textContent!.length).toBeGreaterThan(50);
+      }
+      click(b);
     }
+    // People: the gallery has the doctor and twenty-five others.
+    click(nav[1]);
+    const add = byText('button', '+ Add from the gallery');
+    expect(add).toBeTruthy();
+    click(add!);
+    expect(el.querySelectorAll('.look-gallery button').length).toBe(26);
+    click(el.querySelector('.look-gallery button')!);
+    expect((el.querySelector('.editor input.text') as HTMLInputElement).value).toBe('Elias');
+    click(nav[1]);
+    // Experiments: a template sets up a draft with people already chosen.
+    click(nav[2]);
+    click(el.querySelector('.tpl-card')!);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 100));
+    });
+    const ex = useStore.getState().world!.experiments[0];
+    expect(ex.participants.length).toBeGreaterThan(0);
+    expect(el.textContent).toContain('Start experiment and watch');
+    click(nav[2]);
     expect(errors).toEqual([]);
   });
 

@@ -14,6 +14,7 @@ import {
   deepClone,
   displayName,
   formatSimTime,
+  hashString,
   newId,
   RELATIONSHIP_KEYS,
   Rng,
@@ -90,6 +91,9 @@ interface Runtime {
   pendingDecision: number; // 0 = none, otherwise step requested
   decisionToken: number;
   speech: { text: string; source: string; untilStep: number } | null;
+  /** A passing inner thought for the thought bubble. */
+  thought: { text: string; untilStep: number } | null;
+  nextThoughtStep: number;
   conversationId: string | null;
   lastArea: string;
   moodUntil: number;
@@ -204,6 +208,8 @@ export class Simulation {
       pendingDecision: 0,
       decisionToken: 0,
       speech: null,
+      thought: null,
+      nextThoughtStep: this.world.clock.step + 40 + (hashString(c.id) % 200),
       conversationId: null,
       lastArea: areaAt(this.grid.floor, tile.x, tile.y),
       moodUntil: 0,
@@ -287,6 +293,8 @@ export class Simulation {
       if (!rt) continue;
       rt.prev = this.position(rt);
       if (rt.speech && rt.speech.untilStep <= clock.step) rt.speech = null;
+      if (rt.thought && rt.thought.untilStep <= clock.step) rt.thought = null;
+      if (clock.step >= rt.nextThoughtStep) this.ambientThought(c, rt);
       if (c.autonomy === 'frozen') {
         this.holdFrozen(rt);
         continue;
@@ -567,6 +575,7 @@ export class Simulation {
     }
     record.accepted = true;
     this.pushDecision(c, record);
+    if (d.thought) this.setThought(rt, d.thought);
     if (d.mood) {
       c.emotion.mood = d.mood;
       rt.moodUntil = this.step + 600;
@@ -1299,6 +1308,51 @@ export class Simulation {
 
   // ---------------------------------------------------------------- relationships & encounters
 
+  private setThought(rt: Runtime, text: string): void {
+    const t = text.trim().slice(0, 160);
+    if (!t) return;
+    rt.thought = { text: t, untilStep: this.step + Math.min(90, 40 + Math.round(t.length / 2)) };
+  }
+
+  /**
+   * Now and then everyone has a passing thought; people in a running experiment think far more
+   * often, so watching one shows what is going on in their heads. Local, instant and free.
+   */
+  private ambientThought(c: Character, rt: Runtime): void {
+    const ex = experimentFor(this, [c.id]);
+    const jitter = hashString(`${c.id}:${this.step}`) % 120;
+    rt.nextThoughtStep = this.step + (ex ? 110 : 650) + jitter;
+    if (rt.speech || rt.conversationId || c.activity?.kind === 'sleep') return;
+    const brain = this.opts.fallback;
+    if (!brain.think) return;
+    const area = this.areaOf(c);
+    const nearby = this.activeCharacters()
+      .filter((o) => o.id !== c.id && this.areaOf(o) === area)
+      .slice(0, 6)
+      .map((o) => {
+        const r = this.relationship(c.id, o.id);
+        return { name: displayName(o), affinity: r ? Math.round(r.friendship + r.trust / 2 - r.conflict - r.rivalry / 2) || 1 : 0 };
+      });
+    const part = ex?.participants.find((p) => p.characterId === c.id);
+    const text = brain.think({
+      id: c.id,
+      name: displayName(c),
+      kind: c.kind,
+      mood: c.emotion.mood,
+      stress: c.emotion.stress,
+      needs: c.needs,
+      personality: c.personality,
+      activity: c.activity?.label ?? 'idle',
+      room: areaName(this.world.facility, area),
+      nearby,
+      experiment: ex ? { name: ex.name, category: ex.category, scenario: ex.scenario, role: part?.role ?? '', minutesIn: Math.max(0, this.now - (ex.startedAt ?? this.now)) } : undefined,
+      reason: c.decisions[0]?.accepted ? c.decisions[0].reason : undefined,
+      event: this.world.activeEvents[0] ? this.world.activeEvents[0].kind.replace('-', ' ') : undefined,
+      simMinutes: this.now,
+    });
+    if (text) this.setThought(rt, text);
+  }
+
   relationship(fromId: string, toId: string): CharacterRelationship | undefined {
     return this.world.relationships.find((r) => r.fromId === fromId && r.toId === toId);
   }
@@ -1615,6 +1669,8 @@ export class Simulation {
         activityLabel: c.autonomy === 'frozen' ? 'Frozen' : c.activity?.label ?? (rt.pendingDecision ? 'Deciding…' : 'Standing by'),
         performing: c.activity?.phase === 'perform',
         speech: rt.speech ? { text: rt.speech.text, source: rt.speech.source } : undefined,
+        thought: rt.thought?.text,
+        experimentId: experimentFor(this, [c.id])?.id,
         emotion: c.emotion.mood,
         appearanceKey: appearanceKey(c),
         thinking: !!rt.pendingDecision || [...this.conversations.values()].some((cv) => cv.pending && (cv.aId === c.id || cv.bId === c.id)),
@@ -1663,7 +1719,7 @@ function pickRel(r: CharacterRelationship): RelationshipValues {
 
 export function appearanceKey(c: Character): string {
   const a = c.appearance;
-  return [a.skinTone, a.hairStyle, a.hairColor, a.face, a.facialHair, a.clothing, a.clothingColor, a.accentColor, a.accessories.join('+'), c.kind].join('|');
+  return [a.skinTone, a.hairStyle, a.hairColor, a.face, a.facialHair, a.clothing, a.clothingColor, a.accentColor, a.accessories.join('+'), a.build, a.frame, a.shirtColor, a.pantsColor, a.shoes, a.spriteUrl ? hashString(a.spriteUrl) : '', c.kind].join('|');
 }
 
 function activityLabel(sim: Simulation, kind: ActivityKind, roomId?: string, targetId?: string): string {

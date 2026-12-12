@@ -5,32 +5,29 @@ import { useStore, type SectionId } from '../store/store';
 import { NavRail, SECTIONS, Ticker, TopBar } from './Chrome';
 import { ConfirmHost, Panel, Toasts } from './components/ui';
 import { Inspector } from './Inspector';
-import { ArchiveSection } from './sections/ArchiveSection';
+import { LogSection } from './sections/LogSection';
 import { CharactersSection } from './sections/CharactersSection';
-import { DirectorSection } from './sections/DirectorSection';
 import { FacilitySection } from './sections/FacilitySection';
 import { ExperimentsSection } from './sections/ExperimentsSection';
 import { StudioSection } from './sections/StudioSection';
 import { StudioFrame } from './StudioFrame';
 import { useStudio } from '../store/studio';
-import { SurveillanceSection } from './sections/SurveillanceSection';
 import { SurveillanceWall } from './SurveillanceWall';
 import { useSurveillance } from '../store/surveillance';
 import { ViewSwitch, cycleBuildingView } from './ViewSwitch';
 import { StreamCamView } from './StreamCamView';
 import { useStreamCam } from '../store/streamcam';
 import { CloudBanners, SignInScreen } from './Account';
+import { TapHint, WatchHud } from './MapOverlays';
 import { useCloud } from '../cloud/cloud';
 import { SettingsSection } from './sections/SettingsSection';
 
 const TITLES: Record<SectionId, string> = {
   facility: 'Facility',
-  characters: 'Characters',
+  people: 'People',
   experiments: 'Experiments',
-  surveillance: 'Surveillance',
-  archive: 'Incident Archive',
-  studio: 'Video Studio',
-  director: 'Director Control',
+  cameras: 'Cameras',
+  log: 'Log',
   settings: 'Settings',
 };
 
@@ -38,18 +35,14 @@ function SectionBody({ id }: { id: SectionId }) {
   switch (id) {
     case 'facility':
       return <FacilitySection />;
-    case 'characters':
+    case 'people':
       return <CharactersSection />;
     case 'experiments':
       return <ExperimentsSection />;
-    case 'surveillance':
-      return <SurveillanceSection />;
-    case 'archive':
-      return <ArchiveSection />;
-    case 'studio':
+    case 'cameras':
       return <StudioSection />;
-    case 'director':
-      return <DirectorSection />;
+    case 'log':
+      return <LogSection />;
     case 'settings':
       return <SettingsSection />;
   }
@@ -70,9 +63,11 @@ export function App() {
   const studioStatus = useStudio((s) => s.status);
   const framing = useStudio((s) => s.settings.framing);
   const recording = studioStatus !== 'idle';
-  const inStudio = section === 'studio' || recording;
+  const studioTab = useStudio((s) => s.tab);
+  const inStudio = (section === 'cameras' && studioTab !== 'monitors') || recording;
   // The wall is up in the Surveillance section, and while the Studio records a monitor.
-  const wallOpen = !!world && (section === 'surveillance' || (inStudio && studioMode === 'surveillance'));
+  // The monitor wall is up on the Monitors tab, and while the Studio records (or is set to record) a monitor.
+  const wallOpen = !!world && ((section === 'cameras' && (studioTab === 'monitors' || studioMode === 'surveillance')) || (recording && studioMode === 'surveillance'));
   // The Head Doctor's streaming camera: opened from his room, or chosen as the Studio's source.
   const camOpen = useStreamCam((s) => s.active);
   const needSignIn = useCloud((s) => s.enabled && !s.ready);
@@ -106,7 +101,7 @@ export function App() {
         useStore.setState({ section: null });
       } else if (e.key === 'v' || e.key === 'V') {
         cycleBuildingView();
-      } else if (/^[1-8]$/.test(e.key)) {
+      } else if (new RegExp(`^[1-${SECTIONS.length}]$`).test(e.key)) {
         setSection(SECTIONS[Number(e.key) - 1].id);
       }
     };
@@ -132,7 +127,7 @@ export function App() {
         {!world && <div className="loading">{connection === 'offline' ? 'Waiting for the Institute server…' : 'Establishing link to Level B-3…'}</div>}
         {connection === 'offline' && <div className="banner">{detail ?? 'Connection lost.'}</div>}
         {section && (
-          <Panel title={TITLES[section]} code={`SECTION ${SECTIONS.findIndex((s) => s.id === section) + 1} OF 8`} onClose={() => setSection(section)}>
+          <Panel title={TITLES[section]} code={`SECTION ${SECTIONS.findIndex((s) => s.id === section) + 1} OF ${SECTIONS.length}`} onClose={() => setSection(section)}>
             <SectionBody id={section} />
           </Panel>
         )}
@@ -150,6 +145,8 @@ export function App() {
             Show interface
           </button>
         )}
+        {!wallOpen && !streamOpen && <TapHint />}
+        {!wallOpen && !streamOpen && !(cine && hideUi) && <WatchHud />}
         <Inspector />
         {!wallOpen && !streamOpen && !(cine && hideUi) && <ViewSwitch shifted={!!section} />}
         {!wallOpen && <div className="hint hide-sm">Drag to pan · scroll to zoom · click a person or room · space to pause</div>}

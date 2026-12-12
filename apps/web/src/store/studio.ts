@@ -10,7 +10,7 @@ import type { OverlayOptions } from '../studio/overlays';
 import type { ReplayStatus } from '../studio/session';
 
 export type StudioMode = 'manual' | 'auto' | 'surveillance' | 'streamcam';
-export type StudioTab = 'record' | 'camera' | 'library' | 'replay';
+export type StudioTab = 'monitors' | 'record' | 'camera' | 'library' | 'replay';
 
 export interface StudioSettings {
   mode: StudioMode;
@@ -81,7 +81,7 @@ interface Actions {
 
 export const useStudio = create<StudioState & Actions>((set, get) => ({
   settings: load(),
-  tab: 'record',
+  tab: 'monitors',
   status: 'idle',
   elapsedMs: 0,
   slot: 0,

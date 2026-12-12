@@ -5,7 +5,10 @@
  */
 import {
   ACCESSORIES,
+  BODY_BUILDS,
+  CHARACTER_PRESETS,
   CLOTHING_STYLES,
+  FOOTWEAR,
   displayName,
   FACE_STYLES,
   FACIAL_HAIR,
@@ -17,7 +20,8 @@ import {
   type CharacterKind,
 } from '@institute/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CH, CW, drawIsoCharacterSheet, ISO_FACINGS, POSE } from '../game/iso/isoCharacters';
+import { bodyFrame, CH, CW, characterPreview, drawIsoCharacterSheet, ISO_FACINGS, POSE } from '../game/iso/isoCharacters';
+import { makeCustomSprite, readFile } from '../game/art/customSprite';
 import { portraitDataUrl } from '../game/art/characterArt';
 import { useStore } from '../store/store';
 import { ModelPicker } from './components/ModelPicker';
@@ -42,7 +46,18 @@ const DEFAULT_APPEARANCE: CharacterAppearance = {
 type Form = Required<Pick<CharacterDraft, 'kind' | 'firstName' | 'lastName' | 'age' | 'occupation' | 'background' | 'appearance' | 'personality' | 'ai' | 'autonomy' | 'clearance'>> &
   Pick<CharacterDraft, 'title' | 'subjectNumber' | 'residenceRoomId' | 'workRoomId' | 'genderPresentation'>;
 
-function fromCharacter(c?: Character): Form {
+function fromCharacter(c?: Character, preset?: CharacterDraft): Form {
+  if (!c && preset) {
+    const base = fromCharacter();
+    return {
+      ...base,
+      ...preset,
+      appearance: { ...base.appearance, ...preset.appearance, accessories: [...(preset.appearance?.accessories ?? [])] },
+      personality: { ...base.personality, ...preset.personality },
+      ai: { ...base.ai, ...preset.ai },
+      residenceRoomId: preset.kind === 'staff' ? 'res-b' : 'res-a',
+    } as Form;
+  }
   if (c)
     return {
       kind: c.kind,
@@ -82,7 +97,15 @@ function fromCharacter(c?: Character): Form {
 /** A sprite turning and moving through its poses. */
 export function SpritePreview({ a, kind }: { a: CharacterAppearance; kind: CharacterKind }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const sheet = useMemo(() => drawIsoCharacterSheet(a, kind), [a, kind]);
+  const drawn = useMemo(() => drawIsoCharacterSheet(a, kind), [a, kind]);
+  const [custom, setCustom] = useState<HTMLImageElement | null>(null);
+  useEffect(() => {
+    if (!a.spriteUrl) return setCustom(null);
+    const img = new Image();
+    img.onload = () => setCustom(img);
+    img.src = a.spriteUrl;
+  }, [a.spriteUrl]);
+  const sheet: CanvasImageSource = custom ?? drawn;
   useEffect(() => {
     let t = 0;
     const draw = () => {
@@ -96,7 +119,7 @@ export function SpritePreview({ a, kind }: { a: CharacterAppearance; kind: Chara
       const scene = Math.floor(t / 24) % 3;
       ISO_FACINGS.forEach((f, i) => {
         const pose = scene === 0 ? step : scene === 1 ? (i % 2 ? POSE.breathe : POSE.stand) : i === 0 ? POSE.sit : i === 1 ? POSE.lie : POSE.stand;
-        ctx.drawImage(sheet, pose * CW, ISO_FACINGS.indexOf(f) * CH, CW, CH, i * CW * 3, 0, CW * 3, CH * 3);
+        ctx.drawImage(sheet, pose * CW, ISO_FACINGS.indexOf(f) * CH, CW, CH, i * CW * 2, 0, CW * 2, CH * 2);
       });
       t++;
     };
@@ -104,7 +127,7 @@ export function SpritePreview({ a, kind }: { a: CharacterAppearance; kind: Chara
     const id = setInterval(draw, 160);
     return () => clearInterval(id);
   }, [sheet]);
-  return <canvas ref={ref} width={CW * 3 * 4} height={CH * 3} className="sprite-preview" aria-label="Sprite preview" />;
+  return <canvas ref={ref} width={CW * 2 * 4} height={CH * 2} className="sprite-preview" aria-label="Sprite preview" />;
 }
 
 function Swatches({ list, value, onPick }: { list: string[]; value: string; onPick: (c: string) => void }) {
@@ -118,10 +141,11 @@ function Swatches({ list, value, onPick }: { list: string[]; value: string; onPi
   );
 }
 
-export function CharacterEditor({ character, onDone }: { character?: Character; onDone: (id?: string) => void }) {
+export function CharacterEditor({ character, preset, onDone }: { character?: Character; preset?: CharacterDraft; onDone: (id?: string) => void }) {
   const world = useStore((s) => s.world)!;
   const run = useStore((s) => s.run);
-  const [f, setF] = useState<Form>(() => fromCharacter(character));
+  const [f, setF] = useState<Form>(() => fromCharacter(character, preset));
+  const [picking, setPicking] = useState(false);
   const [spawn, setSpawn] = useState('res-a');
   const isHead = character?.kind === 'director';
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((x) => ({ ...x, [k]: v }));
@@ -144,6 +168,20 @@ export function CharacterEditor({ character, onDone }: { character?: Character; 
         <img className="portrait lg" src={portraitDataUrl(f.appearance, f.kind, key)} alt="" />
         <SpritePreview a={f.appearance} kind={f.kind} />
       </div>
+
+      <div className="btn-row" style={{ marginTop: 8 }}>
+        <button className="btn" onClick={() => setPicking((p) => !p)}>
+          {picking ? 'Close the gallery' : 'Pick a look from the gallery'}
+        </button>
+      </div>
+      {picking && (
+        <LookGallery
+          onPick={(d) => {
+            setF((x) => ({ ...x, appearance: { ...x.appearance, ...d.appearance!, accessories: [...(d.appearance?.accessories ?? [])], spriteUrl: undefined, portraitUrl: undefined } }));
+            setPicking(false);
+          }}
+        />
+      )}
 
       <SectionTitle>Identity</SectionTitle>
       {!isHead && (
@@ -190,11 +228,38 @@ export function CharacterEditor({ character, onDone }: { character?: Character; 
         </label>
       </div>
       <label className="field">
-        <span>Background</span>
-        <textarea rows={3} value={f.background} onChange={(e) => set('background', e.target.value)} />
+        <span>Bio</span>
+        <textarea rows={3} value={f.background} placeholder="Who they are, what they remember, what they hide." onChange={(e) => set('background', e.target.value)} />
       </label>
 
       <SectionTitle>Appearance</SectionTitle>
+      <CustomImages a={f.appearance} onChange={(patch) => setF((x) => ({ ...x, appearance: { ...x.appearance, ...patch } }))} />
+      <div className="grid2">
+        <label className="field">
+          <span>Body</span>
+          <select value={f.appearance.frame ?? bodyFrame(f.appearance)} onChange={(e) => look('frame', e.target.value as CharacterAppearance['frame'])}>
+            <option value="masculine">Masculine</option>
+            <option value="feminine">Feminine</option>
+          </select>
+        </label>
+        <label className="field">
+          <span>Build</span>
+          <select value={f.appearance.build ?? 'average'} onChange={(e) => look('build', e.target.value as CharacterAppearance['build'])}>
+            {BODY_BUILDS.map((b) => (
+              <option key={b}>{b}</option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Footwear</span>
+          <select value={f.appearance.shoes ?? ''} onChange={(e) => look('shoes', (e.target.value || undefined) as CharacterAppearance['shoes'])}>
+            <option value="">Goes with the outfit</option>
+            {FOOTWEAR.map((b) => (
+              <option key={b}>{b}</option>
+            ))}
+          </select>
+        </label>
+      </div>
       <label className="field">
         <span>Skin</span>
         <Swatches list={SKINS} value={f.appearance.skinTone} onPick={(c) => look('skinTone', c)} />
@@ -240,6 +305,14 @@ export function CharacterEditor({ character, onDone }: { character?: Character; 
       <label className="field">
         <span>Clothing colour</span>
         <Swatches list={CLOTHES} value={f.appearance.clothingColor} onPick={(c) => look('clothingColor', c)} />
+      </label>
+      <label className="field">
+        <span>Shirt colour (under a coat or overalls)</span>
+        <Swatches list={['#3a3d44', '#e8e6e0', '#b9c9d8', '#c8b89a', '#5a2a2a', '#2a2a2a']} value={f.appearance.shirtColor ?? '#3a3d44'} onPick={(c) => look('shirtColor', c)} />
+      </label>
+      <label className="field">
+        <span>Trousers colour</span>
+        <Swatches list={['#2f3034', '#3a4a6a', '#4a4238', '#56603f', '#1e1e22', '#8a8070']} value={f.appearance.pantsColor ?? '#2f3034'} onPick={(c) => look('pantsColor', c)} />
       </label>
       <label className="field">
         <span>Accent colour</span>
@@ -325,6 +398,72 @@ export function CharacterEditor({ character, onDone }: { character?: Character; 
           Cancel
         </button>
       </div>
+    </div>
+  );
+}
+
+/** The character gallery: one doctor and twenty-five others. */
+export function LookGallery({ onPick, withNames }: { onPick: (d: CharacterDraft, id: string) => void; withNames?: boolean }) {
+  return (
+    <div className="look-gallery">
+      {CHARACTER_PRESETS.map((p) => (
+        <button key={p.id} onClick={() => onPick(p.draft, p.id)} title={p.label}>
+          <img src={characterPreview(p.draft.appearance!, p.draft.kind ?? 'subject', 'down', 0, 2)} alt="" />
+          <span className="name">{withNames ? `${p.draft.title ? p.draft.title + ' ' : ''}${p.draft.firstName} ${p.draft.lastName}` : p.label}</span>
+          {withNames && <span className="sub">{p.draft.occupation}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Upload your own sprite (any picture of a character) and, optionally, a portrait. */
+function CustomImages({ a, onChange }: { a: CharacterAppearance; onChange: (patch: Partial<CharacterAppearance>) => void }) {
+  const [removeBg, setRemoveBg] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const upload = async (file: File | undefined, kind: 'sprite' | 'portrait') => {
+    if (!file) return;
+    setErr('');
+    setBusy(true);
+    try {
+      const src = await readFile(file);
+      const made = await makeCustomSprite(src, { removeBg });
+      if (kind === 'sprite') onChange({ spriteUrl: made.sheet, portraitUrl: a.portraitUrl && !a.spriteUrl ? a.portraitUrl : made.portrait });
+      else onChange({ portraitUrl: made.portrait });
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="custom-images">
+      <div className="btn-row" style={{ alignItems: 'center' }}>
+        <label className="btn">
+          {a.spriteUrl ? 'Replace custom sprite' : 'Upload a custom sprite'}
+          <input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => void upload(e.target.files?.[0], 'sprite')} />
+        </label>
+        <label className="btn">
+          {a.portraitUrl ? 'Replace portrait' : 'Upload a portrait'}
+          <input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => void upload(e.target.files?.[0], 'portrait')} />
+        </label>
+        {(a.spriteUrl || a.portraitUrl) && (
+          <button className="btn" onClick={() => onChange({ spriteUrl: undefined, portraitUrl: undefined })}>
+            Use the drawn sprite
+          </button>
+        )}
+      </div>
+      <label className="toggle" style={{ marginTop: 6 }}>
+        <span className="grow">
+          Remove a plain background
+          <span className="sub">For pictures on a solid colour. A transparent PNG of a full figure (head to feet) works best.</span>
+        </span>
+        <input type="checkbox" checked={removeBg} onChange={(e) => setRemoveBg(e.target.checked)} />
+      </label>
+      {busy && <p className="small muted">Making the sprite…</p>}
+      {err && <p className="small warn">{err}</p>}
+      {a.spriteUrl && <p className="small muted">Custom sprite in use. The options below still set the colours of the drawn sprite if you go back to it.</p>}
     </div>
   );
 }

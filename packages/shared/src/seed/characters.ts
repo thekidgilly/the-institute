@@ -51,7 +51,12 @@ export function seedCharacters(): Character[] {
         clothing: 'lab-coat',
         clothingColor: '#e9e4d6',
         accentColor: '#7a2e2e',
-        accessories: ['glasses', 'badge', 'clipboard'],
+        accessories: ['glasses', 'badge', 'gloves'],
+        frame: 'masculine',
+        build: 'average',
+        shirtColor: '#3a3d44',
+        pantsColor: '#2f3034',
+        shoes: 'boots',
       },
       personality: {
         confidence: 90,

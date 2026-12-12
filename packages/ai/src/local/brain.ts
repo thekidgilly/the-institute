@@ -15,8 +15,10 @@ import {
   type Decision,
   type DecisionContext,
   type PersonSummary,
+  type ThoughtContext,
 } from '@institute/shared';
 import { localConversation } from './dialogue';
+import { localThought } from './thoughts';
 
 interface Option {
   activity: ActivityKind;
@@ -59,6 +61,10 @@ export class LocalBrain implements Brain {
 
   converse(ctx: ConversationContext): ConversationResult {
     return localConversation(ctx, this.seed);
+  }
+
+  think(ctx: ThoughtContext): string | null {
+    return localThought(ctx, this.seed);
   }
 }
 

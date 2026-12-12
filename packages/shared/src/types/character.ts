@@ -9,17 +9,22 @@ export type CharacterStatus = 'active' | 'archived';
 
 // ---------- Appearance ----------
 
-export type HairStyle = 'short' | 'crew' | 'side-part' | 'long' | 'bob' | 'bun' | 'curly' | 'bald' | 'ponytail' | 'pompadour';
+export type HairStyle = 'short' | 'crew' | 'side-part' | 'long' | 'bob' | 'bun' | 'curly' | 'bald' | 'ponytail' | 'pompadour' | 'messy' | 'afro' | 'braids';
 export type FaceStyle = 'neutral' | 'stern' | 'soft' | 'tired' | 'sharp';
 export type FacialHair = 'none' | 'mustache' | 'beard' | 'stubble' | 'goatee';
-export type ClothingStyle = 'lab-coat' | 'jumpsuit' | 'security' | 'suit' | 'scrubs' | 'sweater' | 'uniform';
-export type Accessory = 'glasses' | 'badge' | 'clipboard' | 'headset' | 'cap' | 'tie' | 'stethoscope' | 'wristband';
+export type ClothingStyle = 'lab-coat' | 'jumpsuit' | 'security' | 'suit' | 'scrubs' | 'sweater' | 'uniform' | 'gown' | 'hoodie' | 'dress' | 'overalls' | 'tracksuit';
+export type Accessory = 'glasses' | 'badge' | 'clipboard' | 'headset' | 'cap' | 'tie' | 'stethoscope' | 'wristband' | 'gloves';
+export type BodyBuild = 'slim' | 'average' | 'broad';
+export type BodyFrame = 'masculine' | 'feminine';
+export type Footwear = 'boots' | 'shoes' | 'sneakers' | 'slippers';
 
-export const HAIR_STYLES: HairStyle[] = ['short', 'crew', 'side-part', 'long', 'bob', 'bun', 'curly', 'bald', 'ponytail', 'pompadour'];
+export const HAIR_STYLES: HairStyle[] = ['short', 'crew', 'side-part', 'messy', 'long', 'bob', 'bun', 'curly', 'afro', 'braids', 'bald', 'ponytail', 'pompadour'];
 export const FACE_STYLES: FaceStyle[] = ['neutral', 'stern', 'soft', 'tired', 'sharp'];
 export const FACIAL_HAIR: FacialHair[] = ['none', 'mustache', 'beard', 'stubble', 'goatee'];
-export const CLOTHING_STYLES: ClothingStyle[] = ['lab-coat', 'jumpsuit', 'security', 'suit', 'scrubs', 'sweater', 'uniform'];
-export const ACCESSORIES: Accessory[] = ['glasses', 'badge', 'clipboard', 'headset', 'cap', 'tie', 'stethoscope', 'wristband'];
+export const CLOTHING_STYLES: ClothingStyle[] = ['lab-coat', 'jumpsuit', 'gown', 'security', 'suit', 'scrubs', 'sweater', 'hoodie', 'dress', 'overalls', 'tracksuit', 'uniform'];
+export const BODY_BUILDS: BodyBuild[] = ['slim', 'average', 'broad'];
+export const FOOTWEAR: Footwear[] = ['boots', 'shoes', 'sneakers', 'slippers'];
+export const ACCESSORIES: Accessory[] = ['glasses', 'badge', 'clipboard', 'headset', 'cap', 'tie', 'stethoscope', 'wristband', 'gloves'];
 
 export interface CharacterAppearance {
   skinTone: string; // hex colour
@@ -31,6 +36,13 @@ export interface CharacterAppearance {
   clothingColor: string;
   accentColor: string;
   accessories: Accessory[];
+  /** Body shape (defaults: average, and masculine or feminine from the character's presentation). */
+  build?: BodyBuild;
+  frame?: BodyFrame;
+  /** Shirt under a coat, jacket or overalls; trousers; footwear (defaults depend on the outfit). */
+  shirtColor?: string;
+  pantsColor?: string;
+  shoes?: Footwear;
   /** Optional URL of a finished portrait image. When absent the portrait is drawn from the appearance. */
   portraitUrl?: string;
   /** Optional URL of a finished sprite sheet. When absent the sprite is drawn from the appearance. */

@@ -177,6 +177,11 @@ export function startExperiment(sim: Simulation, id: string): Experiment {
     for (const b of people) if (a.id !== b.id) restore.relStart[relKey(a.id, b.id)] = snapshotRel(sim, a.id, b.id);
   }
   gather(sim, ex, people);
+  // Everyone in the run starts thinking out loud (in thought bubbles) within a few seconds.
+  people.forEach((c, i) => {
+    const rt = sim.runtime.get(c.id);
+    if (rt) (rt as { nextThoughtStep: number }).nextThoughtStep = sim.step + 8 + i * 18;
+  });
   event(sim, ex, 'start', `Run ${ex.runNumber} started in ${room.name} with ${people.map(displayName).join(', ')}`, people.map((c) => c.id));
   sim.recordIncident('experiment', `Experiment "${ex.name}" run ${ex.runNumber} started in ${room.name}`, { participants: people.map((c) => c.id), roomId: room.id, source: 'experiment', severity: 2, experimentId: ex.id });
   return ex;

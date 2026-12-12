@@ -5,23 +5,20 @@ import { useStore, type SectionId } from '../store/store';
 
 const ICONS: Record<SectionId, ReactNode> = {
   facility: <path d="M3 21V8l9-5 9 5v13M7 21v-6h4v6M13 12h4v4h-4z" />,
-  characters: <path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a7 7 0 0 1 14 0v1M17 11a3 3 0 1 0 0-6M22 21v-1a5 5 0 0 0-4-4.9" />,
+  people: <path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a7 7 0 0 1 14 0v1M17 11a3 3 0 1 0 0-6M22 21v-1a5 5 0 0 0-4-4.9" />,
   experiments: <path d="M9 3h6M10 3v6L4 19a1.5 1.5 0 0 0 1.3 2h13.4a1.5 1.5 0 0 0 1.3-2L14 9V3M7 15h10" />,
-  surveillance: <path d="M3 7h13l3 3-3 3H3zM6 13v4l-3 3M19 10h2" />,
-  archive: <path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4" />,
-  studio: <path d="M3 6h13v12H3zM16 10l5-3v10l-5-3M7 3l2 3M12 3l-2 3" />,
-  director: <path d="M12 2l3 6 6 .9-4.5 4.3 1 6.1L12 16.6 6.5 19.3l1-6.1L3 8.9 9 8z" />,
+  cameras: <path d="M3 6h13v12H3zM16 10l5-3v10l-5-3M7 3l2 3M12 3l-2 3" />,
+  log: <path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4" />,
   settings: <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />,
 };
 
+/** Six sections: the map and its controls, people, experiments, every camera, the record, settings. */
 export const SECTIONS: { id: SectionId; label: string }[] = [
   { id: 'facility', label: 'Facility' },
-  { id: 'characters', label: 'Characters' },
+  { id: 'people', label: 'People' },
   { id: 'experiments', label: 'Experiments' },
-  { id: 'surveillance', label: 'Surveil.' },
-  { id: 'archive', label: 'Incidents' },
-  { id: 'studio', label: 'Studio' },
-  { id: 'director', label: 'Director' },
+  { id: 'cameras', label: 'Cameras' },
+  { id: 'log', label: 'Log' },
   { id: 'settings', label: 'Settings' },
 ];
 
@@ -99,7 +96,7 @@ export function Ticker() {
       <div className="items">
         {shown.length === 0 && <span className="muted">No incidents logged yet.</span>}
         {shown.map((i) => (
-          <span key={i.id} className="item" onClick={() => section !== 'archive' && setSection('archive')}>
+          <span key={i.id} className="item" onClick={() => section !== 'log' && setSection('log')}>
             <span className="num">#{String(i.number).padStart(4, '0')}</span>
             {formatSimTime(i.simTime)} · {i.summary}
           </span>

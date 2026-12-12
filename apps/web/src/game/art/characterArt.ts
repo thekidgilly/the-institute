@@ -391,8 +391,8 @@ export function drawCharacterSheet(a: CharacterAppearance, kind: CharacterKind):
  * like a security-file photo, scaled up with nearest-neighbour.
  */
 /** Security-file portrait: head and shoulders from the character sprite, on a lit backdrop. */
-export function drawPortrait(a: CharacterAppearance, kind: CharacterKind, scale = 4): HTMLCanvasElement {
-  const S = 24;
+export function drawPortrait(a: CharacterAppearance, kind: CharacterKind, scale = 2): HTMLCanvasElement {
+  const S = 40;
   const base = document.createElement('canvas');
   base.width = S;
   base.height = S;
@@ -401,23 +401,23 @@ export function drawPortrait(a: CharacterAppearance, kind: CharacterKind, scale 
   b.fillStyle = bg;
   b.fillRect(0, 0, S, S);
   b.fillStyle = shade(bg, 0.12);
-  b.fillRect(4, 1, 16, 20);
+  b.fillRect(7, 2, 26, 34);
   b.fillStyle = shade(bg, 0.2);
-  b.fillRect(7, 2, 10, 12);
+  b.fillRect(12, 3, 16, 20);
   b.fillStyle = 'rgba(255,240,200,0.06)';
   for (let y = 1; y < S; y += 3) b.fillRect(0, y, S, 1);
   const sheet = drawIsoCharacterSheet(a, kind);
   // Front stand frame, head and shoulders.
-  b.drawImage(sheet, 0, 0, ISO_CW, 22, 1, 1, ISO_CW, 22);
+  b.drawImage(sheet, 0, 0, ISO_CW, 40, 0, 3, ISO_CW, 40);
   b.fillStyle = kind === 'director' ? '#c9a23a' : kind === 'staff' ? '#5d6a3f' : '#7a2e24';
-  b.fillRect(0, S - 2, S, 2);
+  b.fillRect(0, S - 3, S, 3);
   const out = document.createElement('canvas');
   out.width = S * scale;
   out.height = S * scale;
   const o = out.getContext('2d')!;
   o.imageSmoothingEnabled = false;
   o.drawImage(base, 0, 0, S, S, 0, 0, out.width, out.height);
-  o.fillStyle = 'rgba(0,0,0,0.16)';
+  o.fillStyle = 'rgba(0,0,0,0.12)';
   for (let y = 0; y < out.height; y += 3) o.fillRect(0, y, out.width, 1);
   return out;
 }

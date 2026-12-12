@@ -4,8 +4,15 @@ import { portraitDataUrl } from '../../game/art/characterArt';
 import { useStore } from '../../store/store';
 
 export function Panel({ title, code, onClose, children, side = 'left' }: { title: string; code?: string; onClose: () => void; children: ReactNode; side?: 'left' | 'right' }) {
+  // On a phone the inspector is a half-height sheet; its handle pulls it up to full height.
+  const [full, setFull] = useState(false);
   return (
-    <aside className={side === 'right' ? 'panel inspector' : 'panel'} aria-label={title}>
+    <aside className={side === 'right' ? `panel inspector ${full ? 'expanded' : ''}` : 'panel'} aria-label={title}>
+      {side === 'right' && (
+        <button className="sheet-handle" onClick={() => setFull((f) => !f)} aria-label={full ? 'Show more of the map' : 'Show more details'}>
+          <i />
+        </button>
+      )}
       <div className="panel-head">
         <div>
           <h2>{title}</h2>

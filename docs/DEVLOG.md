@@ -2,6 +2,21 @@
 
 Newest entries at the top.
 
+## 2026-12-12 — Touch, a simpler menu, watching experiments, detailed sprites and a gallery
+
+Mike's review from his phone: tapping a room opened a big menu too often; the sections overlapped; after starting an experiment he could not get back to watching it; and he wanted thought and speech bubbles, custom sprites, a way to rename and restyle the doctor, and sprites as detailed as a reference picture, with a doctor and 25 more to pick from.
+
+- Touch: the first tap on a room only lights it up (a cyan LED outline with running lights, and a small "Open" chip); a second tap opens it in a half-height sheet and flies the camera so the room is framed in the part of the map above the sheet. The sheet has a handle to pull it to full height. Selected rooms keep an amber outline. Tapping a person follows them, kept in view above the sheet. With a mouse a click still opens a room at once. On a phone a section and the sheet replace each other instead of stacking.
+- Menu: eight sections became six. Facility (rooms, plus a Controls tab with skip-ahead, freeze, AI, assembly and events), People, Experiments, Cameras (Monitors, Record, Camera, Library, Replay: the old Surveillance and Studio), Log (Incidents and Your actions, with undo and reset), Settings. Removed duplicates: the pause button (top bar only), the building-view list in Settings (the switch on the map, or V).
+- Experiments: pick a template and people, a room and a length are chosen for you; change them on one screen and press "Start experiment and watch". The panel closes, the camera frames the room, and a HUD shows the name, time, the people in it (tap to follow), Pause, End, Frame room and Details. Running experiments have a Watch button. Scenario, roles, models, recording and templates are under "More options".
+- Thoughts: everyone now has passing inner thoughts (local, free), far more often during an experiment; AI decisions' own thoughts show too. Thoughts appear in cloud bubbles in italics, speech in speech bubbles; bubbles and names keep a readable size at any zoom. Settings → Thought bubbles: in experiments (default, plus whoever is selected), everyone, or off.
+- Sprites: redrawn at twice the detail (40×68 frames shown at half size): a full figure about 60 px tall with an outline, four-tone shading and folds; open lab coats over a dark shirt with lapels, pockets and a belt (the Head Doctor now dresses like the reference, with gloves and boots); patient gowns, hoodies, dresses, overalls and tracksuits join the outfits; messy, afro and braids join the hair; body (masculine/feminine), build, shirt and trouser colours and footwear are new options.
+- Gallery: People → "Add from the gallery" offers 26 characters (a doctor and 25 others, all different in looks, clothes, age and role). Tap one, change anything, add them. Any editor has "Pick a look from the gallery".
+- Custom sprites: any character (subjects and the Head Doctor included) can take an uploaded picture as their sprite; the background is removed, the figure is trimmed, scaled with hard pixels and animated, and a portrait is made from it (or upload a separate portrait). The streaming camera shows a custom portrait when there is one. Images are checked and size-limited by the engine.
+- Head Doctor: a card at the top of People with "Edit name, bio & look". "Background" is now "Bio".
+- Phones: fixed a layout that could be wider than the screen (the top bar pushed the page wider, hiding the last tab); the map follows the screen size when the phone turns.
+- Tests: six-section shell walk-through (every tab, the gallery, setting up an experiment), thoughts in experiments, every gallery character can join. 92/92, typecheck clean, both builds succeed. Checked in Chromium as a phone in portrait and landscape and on desktop.
+
 ## 2026-12-12 — Android app, accounts and in-app updates
 
 Mike asked for an Android APK optimised for phones, in portrait and landscape, with the same features, an account he can also sign in to on desktop, and an Update button that pulls in new edits.

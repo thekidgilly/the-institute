@@ -61,6 +61,18 @@ export class StreamCamRenderer {
   private setKey = '';
   private bust: PixelBuffer | null = null;
   private grain = document.createElement('canvas');
+  private portraits = new Map<string, HTMLImageElement>();
+
+  /** Custom portraits load once and are drawn when ready. */
+  private portraitImage(url: string): HTMLImageElement | null {
+    let img = this.portraits.get(url);
+    if (!img) {
+      img = new Image();
+      img.src = url;
+      this.portraits.set(url, img);
+    }
+    return img.complete && img.naturalWidth ? img : null;
+  }
 
   constructor() {
     this.grain.width = 96;
@@ -119,7 +131,15 @@ export class StreamCamRenderer {
       this.bustCanvas.height = bh;
     }
     this.bust.data.fill(0);
-    if (d.doctor) {
+    const custom = d.doctor?.appearance.portraitUrl ? this.portraitImage(d.doctor.appearance.portraitUrl) : null;
+    if (d.doctor && custom) {
+      // A custom portrait: shown big in the chair, breathing a little.
+      const h = Math.round(bh * (portrait ? 0.5 : 0.78));
+      const w = Math.round((custom.width / custom.height) * h);
+      const bob = Math.round(Math.sin((t * Math.PI * 2) / 4.2) + (talking ? Math.sin(t * 9) * 0.6 : 0));
+      lc.imageSmoothingEnabled = false;
+      lc.drawImage(custom, Math.round(cx - w / 2), bh - h + bob, w, h);
+    } else if (d.doctor) {
       const sway = Math.round(Math.sin(t * 0.37) * 0.7 + (talking ? Math.sin(t * 2.1) * 0.8 : 0));
       paintBust(
         this.bust,

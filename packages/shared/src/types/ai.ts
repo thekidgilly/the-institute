@@ -128,4 +128,26 @@ export interface Brain {
   /** Return an intent. May resolve asynchronously; the engine keeps the character on local behaviour meanwhile. */
   decide(ctx: DecisionContext): Decision | Promise<Decision>;
   converse(ctx: ConversationContext): ConversationResult | Promise<ConversationResult>;
+  /** A passing inner thought (shown in a thought bubble). Local and instant; optional. */
+  think?(ctx: ThoughtContext): string | null;
+}
+
+/** What a character is aware of for a passing thought. */
+export interface ThoughtContext {
+  id: ID;
+  name: string;
+  kind: CharacterKind;
+  mood: string;
+  stress: number;
+  needs: CharacterNeeds;
+  personality: CharacterPersonality;
+  activity: string;
+  room: string;
+  /** People in the same room: name and how much this character likes them (-100..100, 0 = stranger). */
+  nearby: { name: string; affinity: number }[];
+  experiment?: { name: string; category: string; scenario: string; role: string; minutesIn: number };
+  /** Why they chose what they are doing. */
+  reason?: string;
+  event?: string;
+  simMinutes: SimMinutes;
 }

@@ -3,73 +3,144 @@
  * the AI model each one thinks with, run it (start, pause, resume, end, abort, restart), watch it
  * live, read the report of every run and compare runs across models.
  */
-import { displayName, formatSimTime, type Experiment, type ExperimentDraft, type ExperimentRun } from '@institute/shared';
+import { displayName, formatSimTime, type Experiment, type ExperimentDraft, type ExperimentRun, type ExperimentTemplate, type WorldView } from '@institute/shared';
+import { create } from 'zustand';
+import { focusRoom } from '../../game/PhaserGame';
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../../store/store';
 import { useStudio } from '../../store/studio';
 import type { ClipMeta } from '../../studio/library';
 import { refreshLibrary } from '../../studio/controller';
 import { ModelPicker } from '../components/ModelPicker';
-import { confirmAction, SectionTitle } from '../components/ui';
+import { confirmAction, Portrait, SectionTitle } from '../components/ui';
 import { download } from '../download';
 
 const STATUS_TAG: Record<string, string> = { draft: '', running: 'ok', paused: 'director', completed: '', aborted: 'red' };
 
+/** Which experiment the section shows, and on which tab (shared so the map HUD can open it). */
+const useExpUI = create<{ openId: string | null; tab: 'setup' | 'live' | 'runs' }>(() => ({ openId: null, tab: 'setup' }));
+
+export function openExperiment(id: string, tab: 'setup' | 'live' | 'runs' = 'live'): void {
+  useExpUI.setState({ openId: id, tab });
+  useStore.getState().openSection('experiments');
+}
+
+/** Start a run and switch to watching it on the map. */
+export async function startAndWatch(ex: Experiment): Promise<boolean> {
+  const st = useStore.getState();
+  const r = await st.run({ type: 'startExperiment', id: ex.id }, `Started “${ex.name}”`);
+  if (!r.ok) return false;
+  watchExperiment(ex.id, ex.roomId);
+  return true;
+}
+
+export function watchExperiment(id: string, roomId?: string): void {
+  const st = useStore.getState();
+  st.watch(id);
+  st.openSection(null);
+  st.select(null);
+  if (roomId) setTimeout(() => focusRoom(roomId), 60);
+}
+
+/** Subjects first, then staff: active, not frozen, not already in a running experiment. */
+function suggestPeople(world: WorldView, count: number, busy: Set<string>): string[] {
+  const ok = world.characters.filter((c) => c.status === 'active' && c.kind !== 'director' && c.autonomy !== 'frozen' && !busy.has(c.id));
+  return [...ok.filter((c) => c.kind === 'subject'), ...ok.filter((c) => c.kind !== 'subject')].slice(0, count).map((c) => c.id);
+}
+
 export function ExperimentsSection() {
   const world = useStore((s) => s.world);
   const run = useStore((s) => s.run);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const openId = useExpUI((s) => s.openId);
   const experiments = world?.experiments ?? [];
   const open = experiments.find((e) => e.id === openId);
   if (!world) return null;
-  if (open) return <ExperimentView ex={open} onBack={() => setOpenId(null)} />;
+  if (open) return <ExperimentView ex={open} onBack={() => useExpUI.setState({ openId: null })} />;
 
-  const create = async (draft: ExperimentDraft) => {
+  const busy = new Set(experiments.filter((e) => e.status === 'running' || e.status === 'paused').flatMap((e) => e.participants.map((p) => p.characterId)));
+  const setUp = async (t?: ExperimentTemplate) => {
+    const people = suggestPeople(world, t ? Math.max(1, t.minParticipants) : 2, busy);
+    const draft: ExperimentDraft = t
+      ? { templateId: t.id, roomId: t.defaultRoomId ?? 'interview' }
+      : { name: 'Custom experiment', category: 'Custom', roomId: 'interview', durationMin: 60 };
+    draft.participants = people.map((id) => {
+      const c = world.characters.find((x) => x.id === id)!;
+      return { characterId: id, role: '', providerId: c.ai.providerId, modelId: c.ai.modelId };
+    });
     const r = await run({ type: 'saveExperiment', experiment: draft });
-    if (r.ok && r.createdId) setOpenId(r.createdId);
+    if (r.ok && r.createdId) useExpUI.setState({ openId: r.createdId, tab: 'setup' });
   };
+  const running = experiments.filter((e) => e.status === 'running' || e.status === 'paused');
+  const others = experiments.filter((e) => !running.includes(e));
   return (
     <>
-      <SectionTitle>Experiments · {experiments.length}</SectionTitle>
-      {experiments.length === 0 && <p className="small muted">No experiments yet. Start from a template below.</p>}
+      {running.map((e) => (
+        <div key={e.id} className="exp-live-card">
+          <div className="grow">
+            <div className="small mono muted">{e.status === 'paused' ? 'PAUSED' : 'RUNNING NOW'}</div>
+            <b>{e.name}</b>
+            <div className="small muted">
+              Run {e.runNumber} · {e.participants.length} people · {world.facility.rooms.find((r) => r.id === e.roomId)?.name}
+            </div>
+          </div>
+          <button className="btn primary" onClick={() => watchExperiment(e.id, e.roomId)}>
+            Watch
+          </button>
+          <button className="btn" onClick={() => useExpUI.setState({ openId: e.id, tab: 'live' })}>
+            Details
+          </button>
+        </div>
+      ))}
+
+      <SectionTitle>Start a new experiment</SectionTitle>
+      <p className="small muted">Pick one. People and a room are chosen for you; change anything, then press Start and watch it happen.</p>
+      <div className="tpl-grid">
+        {world.templates.map((t) => (
+          <button key={t.id} className="tpl-card" onClick={() => void setUp(t)}>
+            <span className="small mono muted">{t.category}</span>
+            <b>{t.name}</b>
+            <span className="small muted">{t.description}</span>
+            <span className="small mono">
+              {t.minParticipants === t.maxParticipants ? t.minParticipants : `${t.minParticipants}–${t.maxParticipants}`} people · {t.defaultDurationMin} min
+            </span>
+          </button>
+        ))}
+        <button className="tpl-card blank" onClick={() => void setUp()}>
+          <span className="small mono muted">Custom</span>
+          <b>Blank experiment</b>
+          <span className="small muted">Write your own scenario.</span>
+        </button>
+      </div>
+
+      {others.length > 0 && <SectionTitle>Your experiments · {others.length}</SectionTitle>}
       <div className="list">
-        {experiments.map((e) => (
-          <button key={e.id} className="row" onClick={() => setOpenId(e.id)}>
+        {others.map((e) => (
+          <button key={e.id} className="row" onClick={() => useExpUI.setState({ openId: e.id, tab: e.runs?.length ? 'runs' : 'setup' })}>
             <span className="grow">
               <span className="name">{e.name}</span>
               <span className="sub">
-                {e.category} · {e.participants.length} participants · {e.runs?.length ?? 0} runs
+                {e.category} · {e.participants.length} people · {e.runs?.length ?? 0} runs
               </span>
             </span>
             <span className={`tag ${STATUS_TAG[e.status]}`}>{e.status}</span>
           </button>
         ))}
       </div>
-      <SectionTitle>New from a template</SectionTitle>
-      {world.templates.map((t) => (
-        <div key={t.id} className="entry">
-          <div className="meta">
-            {t.category} · {t.minParticipants}–{t.maxParticipants} participants · {t.defaultDurationMin} min{t.builtIn ? '' : ' · saved template'}
-          </div>
-          <div>
-            <b>{t.name}</b>
-          </div>
-          <div className="small muted">{t.description}</div>
-          <div className="btn-row" style={{ marginTop: 4 }}>
-            <button className="btn" onClick={() => void create({ templateId: t.id })}>
-              Design from this template
-            </button>
-            {!t.builtIn && (
-              <button className="btn danger" onClick={() => void run({ type: 'deleteTemplate', id: t.id })}>
-                Delete template
-              </button>
-            )}
-          </div>
-        </div>
-      ))}
-      <button className="btn" onClick={() => void create({ name: 'Custom experiment', category: 'Custom', roomId: 'interview', durationMin: 60 })}>
-        Blank experiment
-      </button>
+      {world.templates.some((t) => !t.builtIn) && (
+        <>
+          <SectionTitle>Your saved templates</SectionTitle>
+          {world.templates
+            .filter((t) => !t.builtIn)
+            .map((t) => (
+              <div key={t.id} className="btn-row" style={{ alignItems: 'center', marginBottom: 4 }}>
+                <span className="grow small">{t.name}</span>
+                <button className="btn danger" onClick={() => void run({ type: 'deleteTemplate', id: t.id })}>
+                  Delete
+                </button>
+              </div>
+            ))}
+        </>
+      )}
     </>
   );
 }
@@ -82,30 +153,41 @@ function useElapsed(ex: Experiment): number {
 function ExperimentView({ ex, onBack }: { ex: Experiment; onBack: () => void }) {
   const run = useStore((s) => s.run);
   const live = ex.status === 'running' || ex.status === 'paused';
-  const [tab, setTab] = useState<'design' | 'live' | 'runs'>(live ? 'live' : 'design');
+  const tab = useExpUI((s) => s.tab);
+  const setTab = (t: 'setup' | 'live' | 'runs') => useExpUI.setState({ tab: t });
   useEffect(() => {
-    if (live) setTab('live');
-  }, [live]);
+    if (live && tab === 'setup') setTab('live');
+  }, [live, tab]);
   return (
     <>
-      <div className="btn-row" style={{ marginBottom: 8 }}>
+      <div className="btn-row" style={{ marginBottom: 8, alignItems: 'center' }}>
         <button className="btn" onClick={onBack}>
-          ← All experiments
+          ← Experiments
         </button>
-        <span className={`tag ${STATUS_TAG[ex.status]}`} style={{ alignSelf: 'center' }}>
+        <b className="grow" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {ex.name}
+        </b>
+        <span className={`tag ${STATUS_TAG[ex.status]}`}>
           {ex.status}
           {ex.runNumber ? ` · run ${ex.runNumber}` : ''}
         </span>
       </div>
-      <Controls ex={ex} />
+      {live && (
+        <>
+          <button className="btn primary wide" onClick={() => watchExperiment(ex.id, ex.roomId)}>
+            ▶ Watch it on the map
+          </button>
+          <Controls ex={ex} />
+        </>
+      )}
       <div className="tabs" style={{ marginTop: 10 }}>
-        {(['design', 'live', 'runs'] as const).map((t) => (
+        {(['setup', 'live', 'runs'] as const).map((t) => (
           <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
-            {t === 'design' ? 'Design' : t === 'live' ? 'Live' : `Runs · ${ex.runs?.length ?? 0}`}
+            {t === 'setup' ? 'Set up' : t === 'live' ? 'Live log' : `Reports · ${ex.runs?.length ?? 0}`}
           </button>
         ))}
       </div>
-      {tab === 'design' && <Design ex={ex} />}
+      {tab === 'setup' && <QuickSetup ex={ex} />}
       {tab === 'live' && <Live ex={ex} />}
       {tab === 'runs' && <Runs ex={ex} />}
       {!live && (
@@ -117,6 +199,97 @@ function ExperimentView({ ex, onBack }: { ex: Experiment; onBack: () => void }) 
           Delete experiment
         </button>
       )}
+    </>
+  );
+}
+
+/** The short version: who, where, how long, Start. Everything else sits under "More options". */
+function QuickSetup({ ex }: { ex: Experiment }) {
+  const world = useStore((s) => s.world)!;
+  const run = useStore((s) => s.run);
+  const [more, setMore] = useState(false);
+  const [busyStart, setBusyStart] = useState(false);
+  const locked = ex.status === 'running' || ex.status === 'paused';
+  const tpl = world.templates.find((t) => t.id === ex.templateId);
+  const min = tpl?.minParticipants ?? 1;
+  const max = tpl?.maxParticipants ?? 8;
+  const save = (patch: ExperimentDraft) => void run({ type: 'saveExperiment', experiment: { id: ex.id, ...patch } });
+  const elsewhere = new Set(world.experiments.filter((e) => e.id !== ex.id && (e.status === 'running' || e.status === 'paused')).flatMap((e) => e.participants.map((p) => p.characterId)));
+  const people = world.characters.filter((c) => c.status === 'active');
+  const chosen = new Set(ex.participants.map((p) => p.characterId));
+  const toggle = (id: string) => {
+    if (locked) return;
+    if (chosen.has(id)) save({ participants: ex.participants.filter((p) => p.characterId !== id) });
+    else if (ex.participants.length < max) {
+      const c = world.characters.find((x) => x.id === id)!;
+      save({ participants: [...ex.participants, { characterId: id, role: '', providerId: c.ai.providerId, modelId: c.ai.modelId }] });
+    } else useStore.getState().toast(`This experiment takes at most ${max} people.`, 'info');
+  };
+  const count = ex.participants.length;
+  const ready = count >= min && count <= max && !!ex.roomId;
+  return (
+    <>
+      {tpl && <p className="small muted">{tpl.description}</p>}
+      <label className="field">
+        <span>Name</span>
+        <input className="text" defaultValue={ex.name} key={ex.id + ex.name} disabled={locked} onBlur={(e) => e.target.value.trim() !== ex.name && save({ name: e.target.value })} />
+      </label>
+      <label className="field">
+        <span>Where</span>
+        <select value={ex.roomId ?? ''} disabled={locked} onChange={(e) => save({ roomId: e.target.value })}>
+          {world.facility.rooms
+            .filter((r) => !r.outdoor)
+            .map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.code} · {r.name}
+              </option>
+            ))}
+        </select>
+      </label>
+      <div className="field">
+        <span>
+          Who · {count} chosen ({min === max ? min : `${min}–${max}`})
+        </span>
+        <div className="people-pick">
+          {people.map((c) => {
+            const away = elsewhere.has(c.id);
+            return (
+              <button key={c.id} className={chosen.has(c.id) ? 'on' : ''} disabled={locked || away} onClick={() => toggle(c.id)} title={away ? 'Already in another experiment' : displayName(c)}>
+                <Portrait c={c} />
+                <span>{c.firstName}</span>
+                <small>{c.kind === 'subject' ? c.subjectNumber : c.kind === 'director' ? 'Head Dr' : 'Staff'}</small>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <div className="field">
+        <span>How long (sim time)</span>
+        <div className="btn-row">
+          {[15, 30, 60, 120, 240].map((m) => (
+            <button key={m} className={`btn ${ex.durationMin === m ? 'on' : ''}`} disabled={locked} onClick={() => save({ durationMin: m })}>
+              {m < 60 ? `${m} min` : `${m / 60} h`}
+            </button>
+          ))}
+        </div>
+      </div>
+      {!locked && (
+        <button
+          className="btn primary wide start-btn"
+          disabled={!ready || busyStart}
+          onClick={() => {
+            setBusyStart(true);
+            void startAndWatch(ex).finally(() => setBusyStart(false));
+          }}
+        >
+          {ex.runNumber ? '▶ Run it again and watch' : '▶ Start experiment and watch'}
+        </button>
+      )}
+      {!ready && !locked && <p className="small warn">{count < min ? `Choose at least ${min} ${min === 1 ? 'person' : 'people'}.` : count > max ? `Choose at most ${max}.` : 'Choose a room.'}</p>}
+      <button className="btn ghost wide" style={{ marginTop: 10 }} onClick={() => setMore((m) => !m)}>
+        {more ? '▲ Fewer options' : '▼ More options: scenario, roles, AI models, recording, template'}
+      </button>
+      {more && <Design ex={ex} />}
     </>
   );
 }
@@ -347,7 +520,7 @@ function Live({ ex }: { ex: Experiment }) {
     const c = world.characters.find((x) => x.id === id);
     return c ? displayName(c) : '?';
   };
-  if (!ex.runNumber) return <p className="small muted">Not run yet. Press Start.</p>;
+  if (!ex.runNumber) return <p className="small muted">Not run yet. Press Start in Set up.</p>;
   return (
     <>
       <SectionTitle>Run {ex.runNumber} · events</SectionTitle>
@@ -456,7 +629,6 @@ function Runs({ ex }: { ex: Experiment }) {
 }
 
 function RunClips({ clips }: { clips: ClipMeta[] }) {
-  const setSection = useStore((s) => s.setSection);
   if (!clips.length) return null;
   return (
     <p className="small">
@@ -465,7 +637,7 @@ function RunClips({ clips }: { clips: ClipMeta[] }) {
         className="btn"
         onClick={() => {
           useStudio.getState().setTab('library');
-          setSection('studio');
+          useStore.getState().openSection('cameras');
         }}
       >
         Open in the library

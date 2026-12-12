@@ -3,14 +3,14 @@ import { useState } from 'react';
 import { useStore } from '../../store/store';
 import { confirmAction, SectionTitle } from '../components/ui';
 
-export function DirectorSection() {
+/** Facility-wide controls (in the Facility section): skip time, freeze, AI, assembly, scenario events. */
+export function FacilityControls() {
   const world = useStore((s) => s.world);
   const run = useStore((s) => s.run);
   const [eventRoom, setEventRoom] = useState('');
   const [announcement, setAnnouncement] = useState('Attention all personnel. Report to your assigned areas.');
   if (!world) return null;
   const s = world.settings;
-  const lastUndoable = [...world.directorLog].reverse().find((a) => !a.undone && a.inverse);
   const callAssembly = async () => {
     const people = world.characters.filter((c) => c.status === 'active' && c.autonomy !== 'frozen');
     await run({ type: 'triggerEvent', kind: 'announcement', message: 'All students to the Lecture Hall. The Head Doctor will address you.' });
@@ -27,11 +27,8 @@ export function DirectorSection() {
     run({ type: 'triggerEvent', kind, roomId: kind === 'strange-noise' || kind === 'alarm' ? eventRoom || undefined : undefined, message: kind === 'announcement' ? announcement : undefined });
   return (
     <>
-      <SectionTitle>Time</SectionTitle>
+      <SectionTitle>Skip ahead</SectionTitle>
       <div className="btn-row">
-        <button className={`btn ${s.paused ? 'on' : ''}`} onClick={() => run({ type: 'setPaused', paused: !s.paused })}>
-          {s.paused ? 'Resume' : 'Pause'}
-        </button>
         <button className="btn" onClick={() => run({ type: 'advanceTime', minutes: 10 }, 'Skipped ahead 10 minutes')}>
           +10 min
         </button>
@@ -42,7 +39,7 @@ export function DirectorSection() {
           +8 hours
         </button>
       </div>
-      <p className="muted small">Skipping ahead runs the simulation instantly on local behaviour (no AI calls while skipping).</p>
+      <p className="muted small">Pause and speed are in the top bar. Skipping ahead runs the simulation instantly on local behaviour (no AI calls while skipping).</p>
 
       <SectionTitle>Whole facility</SectionTitle>
       <div className="btn-row">
@@ -104,7 +101,19 @@ export function DirectorSection() {
         </div>
       )}
 
-      <SectionTitle>Director log</SectionTitle>
+    </>
+  );
+}
+
+/** Every Director action, with undo and the full reset (in the Log section). */
+export function DirectorLog() {
+  const world = useStore((s) => s.world);
+  const run = useStore((s) => s.run);
+  if (!world) return null;
+  const lastUndoable = [...world.directorLog].reverse().find((a) => !a.undone && a.inverse);
+  return (
+    <>
+      <SectionTitle>Your actions</SectionTitle>
       <div className="btn-row" style={{ marginBottom: 8 }}>
         <button className="btn" disabled={!lastUndoable} onClick={() => run({ type: 'undo' })} title={lastUndoable?.summary}>
           Undo last action

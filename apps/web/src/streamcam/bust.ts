@@ -105,7 +105,6 @@ function chair(p: Px, cx: number, hy: number, H: number) {
   p.ellipse(cx, top + 12, 4, 4, (nx, ny) => (nx * nx + ny * ny > 0.5 ? '#c8a24a' : '#7a2e2e'));
 }
 
-const SHIRT = '#b9c9d8';
 
 export function paintBust(buf: PixelBuffer, a: CharacterAppearance, pose: BustPose, age = 50): void {
   const p = new Px(buf);
@@ -118,6 +117,9 @@ export function paintBust(buf: PixelBuffer, a: CharacterAppearance, pose: BustPo
   const coat = a.clothing === 'lab-coat' ? a.clothingColor : a.clothingColor;
   const coatSh = shade(coat, -0.18);
   const coatDeep = shade(coat, -0.34);
+  // The shirt under the coat: what the sprite wears (dark under a lab coat by default).
+  const SHIRT = a.shirtColor ?? (a.clothing === 'lab-coat' ? '#3a3d44' : '#b9c9d8');
+  const collarC = shade(SHIRT, 0.25);
 
   chair(p, cx, pose.hy, H);
 
@@ -159,12 +161,12 @@ export function paintBust(buf: PixelBuffer, a: CharacterAppearance, pose: BustPo
   }
   // Collar points.
   for (let i = 0; i < 6; i++) {
-    p.set(cx - 9 + i, vTop + i, '#e8eef4');
-    p.set(cx + 9 - i, vTop + i, '#e8eef4');
-    p.set(cx - 10 + i, vTop + i, '#e8eef4');
-    p.set(cx + 10 - i, vTop + i, '#e8eef4');
+    p.set(cx - 9 + i, vTop + i, collarC);
+    p.set(cx + 9 - i, vTop + i, collarC);
+    p.set(cx - 10 + i, vTop + i, collarC);
+    p.set(cx + 10 - i, vTop + i, collarC);
   }
-  const wearsTie = a.accessories.includes('tie') || a.clothing === 'lab-coat' || a.clothing === 'suit';
+  const wearsTie = a.accessories.includes('tie') || a.clothing === 'suit';
   if (wearsTie) {
     const tie = a.accentColor;
     p.rect(cx - 3, vTop + 3, 7, 5, shade(tie, 0.08));
@@ -350,11 +352,15 @@ export function paintBust(buf: PixelBuffer, a: CharacterAppearance, pose: BustPo
     const top = Math.round(H - 6 - pose.gesture * 34);
     p.rect(hx - 9, top + 7, 19, H - top, coatSh);
     p.rect(hx - 8, top + 6, 17, 2, SHIRT);
-    p.ellipse(hx, top + 1, 8, 7, (nx, ny) => (ny < -0.45 ? sk.hi : nx > 0.5 ? sk.sh : sk.base));
+    const gl = a.accessories.includes('gloves');
+    const hb = gl ? '#2a2a30' : sk.base;
+    const hs = gl ? '#1a1a20' : sk.sh;
+    const hh = gl ? '#44444c' : sk.hi;
+    p.ellipse(hx, top + 1, 8, 7, (nx, ny) => (ny < -0.45 ? hh : nx > 0.5 ? hs : hb));
     for (let k = 0; k < 4; k++) {
-      p.rect(hx - 6 + k * 3, top - 9, 2, 6, k === 3 ? sk.sh : sk.base);
+      p.rect(hx - 6 + k * 3, top - 9, 2, 6, k === 3 ? hs : hb);
     }
-    p.rect(hx - 9, top - 2, 3, 5, sk.base);
+    p.rect(hx - 9, top - 2, 3, 5, hb);
   }
 
   p.outline(cx - 80, pose.hy - 62, cx + 81, H, '#0e1016');

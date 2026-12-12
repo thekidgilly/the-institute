@@ -59,7 +59,7 @@ npm run dev:standalone   # browser-only mode, no server (what the preview uses)
 
 ## 6. State on 2026-12-11
 
-All stages of `docs/BUILD_PLAN.md` are done, plus Mike's isometric art direction and detailed sprites. See `docs/ACCEPTANCE.md` for evidence and known limits, and the top of `docs/DEVLOG.md` for details. New code lives in `apps/web/src/game/iso/` (isometric art), `apps/web/src/studio/` (recording, director, replay), `apps/web/src/game/camera/surveillance.ts`, `packages/ai/src/providers/` (adapters, prompts, scheduler) and `packages/sim/src/experiments.ts`.
+All stages of `docs/BUILD_PLAN.md` are done (the interface now has six sections: Facility, People, Experiments, Cameras, Log, Settings), plus Mike's isometric art direction and detailed sprites. See `docs/ACCEPTANCE.md` for evidence and known limits, and the top of `docs/DEVLOG.md` for details. New code lives in `apps/web/src/game/iso/` (isometric art), `apps/web/src/studio/` (recording, director, replay), `apps/web/src/game/camera/surveillance.ts`, `packages/ai/src/providers/` (adapters, prompts, scheduler) and `packages/sim/src/experiments.ts`.
 
 2026-12-12: the Director's Command is now the Head Doctor's streaming lounge, and the Head Doctor (Dr. Victor Holloway) has a front-facing streaming camera with live speech, a script box, subtitles and Studio recording. Code in `apps/web/src/streamcam/`, `apps/web/src/app/StreamCamView.tsx`, `apps/web/src/store/streamcam.ts`.
 

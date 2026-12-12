@@ -52,6 +52,10 @@ export interface CharacterFrame {
   /** Activity phase: travelling or performing. */
   performing: boolean;
   speech?: { text: string; source: string };
+  /** A passing inner thought (thought bubble). */
+  thought?: string;
+  /** The running experiment this person is taking part in. */
+  experimentId?: string;
   emotion: Character['emotion']['mood'];
   /** Changes whenever appearance changes, so the renderer knows to rebuild the sprite. */
   appearanceKey: string;

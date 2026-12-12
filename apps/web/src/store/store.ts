@@ -2,7 +2,7 @@ import type { AIProvider, Character, CommandResult, DirectorCommand, Incident, R
 import { create } from 'zustand';
 import type { ConnectionState, HostMode, SimulationHost } from '../host/types';
 
-export type SectionId = 'facility' | 'characters' | 'experiments' | 'surveillance' | 'archive' | 'studio' | 'director' | 'settings';
+export type SectionId = 'facility' | 'people' | 'experiments' | 'cameras' | 'log' | 'settings';
 
 export type Selection = { kind: 'character'; id: string } | { kind: 'room'; id: string } | null;
 
@@ -32,11 +32,13 @@ export interface Visuals {
   labels: boolean;
   /** How the main building is shown (see FacilityScene.updateRoof). */
   building: BuildingView;
+  /** Thought bubbles: for people in a running experiment (and whoever is selected), everyone, or nobody. */
+  thoughts: 'experiments' | 'all' | 'off';
 }
 
 const VISUALS_KEY = 'institute.visuals.v1';
 function loadVisuals(): Visuals {
-  const d: Visuals = { cinematic: true, motes: true, labels: true, building: 'auto' };
+  const d: Visuals = { cinematic: true, motes: true, labels: true, building: 'auto', thoughts: 'experiments' };
   try {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(VISUALS_KEY) : null;
     return raw ? { ...d, ...(JSON.parse(raw) as Partial<Visuals>) } : d;
@@ -64,6 +66,10 @@ interface State {
   speech: SpeechEntry[];
   section: SectionId | null;
   selection: Selection;
+  /** A room tapped once on a touch screen: it glows; a second tap opens it. */
+  highlight: string | null;
+  /** The experiment being watched on the map (its HUD is shown and its people think aloud). */
+  watching: string | null;
   follow: boolean;
   toasts: Toast[];
   /** Latest render frame. The Phaser scene reads frames directly through frameBus (not through React). */
@@ -77,6 +83,10 @@ interface Actions {
   setHost(h: SimulationHost): void;
   run(cmd: DirectorCommand, okText?: string): Promise<CommandResult>;
   setSection(s: SectionId | null): void;
+  /** Open a section (never toggles it closed). */
+  openSection(s: SectionId | null): void;
+  setHighlight(id: string | null): void;
+  watch(experimentId: string | null): void;
   select(s: Selection, follow?: boolean): void;
   setFollow(f: boolean): void;
   toast(text: string, tone?: Toast['tone']): void;
@@ -85,6 +95,9 @@ interface Actions {
 }
 
 let toastId = 0;
+
+/** A phone-sized screen: sections fill it, so they replace the inspector sheet rather than stack on it. */
+const phone = () => typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 760px), (max-height: 520px)').matches;
 
 export const useStore = create<State & Actions>((set, get) => ({
   host: null,
@@ -96,6 +109,8 @@ export const useStore = create<State & Actions>((set, get) => ({
   speech: [],
   section: null,
   selection: null,
+  highlight: null,
+  watching: null,
   follow: false,
   toasts: [],
   lastFrameSim: 0,
@@ -124,10 +139,21 @@ export const useStore = create<State & Actions>((set, get) => ({
     return r;
   },
   setSection(section) {
-    set({ section: get().section === section ? null : section });
+    const next = get().section === section ? null : section;
+    set({ section: next, ...(next && phone() ? { selection: null, highlight: null } : {}) });
+  },
+  openSection(section) {
+    set({ section, ...(section && phone() ? { selection: null, highlight: null } : {}) });
+  },
+  setHighlight(highlight) {
+    set({ highlight });
+  },
+  watch(watching) {
+    set({ watching });
   },
   select(selection, follow = false) {
-    set({ selection, follow: selection?.kind === 'character' ? follow : false });
+    // On a phone, opening the inspector closes a full-screen section.
+    set({ selection, follow: selection?.kind === 'character' ? follow : false, highlight: null, ...(selection && phone() ? { section: null } : {}) });
   },
   setFollow(follow) {
     set({ follow });
