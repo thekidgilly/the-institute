@@ -35,45 +35,54 @@ export function artDensity(name: string): number {
   return d / k;
 }
 
+let collection: Atlas | null = null;
 let atlas: Atlas | null = null;
 const cache = new Map<string, HTMLCanvasElement>();
 
 /** Load the atlas if this build has it. Never throws; gives up after a few seconds. */
 export async function loadLicensed(base = import.meta.env.BASE_URL ?? '/'): Promise<boolean> {
-  if (atlas) return true;
+  const [original, approved] = await Promise.all([readAtlas(base, "atlas"), readAtlas(base, "collection")]);
+  atlas = original;
+  collection = approved;
+  cache.clear();
+  window.dispatchEvent(new Event("facility-art-ready"));
+  return !!(atlas || collection);
+}
+
+async function readAtlas(base: string, name: string): Promise<Atlas | null> {
   try {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 4000);
-    const res = await fetch(`${base}licensed/atlas.json`, { signal: ctl.signal });
+    const res = await fetch(`${base}licensed/${name}.json`, { signal: ctl.signal });
     clearTimeout(timer);
-    if (!res.ok) return false;
+    if (!res.ok) return null;
     const json = (await res.json()) as { frames: Atlas['frames']; density?: Atlas['density'] };
     const img = new Image();
-    img.src = `${base}licensed/atlas.png`;
+    img.src = `${base}licensed/${name}.png`;
     await img.decode();
-    atlas = { img, frames: json.frames, density: json.density };
-    return true;
+    return { img, frames: json.frames, density: json.density };
   } catch {
-    return false;
+    return null;
   }
 }
 
 export function hasLicensed(): boolean {
-  return !!atlas;
+  return !!(atlas || collection);
 }
 
 /** One sprite as its own canvas (cached), or null when the atlas is not in this build. */
 export function sprite(name: string): HTMLCanvasElement | null {
-  if (!atlas) return null;
+  const source = name.startsWith("ak_") ? collection : atlas;
+  if (!source) return null;
   const hit = cache.get(name);
   if (hit) return hit;
-  const f = atlas.frames[name];
+  const f = source.frames[name];
   if (!f) return null;
   const c = document.createElement('canvas');
   c.width = f[2];
   c.height = f[3];
   const ctx = c.getContext('2d')!;
-  ctx.drawImage(atlas.img, f[0], f[1], f[2], f[3], 0, 0, f[2], f[3]);
+  ctx.drawImage(source.img, f[0], f[1], f[2], f[3], 0, 0, f[2], f[3]);
   cache.set(name, c);
   return c;
 }
@@ -100,6 +109,7 @@ export function tinted(name: string, tint: string, amount: number): HTMLCanvasEl
 
 /** Test hook: drop the loaded atlas. */
 export function resetLicensed(): void {
+  collection = null;
   atlas = null;
   cache.clear();
 }

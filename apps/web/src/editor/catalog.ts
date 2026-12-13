@@ -10,6 +10,8 @@ import { fxEffects, fxFootprint } from '../game/fx';
 import type { FacilityObjectType } from '@institute/shared';
 import { artDensity, hasLicensed, sprite } from '../game/licensed';
 
+import collection from "./facilityCollection.json";
+
 export type CatalogCategory =
   | 'Command & monitors'
   | 'Office'
@@ -732,4 +734,12 @@ export function catalog(): CatalogItem[] {
 export function searchCatalog(items: CatalogItem[], q: string, category: CatalogCategory | 'All'): CatalogItem[] {
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   return items.filter((i) => (category === 'All' || i.category === category) && words.every((w) => `${i.name} ${i.category} ${i.type} ${i.tags ?? ''}`.toLowerCase().includes(w)));
+}
+
+/** Public placement palette. Legacy catalog entries still resolve for existing map builders. */
+export function facilityCollection(): CatalogItem[] {
+  return collection.filter(entry => sprite(entry.id)).map(entry => fitFootprint({
+    ...L(entry.id, entry.name, entry.category as CatalogCategory, 1, 1, entry.pack),
+    blocking: entry.id !== 'ak_bare_tree',
+  }));
 }

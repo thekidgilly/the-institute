@@ -1,0 +1,170 @@
+[
+  {
+    "id": "ak_winged_monument",
+    "name": "Winged monument",
+    "pack": "Graveyard",
+    "zip": "Graveyard.zip",
+    "sheet": "Graveyard_Set.png",
+    "box": [
+      64,
+      218,
+      145,
+      305
+    ],
+    "category": "Rituals"
+  },
+  {
+    "id": "ak_cross_headstone",
+    "name": "Cross headstone",
+    "pack": "Graveyard",
+    "zip": "Graveyard.zip",
+    "sheet": "Graveyard_Set.png",
+    "box": [
+      257,
+      79,
+      287,
+      130
+    ],
+    "category": "Outdoors"
+  },
+  {
+    "id": "ak_bare_tree",
+    "name": "Bare tree",
+    "pack": "Graveyard",
+    "zip": "Graveyard.zip",
+    "sheet": "Graveyard_Set.png",
+    "box": [
+      304,
+      378,
+      338,
+      447
+    ],
+    "category": "Outdoors"
+  },
+  {
+    "id": "ak_cushioned_sofa",
+    "name": "Cushioned sofa",
+    "pack": "Coastal Furniture",
+    "zip": "Coastal_Furniture.zip",
+    "sheet": "coastal_furnitureset.png",
+    "box": [
+      65,
+      18,
+      126,
+      64
+    ],
+    "category": "Living room"
+  },
+  {
+    "id": "ak_open_shelves",
+    "name": "Open shelves",
+    "pack": "Coastal Furniture",
+    "zip": "Coastal_Furniture.zip",
+    "sheet": "coastal_furnitureset.png",
+    "box": [
+      208,
+      218,
+      254,
+      287
+    ],
+    "category": "Storage"
+  },
+  {
+    "id": "ak_display_shelves",
+    "name": "Display shelves",
+    "pack": "Coastal Furniture",
+    "zip": "Coastal_Furniture.zip",
+    "sheet": "coastal_furnitureset.png",
+    "box": [
+      307,
+      220,
+      354,
+      289
+    ],
+    "category": "Storage"
+  },
+  {
+    "id": "ak_double_washbasin",
+    "name": "Double washbasin",
+    "pack": "Public Bathroom",
+    "zip": "Public_Bathroom.zip",
+    "sheet": "clean_publicbathroom_set.png",
+    "box": [
+      223,
+      0,
+      288,
+      63
+    ],
+    "category": "Living room"
+  },
+  {
+    "id": "ak_toilet",
+    "name": "Toilet",
+    "pack": "Public Bathroom",
+    "zip": "Public_Bathroom.zip",
+    "sheet": "clean_publicbathroom_set.png",
+    "box": [
+      64,
+      65,
+      97,
+      128
+    ],
+    "category": "Living room"
+  },
+  {
+    "id": "ak_restroom_stalls",
+    "name": "Restroom stalls",
+    "pack": "Public Bathroom",
+    "zip": "Public_Bathroom.zip",
+    "sheet": "clean_publicbathroom_set.png",
+    "box": [
+      64,
+      232,
+      160,
+      320
+    ],
+    "category": "Living room"
+  },
+  {
+    "id": "ak_office_bookcase",
+    "name": "Office bookcase",
+    "pack": "Post Apoc Office",
+    "zip": "Post Apoc Office - Asset Pack.zip",
+    "sheet": "Office_Furniture_32x32.png",
+    "box": [
+      135,
+      29,
+      186,
+      96
+    ],
+    "category": "Storage"
+  },
+  {
+    "id": "ak_desktop_terminal",
+    "name": "Desktop terminal",
+    "pack": "Post Apoc Office",
+    "zip": "Post Apoc Office - Asset Pack.zip",
+    "sheet": "Office_Furniture_32x32.png",
+    "box": [
+      64,
+      237,
+      116,
+      285
+    ],
+    "category": "Command & monitors"
+  },
+  {
+    "id": "ak_worn_office_chair",
+    "name": "Worn office chair",
+    "pack": "Post Apoc Office",
+    "zip": "Post Apoc Office - Asset Pack.zip",
+    "sheet": "Office_Furniture_32x32.png",
+    "box": [
+      384,
+      269,
+      415,
+      319
+    ],
+    "category": "Seating"
+  }
+]

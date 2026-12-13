@@ -651,3 +651,7 @@ AI providers (5), surveillance (6), experiments (7), archive search and export (
   Restoring someone uses any room with space when their home room is gone ("Build a room first" if none).
 - Saved maps store tile arrays as runs (a 256 x 256 map saves in about 12 KB); older saves still load.
 - Black maps with no grass laid skip the grass layer.
+
+## 2026-12-13 — Approved facility collection (development branch)
+
+The environment placement palette starts with 12 graded 0_mem0ry pieces. Build the private collection with `python scripts/licensed/build_facility_collection.py <zip-directory>`. Ship collection.png and collection.json alongside the existing private atlas. Load map includes a device-only bulk delete for saved layouts.

@@ -5,7 +5,7 @@
  */
 import { CHARACTER_PRESETS, FLOOR_FINISHES, displayName, type FacilityObject } from '@institute/shared';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { catalog, GROUPS, searchCatalog, type CatalogItem } from '../../editor/catalog';
+import { facilityCollection, GROUPS, searchCatalog, type CatalogItem } from '../../editor/catalog';
 import { paintFrontObject } from '../../game/front/furniture';
 import { finishSwatch } from '../../game/front/finishes';
 import { getScene } from '../../game/PhaserGame';
@@ -255,7 +255,13 @@ export function LibrarySection() {
   // Pieces removed from the library (Manage → ✕); they can be put back at the bottom.
   const [hidden, setHidden] = useState<string[]>(readHidden);
   const [manage, setManage] = useState(false);
-  const all = useMemo(() => catalog(), []);
+  const [all, setAll] = useState(facilityCollection);
+  useEffect(() => {
+    const refresh = () => setAll(facilityCollection());
+    window.addEventListener("facility-art-ready", refresh);
+    refresh();
+    return () => window.removeEventListener("facility-art-ready", refresh);
+  }, []);
   const items = useMemo(() => all.filter((i) => !hidden.includes(i.id)), [all, hidden]);
   const hide = (it: CatalogItem) => {
     const next = [...hidden, it.id];

@@ -80,6 +80,7 @@ interface MapsState {
   maps: SavedMap[];
   save(name: string): boolean;
   remove(id: string): void;
+  clear(): void;
   rename(id: string, name: string): void;
 }
 
@@ -112,6 +113,10 @@ export const useMaps = create<MapsState>((set, get) => ({
     const maps = get().maps.filter((m) => m.id !== id);
     write(maps);
     set({ maps });
+  },
+  clear() {
+    if (write([])) set({ maps: [] });
+    else useStore.getState().toast("Could not clear saved maps on this device.", "error");
   },
   rename(id, name) {
     const maps = get().maps.map((m) => (m.id === id ? { ...m, name: name.trim().slice(0, 40) || m.name } : m));

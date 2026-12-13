@@ -222,6 +222,7 @@ function LoadMap({ onDone }: { onDone: () => void }) {
           </button>
         </div>
       ))}
+      {maps.length > 0 && <button className="btn" onClick={() => confirmAction({ title: "Delete all saved maps on this device?", body: "This permanently removes the saved layouts.", confirmLabel: "Delete maps", danger: true, onConfirm: () => useMaps.getState().clear() })}>Delete all saved maps</button>}
       {maps.length === 0 && <p className="small muted">No saved maps.</p>}
     </div>
   );
