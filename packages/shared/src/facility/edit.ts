@@ -83,7 +83,7 @@ export const FLAT_PROPS = new Set(['st_circle', 'st_circle_ruin', 'sh_toxic', 'm
 export const FLAT_GROUNDS = new Set(['g:helipad', 'g:canopy', 'g:planter', 'g:marker', 'g:jetty', 'g:court', 'g:annex', 'g:utility', 'g:greenhouse', 'g:mast', 'g:stones', 'g:stonering', 'g:pebbles']);
 
 export function isFlatObject(o: { type: FacilityObjectType; sprite?: string }): boolean {
-  return FLAT_OBJECT_TYPES.has(o.type) || (o.type === 'prop' && FLAT_PROPS.has(o.sprite ?? '')) || (o.type === 'grounds' && FLAT_GROUNDS.has(o.sprite ?? ''));
+  return FLAT_OBJECT_TYPES.has(o.type) || (o.type === 'prop' && (FLAT_PROPS.has(o.sprite ?? '') || !!o.sprite?.startsWith('ak_flat_'))) || (o.type === 'grounds' && FLAT_GROUNDS.has(o.sprite ?? ''));
 }
 
 const label = (t: string) => t.replace(/-/g, ' ');

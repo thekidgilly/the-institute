@@ -2,6 +2,10 @@
 
 Newest entries at the top.
 
+## 2026-12-13 — Full environment pack import
+
+The Library includes a Packs tab, with a searchable placement catalog, source variants and paged thumbnail grids. The private atlas contains 6,721 entries including the existing ten lab props. Source-aligned architecture, terrain and water tiles are counted individually. Animated Undead objects and water tiles play from their grouped frames. Older placed pieces retain their IDs. All five environment packs use the approved graphite grade; the original lab pixels keep their existing grade.
+
 ## 2026-12-13 — Lab equipment collection
 
 Added ten individually placeable lab props under Tech & security → Lab equipment. The private collection now holds 22 pieces. Lab pixels retain their approved graphite grade.

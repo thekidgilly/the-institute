@@ -1,3 +1,4 @@
+import { collectionAnimation } from './licensed';
 /**
  * The renderer. Draws the facility, its doors, furniture, lights and characters from the world
  * view and render frames, in front-facing pixel art (see front/): the floor seen from above, walls
@@ -388,13 +389,29 @@ export class FacilityScene extends Phaser.Scene {
       const k = art.scale ?? 1;
       const x = p.x - art.ox * k;
       const y = p.y - art.oy * k;
-      const imgs: Phaser.GameObjects.Image[] = [];
+      const imgs: (Phaser.GameObjects.Image | Phaser.GameObjects.Sprite)[] = [];
       if (!flat) {
         const sk = `${key}-shadow`;
         if (!this.textures.exists(sk)) this.textures.addCanvas(sk, shadowOf(art.base));
         imgs.push(this.add.image(x + 3, y + 2, sk).setOrigin(0, 0).setScale(k).setAlpha(0.26).setDepth(DEPTH.BUILDING + 0.5).setFlipX(!!o.flip));
       }
-      const img = this.add.image(x, y, key).setOrigin(0, 0).setScale(k).setFlipX(!!o.flip);
+      const animation = collectionAnimation(o.sprite);
+      let img: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite;
+      if (animation) {
+        if (!this.anims.exists(key)) {
+          const frames = animation.map(sprite => {
+            const pose = { ...o, sprite };
+            const texture = objectKey(pose);
+            if (!this.textures.exists(texture)) this.textures.addCanvas(texture, paintFrontObject(pose).base);
+            return { key: texture };
+          });
+          this.anims.create({ key, frames, frameRate: 1000 / 150, repeat: -1 });
+        }
+        img = this.add.sprite(x, y, key).play(key);
+      } else {
+        img = this.add.image(x, y, key);
+      }
+      img.setOrigin(0, 0).setScale(k).setFlipX(!!o.flip);
       // The gaming chair sits under whoever is in it, so the Head Doctor reads clearly at his desk.
       const under = o.type === 'gaming-chair';
       img.setDepth(flat ? DEPTH.BUILDING + 1 : under ? 10 + p.y : 10 + (o.y + o.h) * T - 0.5);

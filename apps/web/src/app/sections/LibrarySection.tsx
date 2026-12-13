@@ -218,8 +218,8 @@ function Rooms({ tile, windows }: { tile: (it: CatalogItem) => ReactNode; window
           <span style={{ fontSize: 26 }}>🚪</span>
           <span>Add a door</span>
         </button>
-        {windows.map(tile)}
       </div>
+      <PieceGrid items={windows} tile={tile} />
     </>
   );
 }
@@ -243,13 +243,23 @@ function writeHidden(ids: string[]): void {
 const TOP: { id: string; icon: string }[] = [
   { id: 'Characters', icon: '☺' },
   { id: 'Rooms', icon: '⌗' },
+  { id: 'Packs', icon: '▤' },
   ...GROUPS.map((g) => ({ id: g.id, icon: g.icon })),
 ];
+
+function PieceGrid({ items, tile }: { items: CatalogItem[]; tile: (it: CatalogItem) => ReactNode }) {
+  const [limit, setLimit] = useState(48);
+  return <>
+    <div className="lib-grid">{items.slice(0, limit).map(tile)}</div>
+    {items.length > limit && <button className="btn menu-wide" onClick={() => setLimit(limit + 48)}>Show more ({items.length - limit})</button>}
+  </>;
+}
 
 export function LibrarySection() {
   const replacing = useEditor((s) => s.replacing);
   const selectedId = useEditor((s) => s.selectedId);
   const pick = useEditor((s) => s.pick);
+  const [pack, setPack] = useState('Coastal Furniture');
   const [q, setQ] = useState('');
   const [tab, setTab] = useState<string>(replacing ? 'Furniture' : 'Characters');
   // Pieces removed from the library (Manage → ✕); they can be put back at the bottom.
@@ -263,6 +273,7 @@ export function LibrarySection() {
     return () => window.removeEventListener("facility-art-ready", refresh);
   }, []);
   const items = useMemo(() => all.filter((i) => !hidden.includes(i.id)), [all, hidden]);
+  const packs = useMemo(() => [...new Set(items.map(i => i.tags).filter((s): s is string => !!s))].sort(), [items]);
   const hide = (it: CatalogItem) => {
     const next = [...hidden, it.id];
     setHidden(next);
@@ -318,10 +329,14 @@ export function LibrarySection() {
         </div>
       )}
       {searching ? (
-        <div className="lib-grid">
-          {results.map(tile)}
+        <div>
+          <PieceGrid key={q} items={results} tile={tile} />
           {results.length === 0 && <p className="muted small">Nothing matches.</p>}
         </div>
+      ) : tab === 'Packs' ? (
+        <div><select aria-label="Asset pack" value={pack} onChange={e => setPack(e.target.value)}>
+          {packs.map(name => <option key={name} value={name}>{name} ({items.filter(i => i.tags === name).length})</option>)}
+        </select><PieceGrid key={pack} items={items.filter(i => i.tags === pack)} tile={tile} /></div>
       ) : tab === 'Characters' ? (
         <Characters />
       ) : tab === 'Rooms' ? (
@@ -335,7 +350,7 @@ export function LibrarySection() {
                 <div className="lib-sub">
                   {g} <span className="muted">{list.length}</span>
                 </div>
-                <div className="lib-grid">{list.map(tile)}</div>
+                <PieceGrid items={list} tile={tile} />
               </div>
             );
           })
@@ -350,7 +365,7 @@ export function LibrarySection() {
                   {c} <span className="muted">{list.length}</span>
                 </div>
               )}
-              <div className="lib-grid">{list.map(tile)}</div>
+              <PieceGrid items={list} tile={tile} />
             </div>
           );
         })

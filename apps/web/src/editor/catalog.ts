@@ -8,7 +8,7 @@
  */
 import { fxEffects, fxFootprint } from '../game/fx';
 import type { FacilityObjectType } from '@institute/shared';
-import { artDensity, hasLicensed, sprite } from '../game/licensed';
+import { artDensity, collectionEntries, hasLicensed, sprite } from '../game/licensed';
 
 import collection from "./facilityCollection.json";
 
@@ -738,6 +738,11 @@ export function searchCatalog(items: CatalogItem[], q: string, category: Catalog
 
 /** Public placement palette. Legacy catalog entries still resolve for existing map builders. */
 export function facilityCollection(): CatalogItem[] {
+  const expanded = collectionEntries();
+  if (expanded.length) return expanded.map(entry => ({
+    ...L(entry.id, entry.name, entry.category as CatalogCategory, entry.w, entry.h, entry.pack),
+    blocking: entry.blocking,
+  }));
   return collection.filter(entry => sprite(entry.id)).map(entry => fitFootprint({
     ...L(entry.id, entry.name, entry.category as CatalogCategory, 1, 1, entry.pack),
     blocking: entry.id !== 'ak_bare_tree',

@@ -4,7 +4,19 @@
  * and never committed (the licenses forbid sharing the files), so it may be missing: every user of
  * this module falls back to the painted art when sprite() returns null.
  */
+export interface CollectionEntry {
+  id: string;
+  name: string;
+  pack: string;
+  category: string;
+  w: number;
+  h: number;
+  blocking: boolean;
+}
+
 interface Atlas {
+  items?: CollectionEntry[];
+  animations?: Record<string, string[]>;
   img: HTMLImageElement;
   frames: Record<string, [number, number, number, number]>;
   /** Pixels per map tile each frame was drawn at (16 or 32), when the atlas says. */
@@ -30,7 +42,7 @@ const PACK_SCALE: [prefix: string, scale: number][] = [
 
 /** Pixels per map tile a frame was drawn at: the atlas's own note, else by pack, then the size check. */
 export function artDensity(name: string): number {
-  const d = atlas?.density?.[name] ?? (DENSITY_16.some((p) => name.startsWith(p)) ? 16 : 32);
+  const d = (name.startsWith('ak_') ? collection : atlas)?.density?.[name] ?? (DENSITY_16.some((p) => name.startsWith(p)) ? 16 : 32);
   const k = PACK_SCALE.find(([p]) => name.startsWith(p))?.[1] ?? 1;
   return d / k;
 }
@@ -52,18 +64,26 @@ export async function loadLicensed(base = import.meta.env.BASE_URL ?? '/'): Prom
 async function readAtlas(base: string, name: string): Promise<Atlas | null> {
   try {
     const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 4000);
+    const timer = setTimeout(() => ctl.abort(), name === "collection" ? 15000 : 4000);
     const res = await fetch(`${base}licensed/${name}.json`, { signal: ctl.signal });
     clearTimeout(timer);
     if (!res.ok) return null;
-    const json = (await res.json()) as { frames: Atlas['frames']; density?: Atlas['density'] };
+    const json = (await res.json()) as Omit<Atlas, 'img'>;
     const img = new Image();
     img.src = `${base}licensed/${name}.png`;
     await img.decode();
-    return { img, frames: json.frames, density: json.density };
+    return { ...json, img };
   } catch {
     return null;
   }
+}
+
+export function collectionEntries(): CollectionEntry[] {
+  return collection?.items ?? [];
+}
+
+export function collectionAnimation(key?: string): string[] | undefined {
+  return key ? collection?.animations?.[key] : undefined;
 }
 
 export function hasLicensed(): boolean {
