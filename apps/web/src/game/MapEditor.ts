@@ -316,14 +316,25 @@ export class MapEditor {
     const st = useEditor.getState();
     if (!st.room) return null;
     const d = this.roomDrag;
+    let r: { x: number; y: number; w: number; h: number };
     if (d && d.moved) {
       const x = Math.min(d.x0, d.x1);
       const y = Math.min(d.y0, d.y1);
-      return { x, y, w: Math.abs(d.x1 - d.x0) + 1, h: Math.abs(d.y1 - d.y0) + 1 };
+      r = { x, y, w: Math.abs(d.x1 - d.x0) + 1, h: Math.abs(d.y1 - d.y0) + 1 };
+    } else {
+      const c = d ? { x: d.x0, y: d.y0 } : this.last;
+      if (c.x < 0) return null;
+      r = { x: c.x - Math.floor(st.room.w / 2), y: c.y - Math.floor(st.room.h / 2), w: st.room.w, h: st.room.h };
     }
-    const c = d ? { x: d.x0, y: d.y0 } : this.last;
-    if (c.x < 0) return null;
-    return { x: c.x - Math.floor(st.room.w / 2), y: c.y - Math.floor(st.room.h / 2), w: st.room.w, h: st.room.h };
+    // Never past the map's edge: the outline stops there instead of turning red.
+    const fl = this.host.facility()?.floors[0];
+    if (fl) {
+      r.w = Math.min(r.w, fl.width - 2, 120);
+      r.h = Math.min(r.h, fl.height - 2, 120);
+      r.x = Math.max(1, Math.min(r.x, fl.width - 1 - r.w));
+      r.y = Math.max(1, Math.min(r.y, fl.height - 1 - r.h));
+    }
+    return r;
   }
 
   /** Why the room can't go there (checked with the simulation's own rules), or null. */

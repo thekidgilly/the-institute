@@ -542,8 +542,10 @@ export class FacilityScene extends Phaser.Scene {
     // The campus around the building (cut into chunks: GPU textures have size limits), and its
     // lamps and lit windows after dark.
     // A different map (or its grounds becoming pieces) needs its surroundings painted again.
-    const siteKey = `${facility.site ?? 'campus'}:${floor.width}x${floor.height}:${facility.groundsInit ?? 0}`;
+    const siteKey = `${facility.site ?? 'campus'}:${floor.width}x${floor.height}:${facility.groundsInit ?? 0}:${facility.ground ?? ''}`;
     if (this.siteCache && siteKey !== this.siteKey) this.siteCache = null;
+    // A different map (a new or loaded one): frame it afresh.
+    if (this.siteKey && siteKey !== this.siteKey) this.fitted = false;
     this.siteKey = siteKey;
     const site = (this.siteCache ??= paintSiteLayers(facility, floor));
     // First run: the grounds' features become pieces you can tap, move, replace or remove.
@@ -574,6 +576,7 @@ export class FacilityScene extends Phaser.Scene {
       if (anyVoid) {
         const g = this.make.graphics({}, false);
         g.fillStyle(0xffffff);
+        let runs = 0;
         for (let y = 0; y < fl.height; y++) {
           let run = -1;
           for (let x = 0; x <= fl.width; x++) {
@@ -583,10 +586,13 @@ export class FacilityScene extends Phaser.Scene {
             if (!on && run >= 0) {
               g.fillRect(run * T, y * T, (x - run) * T, T);
               run = -1;
+              runs++;
             }
           }
         }
-        grass.setMask(g.createGeometryMask());
+        // No grass laid at all: don't draw the grass layer (nothing to mask, nothing to fill).
+        if (!runs) grass.setVisible(false);
+        else grass.setMask(g.createGeometryMask());
         this.staticLayer.push(g as unknown as Phaser.GameObjects.Image);
       }
     } else {
@@ -669,7 +675,13 @@ export class FacilityScene extends Phaser.Scene {
   private applyBounds(): void {
     const cam = this.cameras.main;
     const sr = this.siteRect;
-    if (this.looseView()) cam.removeBounds();
+    if (this.blackMap()) {
+      // A black canvas: pan a little past its edge, never far enough to get lost.
+      const px = sr.w * 0.15;
+      const py = sr.h * 0.15;
+      cam.setBounds(sr.x - px, sr.y - py, sr.w + 2 * px, sr.h + 2 * py);
+      if (cam.zoom < this.minZoom()) cam.setZoom(this.minZoom());
+    } else if (this.looseView()) cam.removeBounds();
     else {
       cam.setBounds(sr.x, sr.y, sr.w, sr.h);
       if (cam.zoom < this.minZoom()) {
@@ -681,8 +693,16 @@ export class FacilityScene extends Phaser.Scene {
   }
 
   /** Zoomed all the way out, the property fills the view (the aerial establishing shot). */
+  /** Open maps whose ground is black (new maps): nothing outside them to hide. */
+  private blackMap(): boolean {
+    const f = this.facility;
+    return !!f && f.site === 'open' && f.ground === 'void';
+  }
+
   private minZoom(): number {
     const cam = this.cameras.main;
+    // A black canvas: far enough out to see all of it, even an ultra big facility.
+    if (this.blackMap()) return Math.max(0.03, Math.min(cam.width / (this.siteRect.w * 1.08), cam.height / (this.siteRect.h * 1.08)));
     // Editing: far enough out to see the whole map with a margin.
     if (this.looseView()) return Math.max(0.04, Math.min(cam.width / this.siteRect.w, cam.height / this.siteRect.h) * 0.85);
     // Open maps: the map always covers the screen (every tile in view can be built on).
@@ -699,12 +719,16 @@ export class FacilityScene extends Phaser.Scene {
     const b = this.buildingRect;
     const fit = Math.min(cam.width / b.w, cam.height / b.h);
     if (center && this.openMap) {
-      // Open with the map 144 tiles across (or as far out as the screen allows), on what is built.
-      // Small maps open filling the screen; big ones about 144 tiles across.
       const sr = this.siteRect;
-      const start = Math.min(cam.width / Math.min(OPEN_START_TILES * T, sr.w * 1.04), cam.height / Math.min(OPEN_START_TILES * 0.65 * T, sr.h * 1.04));
-      cam.setZoom(Math.min(6, Math.max(this.minZoom(), start)));
       const built = b.w > T;
+      if (this.blackMap()) {
+        // A black canvas: close in, so a new room shows its detail; or framing what is built.
+        cam.setZoom(built ? Phaser.Math.Clamp(fit * 0.9, this.minZoom(), 2.6) : 2.4);
+      } else {
+        // Small maps open filling the screen; big ones about 144 tiles across.
+        const start = Math.min(cam.width / Math.min(OPEN_START_TILES * T, sr.w * 1.04), cam.height / Math.min(OPEN_START_TILES * 0.65 * T, sr.h * 1.04));
+        cam.setZoom(Math.min(6, Math.max(this.minZoom(), start)));
+      }
       cam.centerOn(built ? b.x + b.w / 2 : sr.x + sr.w / 2, built ? b.y + b.h / 2 : sr.y + sr.h / 2);
     } else if (center) {
       cam.setZoom(Math.max(this.minZoom(), fit * 1.02));

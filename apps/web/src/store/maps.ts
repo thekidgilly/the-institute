@@ -3,7 +3,7 @@
  * this device. People, memories and experiments are not part of a map and carry over when one
  * is loaded. Loading swaps the map in through a Director command, so it can be undone.
  */
-import { blankFacility, buildFacility, withExtras, type Facility } from '@institute/shared';
+import { blankFacility, buildFacility, NEW_MAP_H, NEW_MAP_W, withExtras, type Facility } from '@institute/shared';
 import { create } from 'zustand';
 import { useStore } from './store';
 
@@ -18,9 +18,50 @@ export interface SavedMap {
 
 const KEY = 'institute.maps.v1';
 
+/* Big maps are mostly the same tile over and over, so each floor's tile arrays are stored as runs
+   ([value, count, value, count, ...]); maps saved before this load as they are. */
+type Runs = (string | number)[];
+const pack = (a: readonly (string | number)[]): Runs => {
+  const out: Runs = [];
+  for (let i = 0; i < a.length; ) {
+    let n = 1;
+    while (i + n < a.length && a[i + n] === a[i]) n++;
+    out.push(a[i], n);
+    i += n;
+  }
+  return out;
+};
+const unpack = <T extends string | number>(r: Runs): T[] => {
+  const out: T[] = [];
+  for (let i = 0; i < r.length; i += 2) for (let k = 0; k < (r[i + 1] as number); k++) out.push(r[i] as T);
+  return out;
+};
+const PACKED = ['tiles', 'areas', 'finish'] as const;
+
+function packMap(m: SavedMap): SavedMap {
+  const floors = m.facility.floors.map((fl) => {
+    const o: Record<string, unknown> = { ...fl, packed: true };
+    for (const k of PACKED) if (fl[k]) o[k] = pack(fl[k] as (string | number)[]);
+    return o;
+  });
+  return { ...m, facility: { ...m.facility, floors: floors as unknown as Facility['floors'] } };
+}
+
+function unpackMap(m: SavedMap): SavedMap {
+  const floors = m.facility.floors.map((fl) => {
+    const raw = fl as unknown as Record<string, unknown>;
+    if (!raw.packed) return fl;
+    const o: Record<string, unknown> = { ...raw };
+    delete o.packed;
+    for (const k of PACKED) if (raw[k]) o[k] = unpack(raw[k] as Runs);
+    return o as unknown as Facility['floors'][number];
+  });
+  return { ...m, facility: { ...m.facility, floors } };
+}
+
 function read(): SavedMap[] {
   try {
-    return JSON.parse(localStorage.getItem(KEY) ?? '[]') as SavedMap[];
+    return (JSON.parse(localStorage.getItem(KEY) ?? '[]') as SavedMap[]).map(unpackMap);
   } catch {
     return [];
   }
@@ -28,7 +69,7 @@ function read(): SavedMap[] {
 
 function write(maps: SavedMap[]): boolean {
   try {
-    localStorage.setItem(KEY, JSON.stringify(maps));
+    localStorage.setItem(KEY, JSON.stringify(maps.map(packMap)));
     return true;
   } catch {
     return false;
@@ -88,18 +129,14 @@ export function loadMap(facility: Facility, label: string): Promise<boolean> {
 }
 
 /**
- * A new map is a clean slate: open grass and nobody on it. Everyone steps off the map (archived,
- * nothing is lost) and can be brought back from the Library's Characters tab.
+ * A new map is a clean slate: one big black canvas with nothing and nobody on it. Everyone steps off
+ * the map (archived, nothing is lost) and can be brought back from the Library's Characters tab.
  */
-export async function newBlankMap(w?: number, h?: number, ground: 'grass' | 'void' = 'void'): Promise<boolean> {
-  const ok = await loadMap(blankFacility(w, h, ground), 'a new blank map');
-  if (!ok) return false;
+export async function newBlankMap(): Promise<boolean> {
+  // People leave first, while they still stand on walkable floor (on the black canvas nobody could move).
   const st = useStore.getState();
-  // The Head Doctor stays: he is the facility's own (and the Command Center follows him).
-  const people = st.world?.characters.filter((c) => c.status === 'active' && c.kind !== 'director') ?? [];
-  let off = 0;
-  for (const c of people) if ((await st.run({ type: 'archiveCharacter', id: c.id })).ok) off++;
-  if (off) st.toast(`${off} people stepped off the map. Bring them back from Library → Characters.`, 'info');
-  return true;
+  const people = st.world?.characters.filter((c) => c.status === 'active') ?? [];
+  await Promise.all(people.map((c) => st.run({ type: 'archiveCharacter', id: c.id })));
+  return loadMap(blankFacility(NEW_MAP_W, NEW_MAP_H, 'void'), 'a new map');
 }
 export const originalFacility = () => loadMap(withExtras(buildFacility()), 'the original facility');

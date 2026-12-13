@@ -225,7 +225,6 @@ function handle(sim: Simulation, cmd: DirectorCommand): Outcome {
     }
     case 'archiveCharacter': {
       const c = needActive(sim, cmd.id);
-      if (c.kind === 'director') fail('The Head Doctor cannot be archived');
       sim.despawn(c.id);
       c.status = 'archived';
       c.activity = null;
@@ -234,9 +233,11 @@ function handle(sim: Simulation, cmd: DirectorCommand): Outcome {
     case 'restoreCharacter': {
       const c = need(sim, cmd.id);
       if (c.status === 'active') fail(`${displayName(c)} is already active`);
-      const room = sim.room(c.residenceRoomId) ?? sim.room('res-a')!;
-      const tile = sim.freeTileInRoom(room);
-      if (!tile) fail(`${room.name} has no free space`);
+      // Home first; on a map without it, any room with space.
+      const rooms = [sim.room(c.residenceRoomId), sim.room('res-a'), ...sim.world.facility.rooms.filter((r) => !r.outdoor), ...sim.world.facility.rooms.filter((r) => r.outdoor)].filter((r): r is NonNullable<typeof r> => !!r);
+      let tile: ReturnType<typeof sim.freeTileInRoom> = null;
+      for (const r of rooms) if ((tile = sim.freeTileInRoom(r))) break;
+      if (!tile) fail('Build a room first');
       c.status = 'active';
       c.position = tile;
       c.activity = null;

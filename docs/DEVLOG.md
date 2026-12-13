@@ -640,3 +640,14 @@ AI providers (5), surveillance (6), experiments (7), archive search and export (
 
 - Load map lists only saved maps: The Institute, The Sanctum and Bonfire clearing are gone (their generators
   `maps/sanctum.ts` and `maps/scenes.ts` deleted; the pieces they used stay in the Library).
+
+## 2026-12-13 — New map = one big black canvas; fewer building limits
+
+- New map has no options: one 256 x 256 black canvas (`NEW_MAP_W/H`), every person archived first (the Head
+  Doctor too; archiving him is allowed now) and no pieces. It opens zoomed in (2.4) at the centre; black maps
+  zoom out until the whole canvas fits, and pan a little past its edge.
+- Rooms: up to 120 x 120, minimum 3 x 3; may be built against other rooms (shared walls); a neighbour's door in
+  the new wall stays and opens into the new room; the outline stops at the map edge instead of turning red.
+  Restoring someone uses any room with space when their home room is gone ("Build a room first" if none).
+- Saved maps store tile arrays as runs (a 256 x 256 map saves in about 12 KB); older saves still load.
+- Black maps with no grass laid skip the grass layer.

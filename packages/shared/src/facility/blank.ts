@@ -56,6 +56,10 @@ export function grownOpenMap<F extends Facility>(facility: F): F {
   };
 }
 
+/** Every new map: one big black canvas, room for an ultra big facility. */
+export const NEW_MAP_W = 256;
+export const NEW_MAP_H = 256;
+
 /** New map sizes in tiles (a person is about 1 x 2 tiles). */
 export const MAP_SIZES = [
   { id: 'scene', label: 'Room or scene', sub: 'One room or an outdoor spot', w: 32, h: 24 },
@@ -237,7 +241,7 @@ export const ROOM_TEMPLATES: RoomTemplate[] = [
     furnish: [F('interview-table', 4, 2, 'middle'), F('chair', 1, 1, 'middle'), F('chair', 1, 1, 'middle'), F('light-panel', 1, 1, 'middle')],
   },
   {
-    id: 'empty', name: 'Empty room', group: 'Rooms', blurb: 'Walls, a door and nothing else', theme: 'experiment', purposes: ['work'], min: { w: 4, h: 4 }, size: { w: 8, h: 7 },
+    id: 'empty', name: 'Empty room', group: 'Rooms', blurb: 'Walls, a door and nothing else', theme: 'experiment', purposes: ['work'], min: { w: 3, h: 3 }, size: { w: 8, h: 7 },
     light: { color: 0xf4f6ff, intensity: 0.8 }, furnish: [],
   },
 ];

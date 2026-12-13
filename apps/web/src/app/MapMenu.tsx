@@ -2,7 +2,6 @@
  * The menu in the top bar: a plain list of tools. New map, Load map, Save map and Meeting room open
  * in place; Night and Map editor are switches.
  */
-import { MAP_MAX, MAP_MIN, MAP_SIZES } from '@institute/shared';
 import { useEffect, useRef, useState } from 'react';
 import { focusMap, getScene } from '../game/PhaserGame';
 import { startSharing, stopSharing } from '../share/host';
@@ -29,7 +28,7 @@ export function showWholeFacility(): void {
   focusMap((x0 + x1) / 2, (y0 + y1) / 2, Math.max(0.25, zoom));
 }
 
-type Panel = '' | 'new' | 'load' | 'save' | 'share';
+type Panel = '' | 'load' | 'save' | 'share';
 
 export function MapMenu() {
   const [open, setOpen] = useState(false);
@@ -67,8 +66,22 @@ export function MapMenu() {
       </button>
       {open && (
         <div className="menu-pop tools" role="menu">
-          <MenuRow icon="✚" label="New map" open={panel === 'new'} onClick={() => toggle('new')} />
-          {panel === 'new' && <NewMap onDone={close} />}
+          <MenuRow
+            icon="✚"
+            label="New map"
+            open={false}
+            onClick={() =>
+              confirmAction({
+                title: 'Start a new map?',
+                body: 'Save this map first if you want to keep it.',
+                confirmLabel: 'New map',
+                onConfirm: () => {
+                  void newBlankMap();
+                  close();
+                },
+              })
+            }
+          />
           <MenuRow icon="⤒" label="Load map" open={panel === 'load'} onClick={() => toggle('load')} />
           {panel === 'load' && <LoadMap onDone={close} />}
           <MenuRow icon="⤓" label="Save map" open={panel === 'save'} onClick={() => toggle('save')} />
@@ -160,62 +173,6 @@ function ShareSection() {
 }
 
 const loadAsk = (title: string, go: () => void) => confirmAction({ title, body: 'This replaces the map on screen.', confirmLabel: 'Load', onConfirm: go });
-
-function NewMap({ onDone }: { onDone: () => void }) {
-  const [size, setSize] = useState<string>('building');
-  const [cw, setCw] = useState(48);
-  const [chh, setChh] = useState(40);
-  const [ground, setGround] = useState<'void' | 'grass'>('void');
-  return (
-    <div className="menu-panel">
-      {MAP_SIZES.map((m) => (
-        <button key={m.id} className={`menu-opt ${size === m.id ? 'on' : ''}`} onClick={() => setSize(m.id)}>
-          <span className="grow">{m.label}</span>
-          <span className="mono small muted">
-            {m.w}×{m.h}
-          </span>
-        </button>
-      ))}
-      <button className={`menu-opt ${size === 'custom' ? 'on' : ''}`} onClick={() => setSize('custom')}>
-        <span className="grow">Custom</span>
-      </button>
-      {size === 'custom' && (
-        <div className="btn-row">
-          <input className="text grow" type="number" inputMode="numeric" min={MAP_MIN} max={MAP_MAX} value={cw} onChange={(e) => setCw(Number(e.target.value))} aria-label="Width" />
-          <span className="muted">×</span>
-          <input className="text grow" type="number" inputMode="numeric" min={MAP_MIN} max={MAP_MAX} value={chh} onChange={(e) => setChh(Number(e.target.value))} aria-label="Height" />
-        </div>
-      )}
-      <div className="seg menu-seg">
-        <button className={ground === 'void' ? 'on' : ''} onClick={() => setGround('void')}>
-          Black
-        </button>
-        <button className={ground === 'grass' ? 'on' : ''} onClick={() => setGround('grass')}>
-          Grass
-        </button>
-      </div>
-      <button
-        className="btn primary wide"
-        onClick={() => {
-          const p = MAP_SIZES.find((m) => m.id === size);
-          const w = p ? p.w : Math.max(MAP_MIN, Math.min(MAP_MAX, cw || MAP_MIN));
-          const h = p ? p.h : Math.max(MAP_MIN, Math.min(MAP_MAX, chh || MAP_MIN));
-          confirmAction({
-            title: 'Start a new map?',
-            body: 'Save this map first if you want to keep it.',
-            confirmLabel: 'New map',
-            onConfirm: () => {
-              void newBlankMap(w, h, ground);
-              onDone();
-            },
-          });
-        }}
-      >
-        Create
-      </button>
-    </div>
-  );
-}
 
 function SaveMap({ onDone }: { onDone: () => void }) {
   const [name, setName] = useState('');
