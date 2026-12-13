@@ -2,6 +2,10 @@
 
 Newest entries at the top.
 
+## 2026-12-13 — Experimental Lab Equipment Set A
+
+Experimental Lab Equipment Set A adds 18 individually placeable props under Tech & security → Lab equipment and in Packs. The collection totals 6,792 entries. Supply the approved `Artificial_Kontrol_Experimental_Lab_A.zip` alongside the original archives when rebuilding. Set A retains its approved pixels, 32 pixels per tile and per-item base footprints. Its frames occupy a separate shelf below the previous atlas.
+
 ## 2026-12-13 — Full environment pack import
 
 The Library includes a Packs tab, with a searchable placement catalog, source variants and paged thumbnail grids. The private atlas contains 6,774 entries including the existing ten lab props. Source-aligned architecture, terrain and water tiles are counted individually. Animated Undead objects and water tiles play from their grouped frames. Older placed pieces retain their IDs. All five environment packs use the approved graphite grade; the original lab pixels keep their existing grade.

@@ -7,6 +7,10 @@ facility builder. The owner, Mike, works mostly from an Android phone with an S 
 plain, show mockups before big visual changes, keep in-app wording short (no explanatory filler), and ask
 before merging or pushing to `main` unless he says "merge and push".
 
+## Private Library atlas
+
+Experimental Lab Equipment Set A adds 18 individually placeable props under Tech & security → Lab equipment and in Packs. The collection totals 6,792 entries. Supply the approved `Artificial_Kontrol_Experimental_Lab_A.zip` alongside the original archives when rebuilding. Set A retains its approved pixels, 32 pixels per tile and per-item base footprints. Its frames occupy a separate shelf below the previous atlas.
+
 ## Repo, builds, releases
 
 - GitHub `thekidgilly/the-institute` (public). Work on `main`; `front-view-wip` is kept equal to `main`.

@@ -12,6 +12,8 @@ from pathlib import Path
 
 from PIL import Image
 
+from experimental_lab import ARCHIVE, append_set
+
 ROOT = Path(__file__).resolve().parents[2]
 INPUT = Path(sys.argv[1])
 OUT = ROOT / 'apps/web/public/licensed'
@@ -277,6 +279,8 @@ atlas=Image.new('RGBA',(width,y+row_h))
 assert atlas.height<=4096,atlas.size
 for key,(x,y,w,h) in frames.items():
     atlas.paste(images[key],(x,y))
+metadata = dict(frames=frames, density=density, items=items, animations=animations)
+atlas = append_set(atlas, metadata, INPUT / ARCHIVE)
 atlas.save(OUT/'collection.png',optimize=True)
-(OUT/'collection.json').write_text(json.dumps(dict(frames=frames,density=density,items=items,animations=animations),separators=(',',':')))
+(OUT/'collection.json').write_text(json.dumps(metadata,separators=(',',':')))
 print(atlas.size, len(items),Counter(i['pack'] for i in items))
