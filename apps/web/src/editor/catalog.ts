@@ -627,6 +627,8 @@ const GROUNDS_ITEMS: CatalogItem[] = [
   { ...G('pond', 'Large pond', 28, 12, 'Outdoors', 'water lake lily'), id: 'grounds-pond-large', blocking: true },
   { ...G('owl', 'Great owl statue', 4, 2, 'Rituals', 'statue stone giant monument'), blocking: true },
   { ...G('firepit', 'Bonfire pit', 2, 2, 'Rituals', 'fire camp ritual stones'), blocking: true },
+  { ...G('bonfire', 'Roaring bonfire', 3, 3, 'Rituals', 'fire camp flames ritual big'), blocking: true },
+  { ...G('stonering', 'Stone circle floor', 13, 13, 'Outdoors', 'round flagstone plaza ritual paving'), blocking: false },
   G('torch', 'Standing torch', 1, 1, 'Lighting', 'fire flame tiki outside ritual'),
   G('logbench', 'Log bench', 3, 1, 'Outdoors', 'seat wood camp'),
   G('deadlog', 'Fallen log', 3, 1, 'Outdoors', 'wood forest moss'),

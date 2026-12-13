@@ -16,12 +16,13 @@ export interface SceneDef {
  * stones round it, torches, log benches, the altar and owl totem to the north, a cauldron, a moon
  * pond, glowing mushrooms, ferns, fireflies and mist in the trees. */
 function bonfireRite() {
-  const W = 56;
-  const H = 42;
+  // Odd sizes, so the centre of the map is the centre of a tile and the fire sits dead centre.
+  const W = 57;
+  const H = 43;
   const b = new MapBuilder(W, H, 11);
   b.ambient('night');
-  const cx = 28;
-  const cy = 21;
+  const cx = W / 2;
+  const cy = H / 2;
   const RX = 17;
   const RY = 12;
   // How far (x, y) is from the centre, in clearing radii, with a ragged edge.
@@ -33,43 +34,35 @@ function bonfireRite() {
     const a = Math.atan2(dy, dx);
     return Math.hypot(dx, dy) / (1 + 0.1 * Math.sin(a * 5 + 1.3) + 0.06 * Math.sin(a * 11));
   };
-  // Packed earth in the clearing, flagstones on the ritual floor round the fire.
+  // Packed earth in the clearing.
   const earth: { x: number; y: number }[] = [];
-  const stone: { x: number; y: number }[] = [];
-  for (let y = 0; y < H; y++)
-    for (let x = 0; x < W; x++) {
-      const e = edge(x + 0.5, y + 0.5);
-      if (Math.hypot((x + 0.5 - cx) / 6.5, (y + 0.5 - cy) / 4.8) < 1) stone.push({ x, y });
-      else if (e < 1) earth.push({ x, y });
-    }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (edge(x + 0.5, y + 0.5) < 1) earth.push({ x, y });
   b.paintCells(earth, 'packed-earth');
-  b.paintCells(stone, 'flagstone');
 
-  // The fire: a painted circle under the pit, flames, embers and drifting sparks of magic.
+  // A round stone floor, the painted circle on it, and the roaring bonfire in the middle.
+  b.putAt('stonering', cx, cy);
   b.putAt('ritual-circle', cx, cy);
-  b.putAt('firepit', cx, cy);
-  b.putAt('campfire', cx, cy - 0.5, { fx: { mode: 'always', speed: 1 } });
-  b.putAt('rising-embers', cx, cy - 1.5, { fx: { mode: 'always', speed: 0.8 } });
+  b.putAt('bonfire', cx, cy);
   b.putAt('magic-motes', cx, cy, { fx: { mode: 'night', speed: 0.6 } });
 
-  // Hooded figures in a ring facing the fire.
-  for (const p of b.ring(cx, cy, 4.4, 3.4, 8, Math.PI / 8)) b.putAt('hooded-statue', p.x, p.y);
-  // Standing stones.
+  // Hooded figures in a ring facing the fire, on the stone floor.
+  for (const p of b.ring(cx, cy, 4.6, 4.6, 8, Math.PI / 8)) b.putAt('hooded-statue', p.x, p.y);
+  // Standing stones just outside the stone floor.
   const stones = ['st_runestone_tall', 'st_pillar', 'st_runestone', 'st_pillar_broken'];
-  b.ring(cx, cy, 8.8, 6.6, 8).forEach((p, i) => b.putAt(stones[i % stones.length], p.x, p.y));
+  b.ring(cx, cy, 8.4, 7.8, 8, Math.PI / 8).forEach((p, i) => b.putAt(stones[i % stones.length], p.x, p.y));
   // Log benches between the stones and the torches.
-  for (const p of b.ring(cx, cy, 11.2, 7.9, 4, Math.PI / 4)) b.putAt('logbench', p.x, p.y);
+  for (const p of b.ring(cx, cy, 11.6, 9.4, 4, Math.PI / 4)) b.putAt('logbench', p.x, p.y);
   // Torches round the clearing.
-  for (const p of b.ring(cx, cy, 13.6, 9.6, 12, Math.PI / 12)) b.putAt('torch', p.x, p.y);
+  for (const p of b.ring(cx, cy, 14.4, 10.6, 12, Math.PI / 12)) b.putAt('torch', p.x, p.y);
 
   // Candles at the foot of each standing stone; rocks and tufts scattered on the earth.
-  b.ring(cx, cy, 8.8, 6.6, 8).forEach((p, i) => b.putAt('candle-flame', p.x + (i % 2 ? 0.9 : -0.9), p.y + 0.9, { fx: { mode: 'always', speed: 0.9 } }));
+  b.ring(cx, cy, 8.4, 7.8, 8, Math.PI / 8).forEach((p, i) => b.putAt('candle-flame', p.x + (i % 2 ? 0.9 : -0.9), p.y + 0.9, { fx: { mode: 'always', speed: 0.9 } }));
   for (let i = 0; i < 30; i++) {
     const a = b.rnd() * Math.PI * 2;
     const rr = 0.42 + b.rnd() * 0.5;
     const x = cx + Math.cos(a) * RX * rr;
     const y = cy + Math.sin(a) * RY * rr;
-    if (Math.hypot((x - cx) / 6.8, (y - cy) / 5.2) < 1) continue;
+    if (Math.hypot(x - cx, y - cy) < 9) continue;
     b.putAt(i % 3 === 0 ? `rock:${i % 3}` : i % 3 === 1 ? 'fern:1' : `bush:${i % 6}`, x, y, { blocking: false });
   }
   // The altar to the north under the owl totem, drums and candles either side.

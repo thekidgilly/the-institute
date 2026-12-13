@@ -310,3 +310,106 @@ export function steppingStones(): ObjectArt {
       }
   return art(p, null, 0, 0);
 }
+
+// ------------------------------------------------------------------------------------- bonfire
+/** A big bonfire, 3 x 3 tiles: a stone ring, a teepee of logs and glowing coals. The flames are
+ * animated on top by the scene (see groundFx). */
+export function bonfire(): ObjectArt {
+  const W = 3 * D;
+  const H = 3 * D + 24;
+  const p = new Px(W, H);
+  const em = new Px(W, H);
+  const cx = W / 2;
+  const cy = H - 3 * D / 2;
+  const STONE: RGB[] = [[84, 84, 88], [118, 116, 114], [150, 146, 140], [182, 178, 170]];
+  // Ash bed and coals.
+  for (let y = -30; y <= 30; y++)
+    for (let x = -36; x <= 36; x++) {
+      const r = Math.hypot(x / 36, y / 28);
+      if (r > 1) continue;
+      const hot = r < 0.55 && noise((cx + x) / 4, (cy + y) / 4, 5) > 0.45;
+      const c: RGB = hot ? (r < 0.3 ? [255, 190, 80] : [232, 104, 40]) : r < 0.75 ? [58, 40, 34] : [86, 74, 68];
+      p.set(cx + x, cy + y, c);
+      if (hot) em.set(cx + x, cy + y, [255, 140, 50], 220);
+    }
+  // A ring of stones.
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    const sx = cx + Math.cos(a) * 40;
+    const sy = cy + Math.sin(a) * 31;
+    const rx = 7;
+    const ry = 5.5;
+    for (let y = -ry; y <= ry; y++)
+      for (let x = -rx; x <= rx; x++) {
+        if ((x * x) / (rx * rx) + (y * y) / (ry * ry) > 1) continue;
+        p.set(sx + x, sy + y, STONE[shade(x / rx, y / ry)]);
+      }
+  }
+  // Logs leaning in to a point (a teepee), the back ones first.
+  const logs = [-150, -110, -70, -30, 210, 250, 290, 330].map((d) => (d * Math.PI) / 180);
+  logs.sort((a, b) => Math.sin(a) - Math.sin(b));
+  for (const a of logs) {
+    const fx = cx + Math.cos(a) * 30;
+    const fy = cy + Math.sin(a) * 22;
+    const tx = cx + Math.cos(a) * 4;
+    const ty = cy - 26;
+    for (let t = 0; t <= 1; t += 0.02) {
+      const x = fx + (tx - fx) * t;
+      const y = fy + (ty - fy) * t;
+      for (let w = -2; w <= 2; w++) {
+        const k = w < -1 ? 3 : w < 1 ? 2 : w < 2 ? 1 : 0;
+        const charred = t > 0.45;
+        p.set(x + w, y, charred ? ([44 + k * 10, 30 + k * 6, 24 + k * 4] as RGB) : WOOD[k]);
+        if (charred && hash(Math.round(x + w), Math.round(y), 3) > 0.86) {
+          p.set(x + w, y, [255, 150, 60]);
+          em.set(x + w, y, [255, 160, 70], 230);
+        }
+      }
+    }
+  }
+  return art(p, em, 0, H - 3 * D);
+}
+
+// ---------------------------------------------------------------------------------- stone circle
+/** A round flagstone floor of any size (flat): rings of cut stones and a raised curb. */
+export function stoneCircle(wT: number, hT: number): ObjectArt {
+  const W = wT * D;
+  const H = hT * D;
+  const p = new Px(W, H);
+  const cx = W / 2;
+  const cy = H / 2;
+  const R = Math.min(W, H) / 2 - 1;
+  const STONE: RGB[] = [[92, 94, 100], [122, 124, 128], [146, 148, 150], [170, 170, 168]];
+  const CURB: RGB[] = [[70, 70, 76], [104, 104, 110], [140, 140, 144], [178, 178, 180]];
+  const ringW = 15;
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const dx = x + 0.5 - cx;
+      const dy = y + 0.5 - cy;
+      const r = Math.hypot(dx, dy);
+      if (r > R) continue;
+      if (r > R - 7) {
+        // The curb: lit from the upper left.
+        const l = (-dx - dy) / (r || 1);
+        p.set(x, y, CURB[r > R - 2 ? 0 : l > 0.5 ? 3 : l > -0.2 ? 2 : 1]);
+        if (Math.floor(((Math.atan2(dy, dx) + Math.PI) / (Math.PI * 2)) * Math.round((R * 2 * Math.PI) / 22)) !== Math.floor(((Math.atan2(dy, dx) + Math.PI + 0.012) / (Math.PI * 2)) * Math.round((R * 2 * Math.PI) / 22))) p.set(x, y, CURB[0]);
+        continue;
+      }
+      const ring = Math.floor(r / ringW);
+      const inRing = r - ring * ringW;
+      const blocks = Math.max(1, Math.round(((ring + 0.5) * ringW * 2 * Math.PI) / 20));
+      const ang = (Math.atan2(dy, dx) + Math.PI + ring * 0.37) / (Math.PI * 2);
+      const bi = Math.floor(ang * blocks);
+      const along = ang * blocks - bi;
+      if (inRing < 1 || (ring > 0 && (along < 0.02 * (8 / (ring + 1)) + 0.015))) {
+        p.set(x, y, [58, 58, 64]);
+        continue;
+      }
+      const tone = hash(bi, ring, 9);
+      let k = tone > 0.66 ? 2 : tone > 0.3 ? 1 : 0;
+      if (inRing < 3) k = Math.min(3, k + 1);
+      if (noise(x / 5, y / 5, 13) > 0.78) k = Math.max(0, k - 1);
+      p.set(x, y, STONE[k]);
+    }
+  return { base: p.canvas(), emissive: null, ox: 0, oy: 0, scale: 0.5 };
+}

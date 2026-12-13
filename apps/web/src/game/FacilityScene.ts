@@ -22,7 +22,8 @@ import { CINEMATIC_KEY, CinematicPipeline } from './CinematicPipeline';
 import { PERSPECTIVE_KEY, PerspectivePipeline } from './PerspectivePipeline';
 import { buildPresets, clamp, evalPreset, lerpPose, SPAN_MAX, SPAN_MIN, trackPose, type CameraPreset, type CamPose } from './camera/shots';
 import { MapEditor } from './MapEditor';
-import { fxEffect, fxEffects, fxGlows, fxImage } from './fx';
+import { fxEffect, fxEffects, fxFootprint, fxGlows, fxImage } from './fx';
+import { groundFx } from './front/groundsArt';
 import { useEditor } from '../store/editor';
 import { liveCamera, presetTime, useCamera } from '../store/camera';
 import { useStudio } from '../store/studio';
@@ -325,7 +326,7 @@ export class FacilityScene extends Phaser.Scene {
   /** Furniture images by piece id, with the signature they were drawn for. */
   private objViews = new Map<string, { sig: string; imgs: (Phaser.GameObjects.Image | Phaser.GameObjects.Sprite)[] }>();
   /** Special effects on the map and their timing. */
-  private fxViews = new Map<string, { sprite: Phaser.GameObjects.Sprite; next: number; stopAt: number; playAt: number }>();
+  private fxViews = new Map<string, { sprite: Phaser.GameObjects.Sprite; next: number; stopAt: number; playAt: number; obj?: string; effect?: string }>();
   private nightLevel = 0;
   /** What a full repaint depends on besides furniture: tiles, doors and furniture lights. */
   private shellSig = '';
@@ -368,6 +369,9 @@ export class FacilityScene extends Phaser.Scene {
         if (e) {
           const c = iso(o.x + o.w / 2, o.y + o.h / 2);
           const sp = this.add.sprite(c.x, c.y, 'fx-atlas', `${id}#0`).setOrigin(e.pivot[0] / e.size[0], e.pivot[1] / e.size[1]).setDepth(10 + (o.y + o.h) * T - 0.4).setVisible(false);
+          // A bigger footprint plays the effect bigger (a roaring fire, a wide mist).
+          const fp = fxFootprint(e);
+          sp.setScale(Math.max(1, Math.min(4, Math.min(o.w / fp.w, o.h / fp.h))));
           if (fxGlows(e)) sp.setBlendMode(Phaser.BlendModes.ADD);
           this.fxViews.get(o.id)?.sprite.destroy();
           this.fxViews.set(o.id, { sprite: sp, next: 0, stopAt: 0, playAt: 0 });
@@ -402,6 +406,19 @@ export class FacilityScene extends Phaser.Scene {
         e.setData(outdoorRooms.has(o.roomId) || o.roomId === 'grounds' ? 'night' : 'emissive', true);
         imgs.push(e);
       }
+      // Pieces that carry their own animation (the bonfire's flames).
+      if (o.type === 'grounds' && this.ensureFx())
+        groundFx(o).forEach((g, i) => {
+          const e = fxEffect(g.effect);
+          if (!e) return;
+          const c = iso(o.x + o.w / 2 + g.dx, o.y + o.h / 2 + g.dy);
+          const sp = this.add.sprite(c.x, c.y, 'fx-atlas', `${g.effect}#0`).setOrigin(e.pivot[0] / e.size[0], e.pivot[1] / e.size[1]).setScale(g.scale).setDepth(10 + (o.y + o.h) * T - 0.3 + i * 0.01).setVisible(false);
+          if (fxGlows(e)) sp.setBlendMode(Phaser.BlendModes.ADD);
+          const key = `${o.id}~fx${i}`;
+          this.fxViews.get(key)?.sprite.destroy();
+          this.fxViews.set(key, { sprite: sp, next: 0, stopAt: 0, playAt: 0, obj: o.id, effect: g.effect });
+          imgs.push(sp as unknown as Phaser.GameObjects.Image);
+        });
       this.objViews.set(o.id, { sig, imgs });
     }
     for (const [id, v] of this.objViews)
@@ -409,6 +426,7 @@ export class FacilityScene extends Phaser.Scene {
         for (const i of v.imgs) i.destroy();
         this.objViews.delete(id);
         this.fxViews.delete(id);
+        for (const [k, f] of this.fxViews) if (f.obj === id) this.fxViews.delete(k);
       }
   }
 
@@ -441,11 +459,12 @@ export class FacilityScene extends Phaser.Scene {
     const objs = this.facility?.objects;
     if (!world || !objs) return;
     for (const [id, v] of this.fxViews) {
-      const o = objs.find((x) => x.id === id);
-      const e = o && fxEffect((o.sprite ?? '').slice(3));
+      const o = objs.find((x) => x.id === (v.obj ?? id));
+      const eid = v.effect ?? (o?.sprite ?? '').slice(3);
+      const e = o && fxEffect(eid);
       if (!o || !e) continue;
       const sp = v.sprite;
-      const set = o.fx ?? { mode: 'always' as const };
+      const set = v.effect ? { mode: 'always' as const } : (o.fx ?? { mode: 'always' as const });
       const clip = e.frames.reduce((a, f) => a + f.ms, 0);
       if (sp.anims) sp.anims.timeScale = set.speed ?? 1;
       let on: boolean;
@@ -472,17 +491,17 @@ export class FacilityScene extends Phaser.Scene {
         v.next = time + every;
         v.playAt = 0;
         v.stopAt = time + (e.loop ? Math.max(clip, 3000) : clip + 50);
-        sp.setVisible(true).play(`fx-${(o.sprite ?? '').slice(3)}`, false);
+        sp.setVisible(true).play(`fx-${eid}`, false);
       }
       if (on) {
         if (e.loop) {
-          if (!sp.anims.isPlaying) sp.setVisible(true).play(`fx-${(o.sprite ?? '').slice(3)}`, true);
+          if (!sp.anims.isPlaying) sp.setVisible(true).play(`fx-${eid}`, true);
           v.stopAt = Infinity;
         } else if (time >= v.next) {
           // One-shot effects repeat with a short pause between.
           v.next = time + clip + 1800;
           v.stopAt = time + clip + 50;
-          sp.setVisible(true).play(`fx-${(o.sprite ?? '').slice(3)}`, false);
+          sp.setVisible(true).play(`fx-${eid}`, false);
         }
       } else if (v.stopAt === Infinity) v.stopAt = time;
       if (time >= v.stopAt && sp.visible) {

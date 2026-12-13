@@ -11,7 +11,7 @@ import { BROADLEAF, bushes, licensedCar, makeBroadleaf, makeCar, rocks } from '.
 import { sprite, tinted } from '../licensed';
 import type { ObjectArt } from './furniture';
 import { firePit, owl, pond } from './landmarks';
-import { cauldron, drum, fallenLog, fern, logBench, shrooms, steppingStones, torch, totem } from './scenery';
+import { bonfire, cauldron, drum, fallenLog, fern, logBench, shrooms, steppingStones, stoneCircle, torch, totem } from './scenery';
 
 const T = 16;
 
@@ -409,6 +409,10 @@ export function paintGroundPiece(o: FacilityObject): ObjectArt {
       return cauldron();
     case 'stones':
       return steppingStones();
+    case 'bonfire':
+      return bonfire();
+    case 'stonering':
+      return stoneCircle(o.w, o.h);
     case 'limo':
       return limo();
     case 'car':
@@ -433,6 +437,19 @@ export function paintGroundPiece(o: FacilityObject): ObjectArt {
   }
 }
 
+/** Animated effects a grounds piece carries with it (the bonfire's flames), in tiles from its centre. */
+export function groundFx(o: FacilityObject): { effect: string; dx: number; dy: number; scale: number }[] {
+  const kind = (o.sprite ?? '').split(':')[1];
+  if (kind === 'bonfire')
+    return [
+      { effect: 'campfire', dx: -0.55, dy: 0.05, scale: 1.7 },
+      { effect: 'campfire', dx: 0.55, dy: 0.1, scale: 1.7 },
+      { effect: 'campfire', dx: 0, dy: -0.15, scale: 2.7 },
+      { effect: 'rising-embers', dx: 0, dy: -1.4, scale: 1.8 },
+    ];
+  return [];
+}
+
 /** Night lights on grounds pieces (tile coordinates). */
 export function groundLights(o: FacilityObject): { x: number; y: number; radius: number; color: number; intensity: number; flicker?: number }[] {
   const [, kind, a = ''] = (o.sprite ?? '').split(':');
@@ -448,6 +465,8 @@ export function groundLights(o: FacilityObject): { x: number; y: number; radius:
       return [{ x: o.x + 2, y: o.y - 4.5, radius: 3.2, color: 0xffa838, intensity: 0.55 }];
     case 'firepit':
       return [{ x: o.x + 1, y: o.y + 1, radius: 7, color: 0xff8a2a, intensity: 1, flicker: 0.18 }];
+    case 'bonfire':
+      return [{ x: o.x + 1.5, y: o.y + 1.2, radius: 10, color: 0xff8424, intensity: 1.15, flicker: 0.22 }];
     case 'torch':
       return [{ x: o.x + 0.5, y: o.y - 1, radius: 4.2, color: 0xffa040, intensity: 0.9, flicker: 0.14 }];
     case 'shrooms':

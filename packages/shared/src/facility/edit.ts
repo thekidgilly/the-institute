@@ -78,7 +78,7 @@ export const FLAT_OBJECT_TYPES = new Set<FacilityObjectType>(['rug', 'drain', 'r
 export const FLAT_PROPS = new Set(['st_circle', 'st_circle_ruin', 'sh_toxic', 'mn_rug', 'wb_348', 'wb_350', 'wb_351', 'wb_353', 'wb_354', 'wb_355', 'wb_356', 'wb_357', 'wb_358', 'wb_361', 'wbf_114', 'wbf_192']);
 
 /** Grounds pieces seen from above, lying flat (roofs, pads, courts, beds). */
-export const FLAT_GROUNDS = new Set(['g:helipad', 'g:canopy', 'g:planter', 'g:marker', 'g:jetty', 'g:court', 'g:annex', 'g:utility', 'g:greenhouse', 'g:mast', 'g:stones']);
+export const FLAT_GROUNDS = new Set(['g:helipad', 'g:canopy', 'g:planter', 'g:marker', 'g:jetty', 'g:court', 'g:annex', 'g:utility', 'g:greenhouse', 'g:mast', 'g:stones', 'g:stonering']);
 
 export function isFlatObject(o: { type: FacilityObjectType; sprite?: string }): boolean {
   return FLAT_OBJECT_TYPES.has(o.type) || (o.type === 'prop' && FLAT_PROPS.has(o.sprite ?? '')) || (o.type === 'grounds' && FLAT_GROUNDS.has(o.sprite ?? ''));
