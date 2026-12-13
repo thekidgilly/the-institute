@@ -28,6 +28,7 @@ import { liveCamera, presetTime, useCamera } from '../store/camera';
 import { useStudio } from '../store/studio';
 import { FACE_H, proj as iso, ROOF_H, SPAN_PX, T, tileBounds, unproj as fromIso } from './front/front';
 import { DOOR_TOP, paintBuildingFront } from './front/building';
+import { refine32 } from './front/refine32';
 import { FLAT_TYPES, objectKey, paintFrontDoor, paintFrontObject } from './front/furniture';
 import { outlineSheet } from './front/paint';
 
@@ -183,7 +184,6 @@ export class FacilityScene extends Phaser.Scene {
   private roof: Phaser.GameObjects.Image[] = [];
   private roofNight: Phaser.GameObjects.Image[] = [];
   private roofGlow: Phaser.GameObjects.Image[] = [];
-  private cutawayImg?: Phaser.GameObjects.Image;
   private cutawayEm?: Phaser.GameObjects.Image;
   roofAlpha = 0;
   /** Dynamic view: an x-ray opening through the exterior around the focus (world pixels). */
@@ -299,7 +299,7 @@ export class FacilityScene extends Phaser.Scene {
   }
 
   /** Add a big canvas as images of at most 2048 px a side (GPU texture limits on phones). */
-  private chunked(c: HTMLCanvasElement, x: number, y: number, key: string, style: (img: Phaser.GameObjects.Image) => void): void {
+  private chunked(c: HTMLCanvasElement, x: number, y: number, key: string, style: (img: Phaser.GameObjects.Image) => void, scale = 1): void {
     const N = 2048;
     let i = 0;
     for (let cy = 0; cy < c.height; cy += N)
@@ -310,7 +310,7 @@ export class FacilityScene extends Phaser.Scene {
         part.width = w;
         part.height = h;
         part.getContext('2d')!.drawImage(c, cx, cy, w, h, 0, 0, w, h);
-        const img = this.add.image(x + cx, y + cy, this.addTexture(`${key}-${i++}`, part)).setOrigin(0, 0);
+        const img = this.add.image(x + cx * scale, y + cy * scale, this.addTexture(`${key}-${i++}`, part)).setOrigin(0, 0).setScale(scale);
         style(img);
         this.staticLayer.push(img);
       }
@@ -557,9 +557,10 @@ export class FacilityScene extends Phaser.Scene {
     // Furniture: its own layer, so moving a piece never repaints the building.
     this.clearObjects();
     this.buildObjects(facility);
-    this.cutawayImg = this.add.image(cb.x, cb.y, this.addTexture(ASSET_KEYS.building, b.base)).setOrigin(0, 0).setDepth(DEPTH.BUILDING);
+    // Floors and walls at 32 px per tile (shown at half size), in chunks phones can hold.
+    this.chunked(refine32(b.base), cb.x, cb.y, ASSET_KEYS.building, (img) => img.setDepth(DEPTH.BUILDING), 0.5);
     this.cutawayEm = this.add.image(cb.x, cb.y, this.addTexture(ASSET_KEYS.buildingEmissive, b.emissive)).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.9);
-    this.staticLayer.push(this.cutawayImg, this.cutawayEm);
+    this.staticLayer.push(this.cutawayEm);
     const roofGlow = this.add.image(cb.x, cb.y - ROOF_H, this.addTexture(`${ASSET_KEYS.exterior}-glow`, b.roofGlow)).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
     this.roofGlow.push(roofGlow);
     this.staticLayer.push(roofGlow);

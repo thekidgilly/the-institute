@@ -88,7 +88,7 @@ candelabra, altar, desks, etc.) is drawn for that small character at 16 px per t
   sweats, 3 skin tones, 5 hairstyles each, facial hair, the hazmat staff; 16-column sheets; premium name plates;
   open maps buildable everywhere (144 x 288). The Head Doctor still wears the old robe sheet: his new cloak
   (pointed hood, shoulder mantle, open panels, slippers; prototype in the working notes, not in the repo) comes next,
-  then floors and walls at 32 px. Lying down still squashes the figure into the 40 px cell.
+  floors and walls at 32 px are done (1.0.33, refine32.ts) and sleepers lie at full length. Left: the cloak.
 
 Steps 1, 2 and the furniture part of 3 are done and released (see DEVLOG "32 px art pass"). Mike approved the new
 characters. Left from step 3: **floors and walls at 32 px** (Mike: next release). Plan: render floors per room (or in

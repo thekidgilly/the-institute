@@ -548,3 +548,10 @@ AI providers (5), surveillance (6), experiments (7), archive search and export (
 - Camera panel trimmed: Pause/Exit, Letterbox, Hide interface, wide shots, room shots, Follow / Two shot, saved
   positions. Gone: playback speed, soft focus, detail shots, zoom slider, keyboard hints, over-the-shoulder and
   reverse shots.
+
+## 2026-12-12 — Floors and walls at 32 px
+
+- The building layer (floors, walls, fixtures, door plates, light beams) is redrawn at 32 px per tile by
+  `game/front/refine32.ts` and shown at half size in chunks of at most 2048 px: one-pixel lines (grout, seams,
+  bevel highlights) stay one art pixel thin, diagonal steps are smoothed (Scale2x), and flat surfaces get a faint
+  grain at the new pixel size. Patterns and colours are unchanged, so every room and floor finish keeps its look.
