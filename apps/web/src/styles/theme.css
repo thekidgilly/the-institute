@@ -734,3 +734,9 @@ html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%
 .menu-clock .grow { display: flex; flex-direction: column; gap: 3px; }
 .menu-clock-time { font-size: 15px; font-weight: 600; letter-spacing: 1.5px; color: var(--amber-2); text-shadow: 0 0 6px rgba(255,190,90,0.5); }
 .menu-clock-sub { font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); }
+.map-new { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.map-new .map-size { display: flex; align-items: center; gap: 8px; text-align: left; padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.08); background: rgba(255, 255, 255, 0.03); color: inherit; }
+.map-new .map-size.on { border-color: rgba(120, 220, 255, 0.7); background: rgba(120, 220, 255, 0.08); }
+.map-new .map-size .name { display: block; }
+.map-new .map-size .sub { display: block; font-size: 11px; opacity: 0.65; }
+.map-new .btn-row .text { width: 0; min-width: 0; }

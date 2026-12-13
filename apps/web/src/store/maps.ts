@@ -91,8 +91,8 @@ export function loadMap(facility: Facility, label: string): Promise<boolean> {
  * A new map is a clean slate: open grass and nobody on it. Everyone steps off the map (archived,
  * nothing is lost) and can be brought back from the Library's Characters tab.
  */
-export async function newBlankMap(): Promise<boolean> {
-  const ok = await loadMap(blankFacility(), 'a new blank map');
+export async function newBlankMap(w?: number, h?: number): Promise<boolean> {
+  const ok = await loadMap(blankFacility(w, h), 'a new blank map');
   if (!ok) return false;
   const st = useStore.getState();
   // The Head Doctor stays: he is the facility's own (and the Command Center follows him).

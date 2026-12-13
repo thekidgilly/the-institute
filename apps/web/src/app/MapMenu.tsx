@@ -2,7 +2,7 @@
  * The burger menu in the top bar: maps, the map editor lock, the in-game clock (day or night; time
  * always runs at normal speed), the map display options and quick camera moves.
  */
-import { formatSimTime } from '@institute/shared';
+import { formatSimTime, MAP_MAX, MAP_MIN, MAP_SIZES } from '@institute/shared';
 import { useEffect, useRef, useState } from 'react';
 import { focusMap, getScene } from '../game/PhaserGame';
 import { skyAt } from '../game/art/lighting';
@@ -163,7 +163,10 @@ export function MapMenu() {
 /** Maps: start a blank one, save this one, load a saved one (or the original facility). */
 function MapsSection({ onDone }: { onDone: () => void }) {
   const maps = useMaps((s) => s.maps);
-  const [mode, setMode] = useState<'' | 'save' | 'load'>('');
+  const [mode, setMode] = useState<'' | 'new' | 'save' | 'load'>('');
+  const [size, setSize] = useState<string>('building');
+  const [cw, setCw] = useState(48);
+  const [chh, setChh] = useState(40);
   const [name, setName] = useState('');
   const ask = (title: string, body: string, label: string, go: () => void) =>
     confirmAction({ title, body: `${body} People stay where they are. You can undo this.`, confirmLabel: label, onConfirm: go });
@@ -171,15 +174,7 @@ function MapsSection({ onDone }: { onDone: () => void }) {
     <div className="menu-sec">
       <div className="menu-h">Maps</div>
       <div className="menu-grid three">
-        <button
-          className="btn"
-          onClick={() =>
-            confirmAction({ title: 'Start a new map?', body: 'A clean slate: open grass, 32×32 tiles, nobody on it. Your people step off the map and can be brought back from the Library. Save this map first if you want to keep it.', confirmLabel: 'New map', onConfirm: () => {
-              void newBlankMap();
-              onDone();
-            } })
-          }
-        >
+        <button className={`btn ${mode === 'new' ? 'on' : ''}`} onClick={() => setMode(mode === 'new' ? '' : 'new')}>
           ✚ New
         </button>
         <button className={`btn ${mode === 'save' ? 'on' : ''}`} onClick={() => setMode(mode === 'save' ? '' : 'save')}>
@@ -189,6 +184,55 @@ function MapsSection({ onDone }: { onDone: () => void }) {
           ⤒ Load
         </button>
       </div>
+      {mode === 'new' && (
+        <div className="map-new">
+          <div className="small muted">Map size</div>
+          {MAP_SIZES.map((m) => (
+            <button key={m.id} className={`row map-size ${size === m.id ? 'on' : ''}`} onClick={() => setSize(m.id)}>
+              <span className="grow">
+                <span className="name">{m.label}</span>
+                <span className="sub">{m.sub}</span>
+              </span>
+              <span className="mono small">
+                {m.w}×{m.h}
+              </span>
+            </button>
+          ))}
+          <button className={`row map-size ${size === 'custom' ? 'on' : ''}`} onClick={() => setSize('custom')}>
+            <span className="grow">
+              <span className="name">Custom</span>
+              <span className="sub">Your own width and height in tiles</span>
+            </span>
+          </button>
+          {size === 'custom' && (
+            <div className="btn-row">
+              <input className="text grow" type="number" inputMode="numeric" min={MAP_MIN} max={MAP_MAX} value={cw} onChange={(e) => setCw(Number(e.target.value))} aria-label="Width in tiles" />
+              <span className="muted">×</span>
+              <input className="text grow" type="number" inputMode="numeric" min={MAP_MIN} max={MAP_MAX} value={chh} onChange={(e) => setChh(Number(e.target.value))} aria-label="Height in tiles" />
+            </div>
+          )}
+          <button
+            className="btn primary"
+            onClick={() => {
+              const p = MAP_SIZES.find((m) => m.id === size);
+              const w = p ? p.w : Math.max(MAP_MIN, Math.min(MAP_MAX, cw || MAP_MIN));
+              const h = p ? p.h : Math.max(MAP_MIN, Math.min(MAP_MAX, chh || MAP_MIN));
+              confirmAction({
+                title: 'Start a new map?',
+                body: `A clean ${w}×${h} slate of open grass, nobody on it. Your people step off the map and can be brought back from the Library. Save this map first if you want to keep it.`,
+                confirmLabel: 'New map',
+                onConfirm: () => {
+                  void newBlankMap(w, h);
+                  setMode('');
+                  onDone();
+                },
+              });
+            }}
+          >
+            Create map
+          </button>
+        </div>
+      )}
       {mode === 'save' && (
         <form
           className="map-save"

@@ -24,7 +24,8 @@ export const BLANK_H = 288;
 export function grownOpenMap<F extends Facility>(facility: F): F {
   if (facility.site !== 'open') return facility;
   const old = facility.floors[0];
-  if (!old) return facility;
+  // Only the old fixed-size maps grow; maps made at a chosen size keep it.
+  if (!old || old.width !== 160 || old.height !== 104) return facility;
   const W = Math.max(old.width, BLANK_W);
   const H = Math.max(old.height, BLANK_H);
   if (W === old.width && H === old.height) return facility;
@@ -55,9 +56,18 @@ export function grownOpenMap<F extends Facility>(facility: F): F {
   };
 }
 
-export function blankFacility(): Facility {
-  const W = BLANK_W;
-  const H = BLANK_H;
+/** New map sizes in tiles (a person is about 1 x 2 tiles). */
+export const MAP_SIZES = [
+  { id: 'scene', label: 'Room or scene', sub: 'One room or an outdoor spot', w: 32, h: 24 },
+  { id: 'building', label: 'Building', sub: 'A building with several rooms', w: 72, h: 56 },
+  { id: 'complex', label: 'Full complex', sub: 'A whole campus', w: BLANK_W, h: BLANK_H },
+] as const;
+export const MAP_MIN = 12;
+export const MAP_MAX = 320;
+
+export function blankFacility(w: number = BLANK_W, h: number = BLANK_H): Facility {
+  const W = Math.max(MAP_MIN, Math.min(MAP_MAX, Math.round(w)));
+  const H = Math.max(MAP_MIN, Math.min(MAP_MAX, Math.round(h)));
   const tiles: number[] = new Array(W * H);
   const areas: string[] = new Array(W * H);
   for (let y = 0; y < H; y++)
