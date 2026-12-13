@@ -5,7 +5,7 @@
  */
 import type { ObjectArt } from './furniture';
 
-type RGB = [number, number, number];
+export type RGB = [number, number, number];
 const D = 32;
 
 function canvas(w: number, h: number) {
@@ -15,14 +15,14 @@ function canvas(w: number, h: number) {
   return c;
 }
 
-function hash(x: number, y: number, s = 0): number {
+export function hash(x: number, y: number, s = 0): number {
   let h = (x * 374761393 + y * 668265263 + s * 2246822519) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
 /** Smooth value noise in [0, 1]. */
-function noise(x: number, y: number, s: number): number {
+export function noise(x: number, y: number, s: number): number {
   const xi = Math.floor(x);
   const yi = Math.floor(y);
   const fx = x - xi;
@@ -36,7 +36,7 @@ function noise(x: number, y: number, s: number): number {
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 
-class Px {
+export class Px {
   readonly img: { data: Uint8ClampedArray };
   constructor(readonly w: number, readonly h: number) {
     this.img = { data: new Uint8ClampedArray(w * h * 4) };
@@ -78,7 +78,7 @@ class Px {
   }
 }
 
-const mix = (a: RGB, b: RGB, t: number): RGB => [Math.round(a[0] + (b[0] - a[0]) * t), Math.round(a[1] + (b[1] - a[1]) * t), Math.round(a[2] + (b[2] - a[2]) * t)];
+export const mix = (a: RGB, b: RGB, t: number): RGB => [Math.round(a[0] + (b[0] - a[0]) * t), Math.round(a[1] + (b[1] - a[1]) * t), Math.round(a[2] + (b[2] - a[2]) * t)];
 
 // ------------------------------------------------------------------------------------------ pond
 export function pond(wT: number, hT: number): ObjectArt {

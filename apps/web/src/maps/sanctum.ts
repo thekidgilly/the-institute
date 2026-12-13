@@ -172,8 +172,6 @@ export function sanctumFacility(): { facility: Facility; skipped: number; proble
     put('lab_screen_a', x + 19, y + 11);
     put('cyber_fan_console', x + 3, y + 9) ;
     put('cyber_fan_console', x + 17, y + 9);
-    put('crystal_blue_2', x + 8, y + 3);
-    put('crystal_blue_2', x + 14, y + 3);
   }
   {
     // Rite Chamber: the circle, the altar between obelisks, braziers and hooded figures.
@@ -244,7 +242,6 @@ export function sanctumFacility(): { facility: Facility; skipped: number; proble
     put('monitor-desk', x + 10, y + 9) || put('desk', x + 10, y + 9);
     put('equipment-rack', x, y + 9);
     put('lab_table', x + 4, y + 9);
-    put('lab_screen_a', x + 4, y) ;
     put('specimen-tank', x + 12, y + 4);
     put('specimen-tank', x + 12, y + 6);
   }

@@ -767,3 +767,6 @@ html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%
 .gj-gallery { max-height: 300px; overflow-y: auto; }
 .gj-gallery button.on { outline: 2px solid #78dcff; border-radius: 8px; }
 .gj-go { margin-top: 6px; min-height: 44px; }
+.lib-seg { margin: 4px 0 6px; } .lib-seg button { flex: 1; }
+.menu-ambient { margin-top: 6px; } .menu-ambient button { flex: 1; }
+.map-sub { font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.6; margin: 10px 2px 4px; }

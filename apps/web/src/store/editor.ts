@@ -21,9 +21,9 @@ interface EditorState {
   character: { draft: CharacterDraft; name: string } | null;
   selectedId: string | null;
   /** The room or area template being drawn, and whether it comes furnished. */
-  room: { id: string; name: string; w: number; h: number } | null;
+  room: { id: string; name: string; w: number; h: number; finish?: string } | null;
   furnish: boolean;
-  pickRoom(r: { id: string; name: string; w: number; h: number } | null): void;
+  pickRoom(r: { id: string; name: string; w: number; h: number; finish?: string } | null): void;
   setFurnish(on: boolean): void;
   /** A door tapped on the map (its settings are open). */
   doorId: string | null;

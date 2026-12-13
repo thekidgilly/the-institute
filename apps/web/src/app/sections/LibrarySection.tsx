@@ -3,11 +3,11 @@
  * person) and then tap the map where it should go. Pieces already on the map are edited by tapping
  * them on the map (ItemPanel); people by tapping them (the inspector).
  */
-import { CHARACTER_PRESETS, FLOOR_FINISHES, ROOM_TEMPLATES, displayName, type FacilityObject, type RoomTemplate } from '@institute/shared';
-import { useEffect, useMemo, useState } from 'react';
+import { CHARACTER_PRESETS, FLOOR_FINISHES, displayName, type FacilityObject } from '@institute/shared';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { catalog, GROUPS, searchCatalog, type CatalogItem } from '../../editor/catalog';
 import { paintFrontObject } from '../../game/front/furniture';
-import { finishPx, finishSwatch } from '../../game/front/finishes';
+import { finishSwatch } from '../../game/front/finishes';
 import { getScene } from '../../game/PhaserGame';
 import { useEditor } from '../../store/editor';
 import { useStore } from '../../store/store';
@@ -116,90 +116,73 @@ function Characters() {
   );
 }
 
-const tplThumbs = new Map<string, string>();
-/** A little plan of the room: its floor inside a wall ring (no ring for open-air areas). */
-function templateThumb(t: RoomTemplate): string {
-  let src = tplThumbs.get(t.id);
-  if (src) return src;
-  const c = document.createElement('canvas');
-  c.width = 64;
-  c.height = 64;
-  const g = c.getContext('2d')!;
-  g.imageSmoothingEnabled = false;
-
-  const base: Record<string, string> = { garden: '#79b752', yard: '#79b752', courtyard: '#cbc3ad' };
-  g.fillStyle = base[t.theme] ?? '#2f4868';
-  g.fillRect(0, 0, 64, 64);
-  const done = () => {
-    if (!t.outdoor) {
-      g.strokeStyle = '#c8cfd6';
-      g.lineWidth = 6;
-      g.strokeRect(3, 3, 58, 58);
-      g.fillStyle = '#9aa1a9';
-      g.fillRect(26, 58, 12, 6);
-    } else {
-      g.strokeStyle = 'rgba(100,236,226,0.8)';
-      g.setLineDash([4, 3]);
-      g.lineWidth = 2;
-      g.strokeRect(2, 2, 60, 60);
-    }
-  };
-  if (t.finish) {
-    const img = g.createImageData(64, 64);
-    for (let y = 0; y < 64; y++)
-      for (let x = 0; x < 64; x++) {
-        const p = finishPx(t.finish, x >> 1, y >> 1);
-        if (!p) continue;
-        const i = (y * 64 + x) * 4;
-        img.data[i] = p[0];
-        img.data[i + 1] = p[1];
-        img.data[i + 2] = p[2];
-        img.data[i + 3] = 255;
-      }
-    g.putImageData(img, 0, 0);
-  }
-  done();
-  src = c.toDataURL();
-  tplThumbs.set(t.id, src);
+const swatches = new Map<string, string>();
+const swatch = (id: string) => {
+  let src = swatches.get(id);
+  if (!src) swatches.set(id, (src = finishSwatch(id)));
   return src;
-}
+};
 
-function Build() {
+/**
+ * Rooms: pick a floor and drag out a room (just the floor, the standard wall and a door); or
+ * relay a floor; build or open walls; add doors and windows. Furniture comes from the other tabs,
+ * and the ready-made scenes are under Maps → Load.
+ */
+function Rooms({ tile, windows }: { tile: (it: CatalogItem) => ReactNode; windows: CatalogItem[] }) {
   const setTool = useEditor((s) => s.setTool);
   const pickRoom = useEditor((s) => s.pickRoom);
-  const groups: RoomTemplate['group'][] = ['Ceremony', 'Outdoor areas', 'Rooms'];
+  const pickFinish = useEditor((s) => s.pickFinish);
+  const [mode, setMode] = useState<'room' | 'floor'>('room');
   return (
     <>
-      <p className="small muted">Pick a room or area, then drag across open ground to draw it (or tap to drop it at its usual size). It comes with walls, a door and its furniture.</p>
-      {groups.map((grp) => (
-        <div key={grp}>
-          <div className="lib-sub">{grp}</div>
-          <div className="lib-grid tpl">
-            {ROOM_TEMPLATES.filter((t) => t.group === grp).map((t) => (
-              <button
-                key={t.id}
-                className="lib-item tpl"
-                title={t.blurb}
-                onClick={() => {
-                  pickRoom({ id: t.id, name: t.name, w: t.size.w, h: t.size.h });
-                  closeLibrary();
-                }}
-              >
-                <img src={templateThumb(t)} alt="" />
-                <span>{t.name}</span>
-                <small>{t.blurb}</small>
-              </button>
-            ))}
-          </div>
-        </div>
-      ))}
-      <div className="lib-sub">Walls and doors</div>
+      <div className="seg lib-seg">
+        <button className={mode === 'room' ? 'on' : ''} onClick={() => setMode('room')}>
+          New room
+        </button>
+        <button className={mode === 'floor' ? 'on' : ''} onClick={() => setMode('floor')}>
+          Change a floor
+        </button>
+      </div>
+      <p className="small muted">
+        {mode === 'room'
+          ? 'Pick the floor, then drag across open ground. You get the floor, the walls and a door: nothing else. Furnish it from the other tabs.'
+          : 'Pick a floor, then tap or drag over floor tiles. After the first tile, Apply to entire room lays it across that whole room.'}
+      </p>
+      <div className="lib-grid">
+        {FLOOR_FINISHES.map((f) => (
+          <button
+            key={f.id}
+            className="lib-item"
+            title={f.note}
+            onClick={() => {
+              if (mode === 'room') pickRoom({ id: 'empty', name: f.name, w: 8, h: 7, finish: f.id });
+              else pickFinish({ id: f.id, name: f.name, whole: false });
+              closeLibrary();
+            }}
+          >
+            <img src={swatch(f.id)} alt="" style={{ imageRendering: 'pixelated' }} />
+            <span>{f.name}</span>
+          </button>
+        ))}
+        {mode === 'floor' && (
+          <button
+            className="lib-item"
+            onClick={() => {
+              pickFinish({ id: '', name: 'Original floor', whole: false });
+              closeLibrary();
+            }}
+          >
+            <span style={{ fontSize: 26 }}>↺</span>
+            <span>Original floor</span>
+          </button>
+        )}
+      </div>
+      <div className="lib-sub">Walls</div>
       <div className="lib-grid">
         {(
           [
             ['wall', '▦', 'Build wall'],
-            ['floor', '▢', 'Open wall'],
-            ['door', '🚪', 'Add door'],
+            ['floor', '▢', 'Open a wall'],
           ] as const
         ).map(([tool, icon, label]) => (
           <button
@@ -215,45 +198,19 @@ function Build() {
           </button>
         ))}
       </div>
-    </>
-  );
-}
-
-const swatches = new Map<string, string>();
-function Flooring() {
-  const pickFinish = useEditor((s) => s.pickFinish);
-  return (
-    <>
-      <p className="small muted">Pick a floor, then tap or drag over floor tiles. After the first tile, Apply to entire room lays it across that whole room.</p>
+      <div className="lib-sub">Doors and windows</div>
       <div className="lib-grid">
-        {FLOOR_FINISHES.map((f) => {
-          let src = swatches.get(f.id);
-          if (!src) swatches.set(f.id, (src = finishSwatch(f.id)));
-          return (
-            <button
-              key={f.id}
-              className="lib-item"
-              title={f.note}
-              onClick={() => {
-                pickFinish({ id: f.id, name: f.name, whole: false });
-                closeLibrary();
-              }}
-            >
-              <img src={src} alt="" style={{ imageRendering: 'pixelated' }} />
-              <span>{f.name}</span>
-            </button>
-          );
-        })}
         <button
           className="lib-item"
           onClick={() => {
-            pickFinish({ id: '', name: 'Original floor', whole: false });
+            setTool('door');
             closeLibrary();
           }}
         >
-          <span style={{ fontSize: 26 }}>↺</span>
-          <span>Original floor</span>
+          <span style={{ fontSize: 26 }}>🚪</span>
+          <span>Add a door</span>
         </button>
+        {windows.map(tile)}
       </div>
     </>
   );
@@ -277,8 +234,7 @@ function writeHidden(ids: string[]): void {
 
 const TOP: { id: string; icon: string }[] = [
   { id: 'Characters', icon: '☺' },
-  { id: 'Build', icon: '⌗' },
-  { id: 'Floors', icon: '▦' },
+  { id: 'Rooms', icon: '⌗' },
   ...GROUPS.map((g) => ({ id: g.id, icon: g.icon })),
 ];
 
@@ -354,10 +310,8 @@ export function LibrarySection() {
         </div>
       ) : tab === 'Characters' ? (
         <Characters />
-      ) : tab === 'Build' ? (
-        <Build />
-      ) : tab === 'Floors' ? (
-        <Flooring />
+      ) : tab === 'Rooms' ? (
+        <Rooms tile={tile} windows={items.filter((i) => i.category === 'Doors & windows')} />
       ) : group ? (
         group.id === 'Effects' ? (
           [...new Set(items.filter((i) => i.category === 'Special effects').map((i) => i.group ?? ''))].map((g) => {

@@ -16,7 +16,7 @@ describe('map editing', () => {
     let spot: { x: number; y: number } | null = null;
     for (let yy = lecture.bounds.y + 2; yy < lecture.bounds.y + lecture.bounds.h - 2 && !spot; yy++)
       for (let xx = lecture.bounds.x + 1; xx < lecture.bounds.x + lecture.bounds.w - 3 && !spot; xx++)
-        if (!placementProblem(sim.world.facility, { type: 'altar', x: xx, y: yy, w: 3, h: 2 }) && ![0, 1, 2].some((dx) => [0, 1].some((dy) => sim.occupancy.has(sim.grid.idx(xx + dx, yy + dy))))) spot = { x: xx, y: yy };
+        if (!placementProblem(sim.world.facility, { type: 'altar', x: xx, y: yy, w: 3, h: 2 }) && [0, 1, 2].every((dx) => [0, 1].every((dy) => sim.grid.cost[sim.grid.idx(xx + dx, yy + dy)] > 0)) && ![0, 1, 2].some((dx) => [0, 1].some((dy) => sim.occupancy.has(sim.grid.idx(xx + dx, yy + dy))))) spot = { x: xx, y: yy };
     expect(spot).not.toBeNull();
     void x;
     void y;
@@ -29,9 +29,10 @@ describe('map editing', () => {
     expect(sim.grid.cost[sim.grid.idx(altar.x, altar.y)]).toBe(0);
     expect(sim.world.facility.edited).toBe(true);
 
-    // Overlapping another solid piece is refused.
-    const clash = sim.apply({ type: 'editFacility', edit: { op: 'add', object: { type: 'lectern', x: altar.x + 1, y: altar.y, w: 1, h: 1 } } });
-    expect(clash.ok).toBe(false);
+    // Pieces may overlap (clusters of trees, a lamp on a desk); undo takes the extra one off again.
+    const stacked = sim.apply({ type: 'editFacility', edit: { op: 'add', object: { type: 'lectern', x: altar.x + 1, y: altar.y, w: 1, h: 1 } } });
+    expect(stacked.ok).toBe(true);
+    expect(sim.apply({ type: 'undo' }).ok).toBe(true);
 
     const undo = sim.apply({ type: 'undo' });
     expect(undo.ok).toBe(true);

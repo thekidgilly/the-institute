@@ -256,7 +256,7 @@ export class MapEditor {
     if (st.tool === 'place' && st.item) {
       const it = st.item;
       const p = this.placeAt(tx, ty, it.w, it.h);
-      void this.send({ op: 'add', object: { type: it.type, x: p.x, y: p.y, w: it.w, h: it.h, variant: it.variant, sprite: it.sprite, label: it.licensed || it.type === 'fx' || it.type === 'grounds' ? it.name : undefined, ...(it.blocking ? { blocking: true } : {}) } }).then((ok) => {
+      void this.send({ op: 'add', object: { type: it.type, x: p.x, y: p.y, w: it.w, h: it.h, variant: it.variant, sprite: it.sprite, label: it.licensed || it.type === 'fx' || it.type === 'grounds' ? it.name : undefined, ...(it.blocking !== undefined ? { blocking: it.blocking } : {}) } }).then((ok) => {
         if (ok) useEditor.getState().cancel();
       });
       return true;
@@ -311,7 +311,7 @@ export class MapEditor {
     if (this.roomCheck.key === key) return this.roomCheck.why;
     let why: string | null = null;
     try {
-      applyFacilityEdit(f, { op: 'buildRoom', template: st.room!.id, ...rect, furnish: false });
+      applyFacilityEdit(f, { op: 'buildRoom', template: st.room!.id, ...rect, furnish: false, finish: st.room!.finish });
     } catch (err) {
       why = (err as Error).message;
     }
@@ -330,7 +330,7 @@ export class MapEditor {
       return;
     }
     const before = new Set(f.rooms.map((r) => r.id));
-    const r = await useStore.getState().run({ type: 'editFacility', edit: { op: 'buildRoom', template: st.room.id, ...rect, furnish: st.furnish } });
+    const r = await useStore.getState().run({ type: 'editFacility', edit: { op: 'buildRoom', template: st.room.id, ...rect, furnish: false, finish: st.room.finish } });
     if (!r.ok) return;
     tick(18);
     useEditor.getState().cancel();

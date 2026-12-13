@@ -4,6 +4,7 @@
  */
 import { useShare } from '../share/store';
 import { sanctumFacility } from '../maps/sanctum';
+import { SCENES } from '../maps/scenes';
 import { startSharing, stopSharing } from '../share/host';
 import { roomLink } from '../share/wire';
 import { formatSimTime, MAP_MAX, MAP_MIN, MAP_SIZES } from '@institute/shared';
@@ -100,6 +101,7 @@ export function MapMenu() {
                 <span className="menu-clock-sub">{isNight(minutes) ? 'Night in the facility' : 'Day in the facility'}</span>
               </span>
             </div>
+            <AmbientChips />
           </div>
 
           <div className="menu-sec">
@@ -211,6 +213,27 @@ function ShareSection() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** This map's light: follow the clock, or stay day, dusk or night (scenes set their own). */
+function AmbientChips() {
+  const ambient = useStore((s) => s.world?.facility.ambient ?? null);
+  const run = useStore((s) => s.run);
+  const opts: [string, 'day' | 'dusk' | 'night' | null][] = [
+    ['Clock', null],
+    ['Day', 'day'],
+    ['Dusk', 'dusk'],
+    ['Night', 'night'],
+  ];
+  return (
+    <div className="seg menu-ambient" role="group" aria-label="Light on this map">
+      {opts.map(([label, v]) => (
+        <button key={label} className={ambient === v ? 'on' : ''} onClick={() => void run({ type: 'editFacility', edit: { op: 'setAmbient', ambient: v } })}>
+          {label}
+        </button>
+      ))}
     </div>
   );
 }
@@ -338,6 +361,27 @@ function MapsSection({ onDone }: { onDone: () => void }) {
             </span>
             <span className="chev">›</span>
           </button>
+          <div className="map-sub">Scenes</div>
+          {SCENES.map((sc) => (
+            <button
+              key={sc.id}
+              className="map-row"
+              onClick={() =>
+                ask(`Load ${sc.name}?`, `A ready-made scene (${sc.sub.toLowerCase()}). It opens as its own map; every piece can be edited.`, 'Load', () => {
+                  const { facility } = sc.build();
+                  void loadMap(facility, sc.name);
+                  onDone();
+                })
+              }
+            >
+              <span className="grow">
+                <b>{sc.name}</b>
+                <small>{sc.sub}</small>
+              </span>
+              <span className="chev">›</span>
+            </button>
+          ))}
+          <div className="map-sub">Your maps</div>
           {maps.map((m) => (
             <div key={m.id} className="map-row">
               <button

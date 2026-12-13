@@ -594,3 +594,18 @@ AI providers (5), surveillance (6), experiments (7), archive search and export (
 - Zoom: with the map editor unlocked the view can pull back past the map's edge to see the whole map; locked,
   it stops at the green edge as before.
 - Room ids from buildRoom no longer collide when several rooms are built in the same millisecond.
+
+## 2026-12-12 — Rooms tab, one wall style, scenes, overlapping pieces
+
+- Library: the Build and Floors tabs became one Rooms tab: pick a floor and drag out a room (just that floor, the
+  standard wall and a door), or change a floor; build/open walls; doors and the window pieces (new
+  "Doors & windows" category). Room templates left the Library. Tabs merged: Characters · Rooms · Furniture
+  (incl. kitchen) · Tech & security · Ceremony · Decor · Outdoors · Effects.
+- One wall style for every room (open-air areas keep their hedges).
+- Pieces may stand together or overlap (tree clusters); trees, shrubs, ferns and flowers are walk-through.
+- Per-map light: `Facility.ambient` (day / dusk / night, or the clock) via edit `setAmbient`; menu chips
+  Clock · Day · Dusk · Night under the clock. Night maps get a moonlit floor.
+- Scenes (Maps → Load → Scenes), built with `apps/web/src/maps/builder.ts`: 1. Bonfire rite (night forest
+  clearing). Nine more to follow once Mike approves the look.
+- New 32 px pieces (`game/front/scenery.ts`): log bench, standing torch, glowing mushrooms, ferns, fallen log,
+  owl totem, ritual drum, cauldron, stepping stones; with night lights where they glow.

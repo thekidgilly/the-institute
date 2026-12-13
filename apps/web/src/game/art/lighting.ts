@@ -196,7 +196,9 @@ export class FacilityLighting {
     const blackout = events.some((e) => e.kind === 'blackout');
     const flicker = events.some((e) => e.kind === 'power-flicker');
     const alarm = events.some((e) => e.kind === 'alarm' || e.kind === 'lockdown');
-    const hour = (((input.simMinutes % 1440) + 1440) % 1440) / 60;
+    // Scenes can keep their own light: always day, dusk or night.
+    const amb0 = this.facility.ambient;
+    const hour = amb0 === 'night' ? 1 : amb0 === 'dusk' ? 19.4 : amb0 === 'day' ? 13 : (((input.simMinutes % 1440) + 1440) % 1440) / 60;
     const night = hour < 6 || hour >= 22.5;
     const sky = skyAt(hour);
     const daylight = sky.daylight;
@@ -208,7 +210,7 @@ export class FacilityLighting {
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
     // An open map has no lamps until you build them: keep a bright moon over it at night.
-    const moon = this.facility.site === 'open' ? [118, 128, 158] : [0, 0, 0];
+    const moon = amb0 === 'night' ? [70, 80, 122] : this.facility.site === 'open' ? [118, 128, 158] : [0, 0, 0];
     ctx.fillStyle = `rgb(${Math.max(sky.rgb[0], moon[0]) | 0},${Math.max(sky.rgb[1], moon[1]) | 0},${Math.max(sky.rgb[2], moon[2]) | 0})`;
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
 

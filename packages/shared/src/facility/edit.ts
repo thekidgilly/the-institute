@@ -53,11 +53,12 @@ export type FacilityEdit =
   /** Swap in a whole map (new blank map, loading a saved one; undo swaps back). */
   | { op: 'replace'; facility: Facility; label?: string }
   /** Draw a room or outdoor area from a template over open ground (outer rect, walls included). */
-  | { op: 'buildRoom'; template: string; x: number; y: number; w: number; h: number; name?: string; furnish?: boolean }
+  | { op: 'buildRoom'; template: string; x: number; y: number; w: number; h: number; name?: string; furnish?: boolean; finish?: string }
   /** Take a room down: back to the open ground around it (its furniture stays where it is). */
   | { op: 'removeRoom'; id: ID }
   /** Change a piece's settings (a special effect's timing, its label). */
-  | { op: 'setObject'; id: ID; patch: { fx?: FxSettings | null; label?: string | null } };
+  | { op: 'setObject'; id: ID; patch: { fx?: FxSettings | null; label?: string | null } }
+  | { op: 'setAmbient'; ambient: 'day' | 'dusk' | 'night' | null };
 
 export interface EditResult {
   facility: Facility;
@@ -77,7 +78,7 @@ export const FLAT_OBJECT_TYPES = new Set<FacilityObjectType>(['rug', 'drain', 'r
 export const FLAT_PROPS = new Set(['st_circle', 'st_circle_ruin', 'sh_toxic', 'mn_rug', 'wb_348', 'wb_350', 'wb_351', 'wb_353', 'wb_354', 'wb_355', 'wb_356', 'wb_357', 'wb_358', 'wb_361', 'wbf_114', 'wbf_192']);
 
 /** Grounds pieces seen from above, lying flat (roofs, pads, courts, beds). */
-export const FLAT_GROUNDS = new Set(['g:helipad', 'g:canopy', 'g:planter', 'g:marker', 'g:jetty', 'g:court', 'g:annex', 'g:utility', 'g:greenhouse', 'g:mast']);
+export const FLAT_GROUNDS = new Set(['g:helipad', 'g:canopy', 'g:planter', 'g:marker', 'g:jetty', 'g:court', 'g:annex', 'g:utility', 'g:greenhouse', 'g:mast', 'g:stones']);
 
 export function isFlatObject(o: { type: FacilityObjectType; sprite?: string }): boolean {
   return FLAT_OBJECT_TYPES.has(o.type) || (o.type === 'prop' && FLAT_PROPS.has(o.sprite ?? '')) || (o.type === 'grounds' && FLAT_GROUNDS.has(o.sprite ?? ''));
@@ -227,11 +228,8 @@ function groundsProblem(facility: Facility, o: { type: FacilityObjectType; x: nu
   const g = GROUNDS_RECT;
   if (o.x < g.x || o.y < g.y || o.x + o.w > g.x + g.w || o.y + o.h > g.y + g.h) return 'Outside the perimeter fence';
   for (let y = o.y; y < o.y + o.h; y++) for (let x = o.x; x < o.x + o.w; x++) if (!onGrounds(floor, x, y)) return 'Keep it outside, or inside one room';
-  if (isFlatObject(o)) return null;
-  for (const other of facility.objects) {
-    if (other.id === ignoreId || other.roomId !== GROUNDS || isFlatObject(other)) continue;
-    if (o.x < other.x + other.w && o.x + o.w > other.x && o.y < other.y + other.h && o.y + o.h > other.y) return `Overlaps the ${other.label ?? label(other.type)}`;
-  }
+  // Pieces may stand together or overlap (clusters of trees).
+  void ignoreId;
   return null;
 }
 
@@ -255,10 +253,7 @@ export function placementProblem(facility: Facility, o: { type: FacilityObjectTy
   const flat = isFlatObject(o);
   const blocking = o.blocking ?? !flat;
   if (flat) return null;
-  for (const other of facility.objects) {
-    if (other.id === ignoreId || isFlatObject(other)) continue;
-    if (o.x < other.x + other.w && o.x + o.w > other.x && o.y < other.y + other.h && o.y + o.h > other.y) return `Overlaps the ${other.label ?? label(other.type)}`;
-  }
+  // Pieces may stand together or overlap (clusters of trees, a lamp on a desk).
   if (!blocking) return null;
   // Keep the tile on each side of every door free, so doors stay usable.
   for (const d of facility.doors)
@@ -400,6 +395,13 @@ export function applyFacilityEdit(facility: Facility, e: FacilityEdit): EditResu
         object: next,
         tiles: [],
       };
+    }
+    case 'setAmbient': {
+      const was = facility.ambient ?? null;
+      const nf: Facility = { ...facility, rev: (facility.rev ?? 0) + 1, edited: true };
+      if (e.ambient) nf.ambient = e.ambient;
+      else delete nf.ambient;
+      return { facility: nf, inverse: { op: 'setAmbient', ambient: was }, summary: e.ambient ? `The map stays ${e.ambient}` : 'The map follows the clock', tiles: [] };
     }
     case 'initGrounds': {
       if (facility.groundsInit) fail('The grounds are already set up');
@@ -573,7 +575,7 @@ function buildRoom(facility: Facility, e: Extract<FacilityEdit, { op: 'buildRoom
       const edge = !outdoor && (tx === x || ty === y || tx === x + w - 1 || ty === y + h - 1);
       tiles[i] = edge ? TILE.WALL : TILE.FLOOR;
       areas[i] = edge ? '' : id;
-      fin[i] = edge ? '' : (tpl.finish ?? '');
+      fin[i] = edge ? '' : (e.finish ?? tpl.finish ?? '');
     }
   const doors = [...facility.doors];
   if (!outdoor) {

@@ -337,7 +337,7 @@ export class FacilityScene extends Phaser.Scene {
     const lights = f.objects.map((o) => objectLights(o).map((l) => `${l.x},${l.y},${l.radius}`).join(';')).filter(Boolean).join('|');
     const finish = (fl.finish ?? []).map((x, i) => (x ? `${i}=${x}` : '')).filter(Boolean).join(',');
     const rooms = f.rooms.map((r) => `${r.code}/${r.name}/${r.lighting ? JSON.stringify(r.lighting) : ''}`).join('|');
-    return `${f.groundsInit ?? 0}:${h}:${f.doors.map((d) => d.id + d.kind + d.tiles.map((t) => `${t.x},${t.y}`).join('.')).join('|')}:${lights}:${finish}:${rooms}`;
+    return `${f.ambient ?? ''}:${f.groundsInit ?? 0}:${h}:${f.doors.map((d) => d.id + d.kind + d.tiles.map((t) => `${t.x},${t.y}`).join('.')).join('|')}:${lights}:${finish}:${rooms}`;
   }
 
   private clearObjects(): void {

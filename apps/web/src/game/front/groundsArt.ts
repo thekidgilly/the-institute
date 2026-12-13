@@ -11,6 +11,7 @@ import { BROADLEAF, bushes, licensedCar, makeBroadleaf, makeCar, rocks } from '.
 import { sprite, tinted } from '../licensed';
 import type { ObjectArt } from './furniture';
 import { firePit, owl, pond } from './landmarks';
+import { cauldron, drum, fallenLog, fern, logBench, shrooms, steppingStones, torch, totem } from './scenery';
 
 const T = 16;
 
@@ -390,6 +391,24 @@ export function paintGroundPiece(o: FacilityObject): ObjectArt {
       return owl();
     case 'firepit':
       return firePit();
+    case 'logbench':
+      return logBench();
+    case 'torch':
+      return torch();
+    case 'shrooms':
+      return shrooms();
+    case 'fern':
+      return fern(Number(a) || 0);
+    case 'deadlog':
+      return fallenLog();
+    case 'totem':
+      return totem();
+    case 'drum':
+      return drum();
+    case 'cauldron':
+      return cauldron();
+    case 'stones':
+      return steppingStones();
     case 'limo':
       return limo();
     case 'car':
@@ -429,6 +448,14 @@ export function groundLights(o: FacilityObject): { x: number; y: number; radius:
       return [{ x: o.x + 2, y: o.y - 4.5, radius: 3.2, color: 0xffa838, intensity: 0.55 }];
     case 'firepit':
       return [{ x: o.x + 1, y: o.y + 1, radius: 7, color: 0xff8a2a, intensity: 1, flicker: 0.18 }];
+    case 'torch':
+      return [{ x: o.x + 0.5, y: o.y - 1, radius: 4.2, color: 0xffa040, intensity: 0.9, flicker: 0.14 }];
+    case 'shrooms':
+      return [{ x: o.x + 0.5, y: o.y + 0.5, radius: 2.2, color: 0x5ff0e0, intensity: 0.55 }];
+    case 'totem':
+      return [{ x: o.x + 0.5, y: o.y - 2.5, radius: 2, color: 0xffb040, intensity: 0.45 }];
+    case 'cauldron':
+      return [{ x: o.x + 0.5, y: o.y + 0.3, radius: 3, color: 0x7dff7a, intensity: 0.6, flicker: 0.08 }];
     case 'booth':
       return [{ x: o.x + 1, y: o.y + 1.5, radius: 3.4, color: 0xffd8a0, intensity: 0.75 }];
     case 'canopy':

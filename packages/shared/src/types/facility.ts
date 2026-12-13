@@ -322,6 +322,8 @@ export interface Facility {
   site?: 'campus' | 'open';
   /** The grounds outside the building have been turned into editable pieces. */
   groundsInit?: number;
+  /** Light on this map: undefined follows the clock; scenes can stay day, dusk or night. */
+  ambient?: 'day' | 'dusk' | 'night';
   /** Version of the licensed-art pieces placed into the facility (facility/extras.ts). */
   extras?: number;
 }

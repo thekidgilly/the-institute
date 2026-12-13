@@ -184,27 +184,29 @@ interface FaceStyle {
 /** The building's outside wall, seen from a courtyard or yard. */
 const EXTERIOR_FACE: FaceStyle = { face: '#c3c9cf', seam: '#949ca6', lower: '#5d6774', lowerH: 4, kind: 'panel' };
 
+/** One wall style for every room (Mike: a single standard wall; open-air areas keep their hedges). */
+const STD_FACE: FaceStyle = { face: '#c8cfd6', seam: '#8e98a4', lower: '#2f405a', lowerH: 4, stripe: '#5fd6ff', kind: 'panel' };
 const FACE: Record<RoomTheme, FaceStyle> = {
-  security: { face: '#c8cfd6', seam: '#8e98a4', lower: '#2f405a', lowerH: 4, stripe: '#e8b838', kind: 'panel' },
-  command: { face: '#c8cfd6', seam: '#8e98a4', lower: '#2f405a', lowerH: 4, stripe: '#5fd6ff', kind: 'panel' },
-  observation: { face: '#c8cfd6', seam: '#8e98a4', lower: '#2f405a', lowerH: 4, stripe: '#5fd6ff', kind: 'panel' },
-  interview: { face: '#c8cfd6', seam: '#8e98a4', lower: '#2f405a', lowerH: 4, stripe: '#e8b838', kind: 'panel' },
-  'memory-lab': { face: '#c8cfd6', seam: '#8e98a4', lower: '#2f405a', lowerH: 4, stripe: '#5fd6ff', kind: 'panel' },
-  'simulation-lab': { face: '#c8cfd6', seam: '#8e98a4', lower: '#2f405a', lowerH: 4, stripe: '#5fd6ff', kind: 'panel' },
-  isolation: { face: '#e6e0cc', kind: 'padded' },
-  medical: { face: '#c8cfd6', seam: '#8e98a4', lower: '#2f405a', lowerH: 4, stripe: '#7ee0c8', kind: 'panel' },
-  residential: { face: '#c8cfd6', seam: '#8e98a4', lower: '#2f405a', lowerH: 4, stripe: '#5fd6ff', kind: 'panel' },
-  cafeteria: { face: '#c8cfd6', seam: '#8e98a4', lower: '#2f405a', lowerH: 4, stripe: '#5fd6ff', kind: 'panel' },
-  archive: { face: '#c8cfd6', seam: '#8e98a4', lower: '#2f405a', lowerH: 4, stripe: '#e8b838', kind: 'panel' },
-  hallway: { face: '#c8cfd6', seam: '#8e98a4', lower: '#2f405a', lowerH: 4, stripe: '#5a95c8', kind: 'panel' },
+  security: STD_FACE,
+  command: STD_FACE,
+  observation: STD_FACE,
+  interview: STD_FACE,
+  'memory-lab': STD_FACE,
+  'simulation-lab': STD_FACE,
+  isolation: STD_FACE,
+  medical: STD_FACE,
+  residential: STD_FACE,
+  cafeteria: STD_FACE,
+  archive: STD_FACE,
+  hallway: STD_FACE,
   courtyard: { face: '#5e9e3e', kind: 'hedge' },
   yard: { face: '#5e9e3e', kind: 'hedge' },
   garden: { face: '#5e9e3e', kind: 'hedge' },
-  lecture: { face: '#c8cfd6', seam: '#8e98a4', lower: '#2f405a', lowerH: 4, stripe: '#d9534a', kind: 'panel' },
-  library: { face: '#c8cfd6', seam: '#8e98a4', lower: '#2f405a', lowerH: 4, stripe: '#5fd6ff', kind: 'panel' },
-  training: { face: '#c8cfd6', seam: '#8e98a4', lower: '#2f405a', lowerH: 4, stripe: '#e8b838', kind: 'panel' },
-  experiment: { face: '#c8cfd6', seam: '#8e98a4', lower: '#2f405a', lowerH: 4, stripe: '#5fd6ff', kind: 'panel' },
-  quarters: { face: '#c8cfd6', seam: '#8e98a4', lower: '#2f405a', lowerH: 4, stripe: '#d9534a', kind: 'panel' },
+  lecture: STD_FACE,
+  library: STD_FACE,
+  training: STD_FACE,
+  experiment: STD_FACE,
+  quarters: STD_FACE,
 };
 
 /** Wall tops: light grey panel coping, as in the reference room. */

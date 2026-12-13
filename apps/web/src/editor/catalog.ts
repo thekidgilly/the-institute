@@ -28,7 +28,8 @@ export type CatalogCategory =
   | 'Living room'
   | 'Grounds & buildings'
   | 'Kitchen'
-  | 'Vehicles';
+  | 'Vehicles'
+  | 'Doors & windows';
 
 export const CATEGORIES: CatalogCategory[] = [
   'Command & monitors',
@@ -49,6 +50,7 @@ export const CATEGORIES: CatalogCategory[] = [
   'Living room',
   'Grounds & buildings',
   'Vehicles',
+  'Doors & windows',
 ];
 
 export interface CatalogItem {
@@ -241,15 +243,15 @@ const LICENSED: CatalogItem[] = [
   L('mn_side_b', 'Side table (round)', 'Living room', 1, 1),
   L('sh_cot_b', 'Camp cot (made)', 'Beds', 2, 3),
   // World Build environment pack (Anokolisa).
-  L('wb_2', 'Narrow window', 'Decor & plants', 1, 1),
-  L('wb_4', 'Double window', 'Decor & plants', 2, 1),
-  L('wb_6', 'Arched window', 'Decor & plants', 1, 1),
-  L('wb_9', 'Small window', 'Decor & plants', 1, 1),
-  L('wb_10', 'Wide window', 'Decor & plants', 2, 1),
-  L('wb_11', 'Gothic window', 'Decor & plants', 1, 1),
-  L('wb_13', 'Long window', 'Decor & plants', 2, 1),
-  L('wb_16', 'Shuttered window', 'Decor & plants', 2, 1),
-  L('wb_19', 'Ornate window', 'Decor & plants', 2, 1),
+  L('wb_2', 'Narrow window', 'Doors & windows', 1, 1),
+  L('wb_4', 'Double window', 'Doors & windows', 2, 1),
+  L('wb_6', 'Arched window', 'Doors & windows', 1, 1),
+  L('wb_9', 'Small window', 'Doors & windows', 1, 1),
+  L('wb_10', 'Wide window', 'Doors & windows', 2, 1),
+  L('wb_11', 'Gothic window', 'Doors & windows', 1, 1),
+  L('wb_13', 'Long window', 'Doors & windows', 2, 1),
+  L('wb_16', 'Shuttered window', 'Doors & windows', 2, 1),
+  L('wb_19', 'Ornate window', 'Doors & windows', 2, 1),
   L('wb_26', 'Closed shutters', 'Decor & plants', 2, 1),
   L('wb_34', 'Archway', 'Decor & plants', 2, 1),
   L('wb_35', 'Ornate archway', 'Decor & plants', 2, 1),
@@ -625,6 +627,16 @@ const GROUNDS_ITEMS: CatalogItem[] = [
   { ...G('pond', 'Large pond', 28, 12, 'Outdoors', 'water lake lily'), id: 'grounds-pond-large', blocking: true },
   { ...G('owl', 'Great owl statue', 4, 2, 'Rituals', 'statue stone giant monument'), blocking: true },
   { ...G('firepit', 'Bonfire pit', 2, 2, 'Rituals', 'fire camp ritual stones'), blocking: true },
+  G('torch', 'Standing torch', 1, 1, 'Lighting', 'fire flame tiki outside ritual'),
+  G('logbench', 'Log bench', 3, 1, 'Outdoors', 'seat wood camp'),
+  G('deadlog', 'Fallen log', 3, 1, 'Outdoors', 'wood forest moss'),
+  { ...G('shrooms', 'Glowing mushrooms', 1, 1, 'Outdoors', 'fungi glow cave forest night'), blocking: false },
+  { ...G('fern:0', 'Fern', 1, 1, 'Outdoors', 'plant forest bush'), blocking: false },
+  { ...G('fern:1', 'Fern (wide)', 1, 1, 'Outdoors', 'plant forest bush'), blocking: false },
+  G('totem', 'Owl totem', 1, 1, 'Rituals', 'carved pole wood owl'),
+  G('drum', 'Ritual drum', 1, 1, 'Rituals', 'music drum'),
+  G('cauldron', 'Cauldron', 1, 1, 'Rituals', 'pot potion brew fire'),
+  { ...G('stones', 'Stepping stones', 2, 2, 'Outdoors', 'path flagstone'), blocking: false },
   G('planter', 'Planter bed', 2, 2, 'Outdoors', 'flowers garden'),
   G('marker', 'Granite marker', 4, 1, 'Outdoors', 'monument stone plaque'),
   G('jetty', 'Timber jetty', 2, 1, 'Outdoors', 'dock pier'),
@@ -645,10 +657,8 @@ const GROUNDS_ITEMS: CatalogItem[] = [
 
 /** Top-level Library tabs: each holds a few categories, shown as headed sections. */
 export const GROUPS: { id: string; icon: string; categories: CatalogCategory[] }[] = [
-  { id: 'Furniture', icon: '▤', categories: ['Office', 'Seating', 'Beds', 'Living room', 'Storage'] },
-  { id: 'Kitchen', icon: '⌂', categories: ['Kitchen'] },
-  { id: 'Tech & lab', icon: '◫', categories: ['Command & monitors', 'Lab equipment', 'Medical'] },
-  { id: 'Security', icon: '⛨', categories: ['Secret base & security'] },
+  { id: 'Furniture', icon: '▤', categories: ['Office', 'Seating', 'Beds', 'Living room', 'Storage', 'Kitchen'] },
+  { id: 'Tech & security', icon: '◫', categories: ['Command & monitors', 'Lab equipment', 'Medical', 'Secret base & security'] },
   { id: 'Ceremony', icon: '△', categories: ['Speeches & ceremony', 'Rituals'] },
   { id: 'Decor', icon: '✦', categories: ['Decor & plants', 'Lighting'] },
   { id: 'Outdoors', icon: '♣', categories: ['Grounds & buildings', 'Outdoors', 'Vehicles'] },
@@ -688,6 +698,10 @@ function fitFootprint(i: CatalogItem): CatalogItem {
 /** Names fixed after the size check. */
 const RENAME: Record<string, string> = { 'lic-wb_42': 'Low bench', 'lic-wb_42w': 'Low bench (wood)', 'lic-wb_343': 'Upholstered bench', 'lic-wb_343w': 'Upholstered bench (wood)' };
 
+/** Trees, shrubs and flowers: people walk through them, so clusters never block a path. */
+const FOLIAGE = /^(g:(tree|broad|bush)|tree_|wbt_|wbf_\d)|^tree$|^plant$/;
+const walkThrough = (it: CatalogItem): CatalogItem => (it.blocking === undefined && (FOLIAGE.test(it.sprite ?? '') || FOLIAGE.test(it.type)) ? { ...it, blocking: false } : it);
+
 export function catalog(): CatalogItem[] {
   const lic = hasLicensed();
   // Licensed trees and cars need the atlas; without it their painted versions stand in.
@@ -703,7 +717,7 @@ export function catalog(): CatalogItem[] {
     tags: `effect animated animation ${e.group}`,
     group: e.group,
   }));
-  return [...PAINTED, ...grounds, ...(lic ? LICENSED.filter((i) => sprite(i.sprite!)).map((i) => fitFootprint(RENAME[i.id] ? { ...i, name: RENAME[i.id], category: 'Seating' } : i)) : []), ...fx].map(recategorise);
+  return [...PAINTED, ...grounds, ...(lic ? LICENSED.filter((i) => sprite(i.sprite!)).map((i) => fitFootprint(RENAME[i.id] ? { ...i, name: RENAME[i.id], category: 'Seating' } : i)) : []), ...fx].map(recategorise).map(walkThrough);
 }
 
 export function searchCatalog(items: CatalogItem[], q: string, category: CatalogCategory | 'All'): CatalogItem[] {
