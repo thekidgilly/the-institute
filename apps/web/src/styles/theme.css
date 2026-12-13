@@ -740,3 +740,30 @@ html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%
 .map-new .map-size .name { display: block; }
 .map-new .map-size .sub { display: block; font-size: 11px; opacity: 0.65; }
 .map-new .btn-row .text { width: 0; min-width: 0; }
+
+/* Meeting rooms */
+.share-box { display: flex; flex-direction: column; gap: 6px; }
+.share-box .text { width: 100%; font-size: 11px; }
+.btn.wide { width: 100%; }
+.app.guest { grid-template-rows: 1fr !important; grid-template-columns: 1fr !important; }
+.app.guest .stage { grid-row: 1 / -1 !important; grid-column: 1 / -1 !important; }
+.chat-box { position: absolute; left: 10px; bottom: 10px; z-index: 40; width: min(340px, calc(100% - 20px)); max-height: 42%; display: flex; flex-direction: column; background: rgba(12, 16, 22, 0.92); border: 1px solid rgba(120, 220, 255, 0.25); border-radius: 12px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5); backdrop-filter: blur(6px); }
+.chat-head { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); font-weight: 600; }
+.chat-head .sub { display: block; font-size: 11px; font-weight: 400; opacity: 0.6; }
+.chat-head .btn { padding: 4px 8px; min-height: 0; }
+.chat-head .mic.on { background: #b3262e; border-color: #ff6b6b; color: #fff; }
+.chat-list { flex: 1; overflow-y: auto; padding: 8px 10px; display: flex; flex-direction: column; gap: 5px; min-height: 60px; font-size: 13px; }
+.chat-line b { color: #8fd8ff; margin-right: 6px; }
+.chat-line.host b { color: #f4d488; }
+.chat-line.sys { opacity: 0.55; font-style: italic; font-size: 12px; }
+.chat-send { display: flex; gap: 6px; padding: 8px; border-top: 1px solid rgba(255, 255, 255, 0.07); }
+.chat-send .text { flex: 1; min-width: 0; }
+.chat-fab { position: absolute; left: 10px; bottom: 10px; z-index: 40; padding: 8px 14px; border-radius: 999px; background: rgba(12, 16, 22, 0.92); border: 1px solid rgba(120, 220, 255, 0.35); color: inherit; }
+.chat-fab b { margin-left: 6px; background: #e0443e; color: #fff; border-radius: 999px; padding: 0 6px; font-size: 11px; }
+.guest-join { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; padding: 16px; background: radial-gradient(circle at 50% 20%, #17202b, #07090c); overflow-y: auto; }
+.gj-card { width: min(460px, 100%); display: flex; flex-direction: column; gap: 10px; padding: 20px; border-radius: 16px; background: rgba(16, 21, 28, 0.95); border: 1px solid rgba(120, 220, 255, 0.2); }
+.gj-logo { height: 34px; align-self: flex-start; }
+.gj-card h1 { font-size: 20px; margin: 4px 0 0; }
+.gj-gallery { max-height: 300px; overflow-y: auto; }
+.gj-gallery button.on { outline: 2px solid #78dcff; border-radius: 8px; }
+.gj-go { margin-top: 6px; min-height: 44px; }

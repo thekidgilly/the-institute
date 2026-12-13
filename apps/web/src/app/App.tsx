@@ -1,3 +1,5 @@
+import { ChatBox, MeetingEnded } from './MeetingRoom';
+import { useShare } from '../share/store';
 import { useEffect } from 'react';
 import { PhaserGame } from '../game/PhaserGame';
 import { useCamera } from '../store/camera';
@@ -64,6 +66,7 @@ export function App() {
   const hideUi = useCamera((s) => s.hideUi);
   const letterbox = useCamera((s) => s.letterbox);
   const selection = useStore((s) => s.selection);
+  const guest = useShare((s) => s.role === 'guest');
   const studioMode = useStudio((s) => s.settings.mode);
   const studioStatus = useStudio((s) => s.status);
   const framing = useStudio((s) => s.settings.framing);
@@ -138,9 +141,9 @@ export function App() {
   }, [run, setSection]);
 
   return (
-    <div className={`app ${cine && hideUi ? 'ui-hidden' : ''}`}>
-      <TopBar />
-      <NavRail />
+    <div className={`app ${cine && hideUi ? 'ui-hidden' : ''} ${guest ? 'guest' : ''}`}>
+      {!guest && <TopBar />}
+      {!guest && <NavRail />}
       <main className="stage">
         <PhaserGame />
         <div className="hud" aria-hidden="true">
@@ -154,7 +157,7 @@ export function App() {
         </div>
         {!world && <div className="loading">{connection === 'offline' ? 'Waiting for the Institute server…' : 'Establishing link to Level B-3…'}</div>}
         {connection === 'offline' && <div className="banner">{detail ?? 'Connection lost.'}</div>}
-        {section && (
+        {!guest && section && (
           <Panel title={TITLES[section]} code={section === 'people' ? 'NEW OR EDITED CHARACTER' : `SECTION ${SECTIONS.findIndex((s) => s.id === section) + 1} OF ${SECTIONS.length}`} onClose={() => setSection(section)}>
             <SectionBody id={section} />
           </Panel>
@@ -173,12 +176,14 @@ export function App() {
           </button>
         )}
         {!wallOpen && !streamOpen && !(cine && hideUi) && <WatchHud />}
-        {doorSelected && !selection ? <DoorPanel /> : itemSelected && !selection ? !(replacing && section === 'editor') && <ItemPanel /> : <Inspector />}
-        {!wallOpen && !streamOpen && <PlaceBar />}
+        {!guest && (doorSelected && !selection ? <DoorPanel /> : itemSelected && !selection ? !(replacing && section === 'editor') && <ItemPanel /> : <Inspector />)}
+        {!guest && !wallOpen && !streamOpen && <PlaceBar />}
+        <ChatBox />
         {!wallOpen && <div className="hint hide-sm">Drag to pan · scroll to zoom · click a person or room · space to pause</div>}
       </main>
-      <Ticker />
-      <CloudBanners />
+      {!guest && <Ticker />}
+      {!guest && <CloudBanners />}
+      <MeetingEnded />
       {needSignIn && <SignInScreen />}
       <BootScreen />
       <Toasts />

@@ -2,6 +2,9 @@
  * The burger menu in the top bar: maps, the map editor lock, the in-game clock (day or night; time
  * always runs at normal speed), the map display options and quick camera moves.
  */
+import { useShare } from '../share/store';
+import { startSharing, stopSharing } from '../share/host';
+import { roomLink } from '../share/wire';
 import { formatSimTime, MAP_MAX, MAP_MIN, MAP_SIZES } from '@institute/shared';
 import { useEffect, useRef, useState } from 'react';
 import { focusMap, getScene } from '../game/PhaserGame';
@@ -79,6 +82,7 @@ export function MapMenu() {
       {open && (
         <div className="menu-pop" role="menu">
           <MapsSection onDone={close} />
+          <ShareSection />
           <div className="menu-sec">
             <button className={`btn menu-wide build-lock ${unlocked ? 'on' : ''}`} aria-pressed={unlocked} onClick={() => setUnlocked(!unlocked)}>
               <span className="grow">Map editor</span>
@@ -153,6 +157,56 @@ export function MapMenu() {
             {settings?.facilityFrozen && <span className="badge blue">Facility frozen</span>}
             {settings && !settings.aiEnabled && <span className="badge">AI off</span>}
             <span className={`badge ${mode === 'browser' ? 'amber' : connection === 'online' ? 'ok' : 'red'}`}>{mode === 'browser' ? 'On this device' : connection === 'online' ? 'Server online' : 'Server offline'}</span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Share this map as a meeting room: a link guests open on the web to join and chat. */
+function ShareSection() {
+  const code = useShare((s) => s.code);
+  const role = useShare((s) => s.role);
+  const guests = useShare((s) => s.guests.length);
+  const toast = useStore((s) => s.toast);
+  const link = code ? roomLink(code) : '';
+  const copy = async () => {
+    try {
+      if (navigator.share) await navigator.share({ title: 'Join my meeting room', text: 'Join my Artificial Kontrol meeting room', url: link });
+      else {
+        await navigator.clipboard.writeText(link);
+        toast('Link copied', 'ok');
+      }
+    } catch {
+      /* cancelled */
+    }
+  };
+  return (
+    <div className="menu-sec">
+      <div className="menu-h">Meeting room</div>
+      {role !== 'host' ? (
+        <button className="btn wide" onClick={() => startSharing()}>
+          ⇪ Share this map as a meeting room
+        </button>
+      ) : (
+        <div className="share-box">
+          <div className="small muted">
+            Live while your app is open · {guests} guest{guests === 1 ? '' : 's'}
+          </div>
+          <input className="text mono" readOnly value={link} onFocus={(e) => e.target.select()} />
+          <div className="menu-grid">
+            <button className="btn primary" onClick={() => void copy()}>
+              Send link
+            </button>
+            <button
+              className="btn"
+              onClick={() =>
+                confirmAction({ title: 'Stop sharing?', body: 'Guests are told the meeting ended, their characters leave, and this link stops working.', confirmLabel: 'Stop sharing', onConfirm: () => void stopSharing() })
+              }
+            >
+              Stop sharing
+            </button>
           </div>
         </div>
       )}

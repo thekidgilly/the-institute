@@ -18,10 +18,50 @@ import * as studio from './studio/controller';
 import * as cloud from './cloud/cloud';
 import { useCloud } from './cloud/cloud';
 import * as updates from './cloud/updates';
+import { GuestJoin } from './app/MeetingRoom';
+import { GuestHost, setGuestHost } from './share/GuestHost';
+import { resumeSharing } from './share/host';
+import { useShare } from './share/store';
+import { primeAudio } from './share/voice';
+import { newCode, roomFromUrl } from './share/wire';
 
 // Standalone builds (the preview) run the simulation in the browser; normal builds talk to the server.
 // "?local" forces browser mode in a normal build too.
 const browserMode = __STANDALONE__ || new URLSearchParams(location.search).has('local');
+
+/** A meeting-room link (?room=…): a one-time guest, no account, the host's map live. */
+const room = roomFromUrl();
+
+function guestBoot(code: string) {
+  const join = (name: string, preset: string) => {
+    let gid = '';
+    try {
+      gid = sessionStorage.getItem('institute.guest.' + code) ?? '';
+    } catch {
+      /* private mode */
+    }
+    if (!gid) {
+      gid = newCode();
+      try {
+        sessionStorage.setItem('institute.guest.' + code, gid);
+      } catch {
+        /* private mode */
+      }
+    }
+    primeAudio();
+    useShare.setState({ role: 'guest', code, me: { gid, name } });
+    useCloud.setState({ enabled: false, ready: true });
+    const host = new GuestHost(code, gid, name, preset);
+    setGuestHost(host);
+    connectHost(host);
+    joinRoot.unmount();
+    mount();
+  };
+  const el = document.getElementById('root')!;
+  document.getElementById('boot-static')?.remove();
+  const joinRoot = createRoot(el);
+  joinRoot.render(<GuestJoin onJoin={join} />);
+}
 
 async function boot() {
   // Browser-run builds (phone app, desktop site) restore the account first, so the engine starts
@@ -35,17 +75,25 @@ async function boot() {
   } else useCloud.setState({ enabled: false, ready: true });
   studio.watchExperiments();
   void updates.init();
+  // A meeting room this device was sharing stays open until "Stop sharing".
+  resumeSharing();
 }
-void boot();
+if (room) guestBoot(room);
+else {
+  void boot();
+  mount();
+}
 
 // Read-only handles for debugging and the end-to-end checks (renderer state only, never keys).
 (window as unknown as { __INSTITUTE__: unknown }).__INSTITUTE__ = { store: useStore, camera: useCamera, studio: useStudio, studioCtl: studio, scene: getScene };
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+function mount() {
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+}
 
 // The stronger Kimi model goes to whoever the Director is working with: the selected person,
 // anyone the cinematic camera is filming, and anyone in a scene with them.

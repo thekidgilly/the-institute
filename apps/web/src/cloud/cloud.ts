@@ -50,7 +50,7 @@ export const useCloud = create<CloudState>(() => ({
 }));
 
 let client: SupabaseClient | null = null;
-function sb(): SupabaseClient {
+export function supabase(): SupabaseClient {
   client ??= createClient(URL, KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'institute.auth' } });
   return client;
 }
@@ -100,7 +100,7 @@ interface SaveRow {
 async function fetchSave(): Promise<SaveRow | null> {
   const uid = useCloud.getState().session?.user.id;
   if (!uid) return null;
-  const { data, error } = await sb().from('saves').select('world, schema_version, device, updated_at, sim_minutes').eq('user_id', uid).maybeSingle();
+  const { data, error } = await supabase().from('saves').select('world, schema_version, device, updated_at, sim_minutes').eq('user_id', uid).maybeSingle();
   if (error) throw new Error(error.message);
   return (data as SaveRow | null) ?? null;
 }
@@ -108,7 +108,7 @@ async function fetchSave(): Promise<SaveRow | null> {
 async function fetchStamp(): Promise<{ updated_at: string; device: string } | null> {
   const uid = useCloud.getState().session?.user.id;
   if (!uid) return null;
-  const { data, error } = await sb().from('saves').select('updated_at, device').eq('user_id', uid).maybeSingle();
+  const { data, error } = await supabase().from('saves').select('updated_at, device').eq('user_id', uid).maybeSingle();
   if (error) throw new Error(error.message);
   return (data as { updated_at: string; device: string } | null) ?? null;
 }
@@ -130,7 +130,7 @@ export async function prepare(): Promise<void> {
   const offline = ls.get(OFFLINE_KEY) === '1';
   useCloud.setState({ offline });
   try {
-    const { data } = await withTimeout(sb().auth.getSession(), 4000);
+    const { data } = await withTimeout(supabase().auth.getSession(), 4000);
     useCloud.setState({ session: data.session });
     if (data.session) {
       const row = await withTimeout(fetchSave(), 6000);
@@ -149,7 +149,7 @@ export async function prepare(): Promise<void> {
 }
 
 export async function signIn(email: string, password: string): Promise<string | null> {
-  const { data, error } = await sb().auth.signInWithPassword({ email: email.trim(), password });
+  const { data, error } = await supabase().auth.signInWithPassword({ email: email.trim(), password });
   if (error) return error.message;
   useCloud.setState({ session: data.session });
   return afterSignIn();
@@ -157,7 +157,7 @@ export async function signIn(email: string, password: string): Promise<string | 
 
 export async function signUp(email: string, password: string): Promise<string | null> {
   const redirect = location.protocol.startsWith('http') && !location.hostname.match(/^(localhost|127\.)/) ? location.origin + location.pathname : undefined;
-  const { data, error } = await sb().auth.signUp({ email: email.trim(), password, options: redirect ? { emailRedirectTo: redirect } : undefined });
+  const { data, error } = await supabase().auth.signUp({ email: email.trim(), password, options: redirect ? { emailRedirectTo: redirect } : undefined });
   if (error) return error.message;
   if (!data.session) return 'CHECK_EMAIL';
   useCloud.setState({ session: data.session });
@@ -190,7 +190,7 @@ export function playOffline(): void {
 
 export async function signOut(): Promise<void> {
   await syncNow(true).catch(() => undefined);
-  await sb().auth.signOut();
+  await supabase().auth.signOut();
   ls.del(SYNCED_KEY);
   useCloud.setState({ session: null, ready: false, offline: false, status: 'idle', conflict: null });
 }
@@ -242,7 +242,7 @@ export function syncNow(force: boolean): Promise<void> {
       const version = source!.version();
       const world = { ...w, incidents: w.incidents.slice(-400) };
       // The database stamps updated_at with its own clock, so devices with wrong clocks still agree.
-      const { data, error } = await sb()
+      const { data, error } = await supabase()
         .from('saves')
         .upsert({ user_id: st.session!.user.id, world, schema_version: w.schemaVersion, sim_minutes: w.clock.simMinutes, device: deviceName() })
         .select('updated_at')
@@ -283,7 +283,7 @@ export const KIMI_RELAY_URL = `${URL}/functions/v1/kimi-chat`;
 /** Headers for the relay: the signed-in player's token. Null when playing offline. */
 export async function relayHeaders(): Promise<Record<string, string> | null> {
   if (useCloud.getState().offline) return null;
-  const { data } = await sb().auth.getSession();
+  const { data } = await supabase().auth.getSession();
   const token = data.session?.access_token;
   return token ? { authorization: `Bearer ${token}`, apikey: KEY } : null;
 }

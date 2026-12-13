@@ -555,3 +555,17 @@ AI providers (5), surveillance (6), experiments (7), archive search and export (
   `game/front/refine32.ts` and shown at half size in chunks of at most 2048 px: one-pixel lines (grout, seams,
   bevel highlights) stay one art pixel thin, diagonal steps are smoothed (Scale2x), and flat surfaces get a faint
   grain at the new pixel size. Patterns and colours are unchanged, so every room and floor finish keeps its look.
+
+## 2026-12-12 — Meeting rooms
+
+- Burger menu → Meeting room → "Share this map as a meeting room": a link to the web version
+  (`?room=<code>`). The game keeps running on the sharing device (phone or web); guests get the map live over
+  Supabase Realtime (world gzipped in pieces when it changes, positions six times a second; no research
+  records). Code in `apps/web/src/share/` (wire, host, GuestHost, voice, store) and `app/MeetingRoom.tsx`.
+- Guests: one-time guest pass (name + one of the 28 ready-made looks, kept for the tab only), their own
+  controlled character they walk by tapping the floor, the room chat (also shown as speech bubbles). No menus,
+  no editing, no microphone.
+- Host: room chat with a mic button: host-only voice to every guest over WebRTC (STUN only). Android needs
+  RECORD_AUDIO, added to the manifest (takes effect with a newly installed APK, not an over-the-air update).
+- The link lasts until "Stop sharing" (also across restarts); stopping tells guests, removes their characters
+  and retires the code. Checked end to end with two browser sessions: join, chat both ways, walking.

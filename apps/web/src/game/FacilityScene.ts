@@ -29,6 +29,7 @@ import { useStudio } from '../store/studio';
 import { FACE_H, proj as iso, ROOF_H, SPAN_PX, T, tileBounds, unproj as fromIso } from './front/front';
 import { DOOR_TOP, paintBuildingFront } from './front/building';
 import { refine32 } from './front/refine32';
+import { guestCharacterId } from '../share/store';
 import { FLAT_TYPES, objectKey, paintFrontDoor, paintFrontObject } from './front/furniture';
 import { outlineSheet } from './front/paint';
 
@@ -1444,6 +1445,12 @@ export class FacilityScene extends Phaser.Scene {
   private onTileClick(tx: number, ty: number, right: boolean, touch = false): void {
     if (!this.floor) return;
     const st = useStore.getState();
+    // A meeting-room guest walks their own character wherever they tap.
+    const mine = guestCharacterId();
+    if (mine) {
+      void st.run({ type: 'moveTo', id: mine, tile: { x: tx, y: ty } });
+      return;
+    }
     const sel = st.selection;
     // Right-click (or click while a CONTROLLED character is selected) orders that character to walk there.
     if (sel?.kind === 'character') {
