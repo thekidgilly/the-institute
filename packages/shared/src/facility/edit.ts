@@ -237,7 +237,7 @@ function groundsProblem(facility: Facility, o: { type: FacilityObjectType; x: nu
 
 export function placementProblem(facility: Facility, o: { type: FacilityObjectType; x: number; y: number; w: number; h: number; blocking?: boolean; sprite?: string }, ignoreId?: string): string | null {
   const floor = facility.floors[0];
-  if (!Number.isInteger(o.x) || !Number.isInteger(o.y) || o.w < 1 || o.h < 1 || o.w > 24 || o.h > 24) return 'Invalid position or size';
+  if (!Number.isInteger(o.x) || !Number.isInteger(o.y) || o.w < 1 || o.h < 1 || o.w > (o.type === 'grounds' ? 64 : 24) || o.h > (o.type === 'grounds' ? 32 : 24)) return 'Invalid position or size';
   // Out on the grounds: anywhere inside the fence that is not the building.
   if (onGrounds(floor, o.x, o.y)) return groundsProblem(facility, o, ignoreId);
   if (o.x < 0 || o.y < 0 || o.x + o.w > floor.width || o.y + o.h > floor.height) return 'Outside the facility';
@@ -560,7 +560,8 @@ function buildRoom(facility: Facility, e: Extract<FacilityEdit, { op: 'buildRoom
     }
   for (const o of facility.objects)
     if (o.roomId !== GROUNDS && !isFlatObject(o) && o.x < x + w && o.x + o.w > x && o.y < y + h && o.y + o.h > y) fail(`Move the ${o.label ?? label(o.type)} out of the way first`);
-  const id = `room-${Date.now().toString(36)}`;
+  let id = `room-${Date.now().toString(36)}`;
+  for (let k = 2; facility.rooms.some((r) => r.id === id); k++) id = `room-${Date.now().toString(36)}-${k}`;
   const tiles = [...floor.tiles];
   const areas = [...floor.areas];
   const fin = floor.finish ? [...floor.finish] : new Array<string>(floor.width * floor.height).fill('');

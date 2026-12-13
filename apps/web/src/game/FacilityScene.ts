@@ -249,6 +249,11 @@ export class FacilityScene extends Phaser.Scene {
       }),
     );
     this.unsub.push(frameBus.subscribe((f) => this.onFrame(f)));
+    this.unsub.push(
+      useEditor.subscribe((s, prev) => {
+        if (s.unlocked !== prev.unlocked && this.floor && !this.rig.on) this.applyBounds();
+      }),
+    );
     if (frameBus.latest) this.onFrame(frameBus.latest);
     this.scale.on('resize', () => this.fitCamera(false));
     const stop = () => {
@@ -603,16 +608,40 @@ export class FacilityScene extends Phaser.Scene {
     hover.add([this.roomGlow]);
     this.updateSelectionVisuals();
 
-    const sr = this.siteRect;
-    this.cameras.main.setBounds(sr.x, sr.y, sr.w, sr.h);
+    this.applyBounds();
     this.fitCamera(!this.fitted);
     this.fitted = true;
     this.updateSelectionVisuals();
   }
 
+  /** The map editor is unlocked: the view may pull back past the map's edge to see all of it. */
+  private looseView(): boolean {
+    return useEditor.getState().unlocked;
+  }
+
+  /**
+   * Camera limits. Locked: the view stays on the map (never past the green edge). Unlocked: no
+   * limits, so on a phone the whole map can be seen at once with black round it.
+   */
+  private applyBounds(): void {
+    const cam = this.cameras.main;
+    const sr = this.siteRect;
+    if (this.looseView()) cam.removeBounds();
+    else {
+      cam.setBounds(sr.x, sr.y, sr.w, sr.h);
+      if (cam.zoom < this.minZoom()) {
+        const mid = cam.midPoint.clone();
+        cam.setZoom(this.minZoom());
+        cam.centerOn(mid.x, mid.y);
+      }
+    }
+  }
+
   /** Zoomed all the way out, the property fills the view (the aerial establishing shot). */
   private minZoom(): number {
     const cam = this.cameras.main;
+    // Editing: far enough out to see the whole map with a margin.
+    if (this.looseView()) return Math.max(0.04, Math.min(cam.width / this.siteRect.w, cam.height / this.siteRect.h) * 0.85);
     // Open maps: the map always covers the screen (every tile in view can be built on).
     if (this.openMap) return Math.max(0.08, cam.width / this.siteRect.w, cam.height / this.siteRect.h);
     // On a tall phone screen the campus is far wider than the view: let it zoom out until the
@@ -1708,8 +1737,7 @@ export class FacilityScene extends Phaser.Scene {
         this.rig.on = false;
         this.rig.presetId = null;
         liveCamera.pose = null;
-        const sr = this.siteRect;
-        cam.setBounds(sr.x, sr.y, sr.w, sr.h);
+        this.applyBounds();
         cam.setZoom(Phaser.Math.Clamp(cam.zoom, this.minZoom(), 6));
         this.updateSelectionVisuals();
       }

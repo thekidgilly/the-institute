@@ -256,7 +256,7 @@ export class MapEditor {
     if (st.tool === 'place' && st.item) {
       const it = st.item;
       const p = this.placeAt(tx, ty, it.w, it.h);
-      void this.send({ op: 'add', object: { type: it.type, x: p.x, y: p.y, w: it.w, h: it.h, variant: it.variant, sprite: it.sprite, label: it.licensed || it.type === 'fx' || it.type === 'grounds' ? it.name : undefined } }).then((ok) => {
+      void this.send({ op: 'add', object: { type: it.type, x: p.x, y: p.y, w: it.w, h: it.h, variant: it.variant, sprite: it.sprite, label: it.licensed || it.type === 'fx' || it.type === 'grounds' ? it.name : undefined, ...(it.blocking ? { blocking: true } : {}) } }).then((ok) => {
         if (ok) useEditor.getState().cancel();
       });
       return true;

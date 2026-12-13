@@ -578,3 +578,19 @@ AI providers (5), surveillance (6), experiments (7), archive search and export (
   hooded robe remains only for builds without the art.
 - The Head Doctor's stream camera is gone (webcam view, Studio "stream camera" mode, buttons in the
   Command Center, inspector and room sheet). Saved Studio settings on it fall back to the manual camera.
+
+## 2026-12-12 — The Sanctum (designed layout); landmarks; zoom out while editing
+
+- Maps → Load → "The Sanctum": a designed 128 x 124 forest campus built from the Library (generator
+  `apps/web/src/maps/sanctum.ts`). North-south axis: Owl Glade (bonfire pit with campfire, standing stones,
+  braziers) under the great owl; Grand Library · Hall of Address · Command Suite; Rite Chamber + Infirmary ·
+  Rally Square · Doctor's Quarters + Security Post; Labs I and II · Garden Court · Lab III + Observation Room;
+  Bunk Room · statue forecourt · Mess Hall & Kitchen; terrazzo walkways; a 56 x 13 pond with the drive round it
+  to the gate; glasshouse, helipad, mast, utility plant, guard towers, lamps; forest all round. Every room and
+  piece is an ordinary editable map piece.
+- New Library pieces (Outdoors / Rituals): Pond, Large pond, Great owl statue (about three people tall,
+  glowing eyes at night) and Bonfire pit, drawn at 32 px per tile (`game/front/landmarks.ts`). Grounds pieces
+  may now be up to 64 x 32 tiles; pieces marked blocking are walked round.
+- Zoom: with the map editor unlocked the view can pull back past the map's edge to see the whole map; locked,
+  it stops at the green edge as before.
+- Room ids from buildRoom no longer collide when several rooms are built in the same millisecond.

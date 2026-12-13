@@ -66,6 +66,8 @@ export interface CatalogItem {
   tags?: string;
   /** Sub-group shown as a heading (special effects). */
   group?: string;
+  /** People walk round it (grounds pieces such as the pond and the owl statue). */
+  blocking?: boolean;
 }
 
 const P = (id: string, name: string, category: CatalogCategory, type: FacilityObjectType, w: number, h: number, variant?: number, tags?: string): CatalogItem => ({ id, name, category, type, w, h, variant, tags });
@@ -619,6 +621,10 @@ const GROUNDS_ITEMS: CatalogItem[] = [
   G('helipad', 'Helipad', 10, 10, 'Grounds & buildings', 'helicopter landing'),
   G('canopy', 'Entrance canopy', 3, 7, 'Grounds & buildings', 'awning roof'),
   G('court', 'Games court', 16, 8, 'Outdoors', 'soccer football basketball field pitch sports'),
+  { ...G('pond', 'Pond', 14, 8, 'Outdoors', 'water lake lily'), blocking: true },
+  { ...G('pond', 'Large pond', 28, 12, 'Outdoors', 'water lake lily'), id: 'grounds-pond-large', blocking: true },
+  { ...G('owl', 'Great owl statue', 4, 2, 'Rituals', 'statue stone giant monument'), blocking: true },
+  { ...G('firepit', 'Bonfire pit', 2, 2, 'Rituals', 'fire camp ritual stones'), blocking: true },
   G('planter', 'Planter bed', 2, 2, 'Outdoors', 'flowers garden'),
   G('marker', 'Granite marker', 4, 1, 'Outdoors', 'monument stone plaque'),
   G('jetty', 'Timber jetty', 2, 1, 'Outdoors', 'dock pier'),

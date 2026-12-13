@@ -10,6 +10,7 @@ import { hash, PAL, vnoise } from '../art/palette';
 import { BROADLEAF, bushes, licensedCar, makeBroadleaf, makeCar, rocks } from '../art/siteArt';
 import { sprite, tinted } from '../licensed';
 import type { ObjectArt } from './furniture';
+import { firePit, owl, pond } from './landmarks';
 
 const T = 16;
 
@@ -383,6 +384,12 @@ export function paintGroundPiece(o: FacilityObject): ObjectArt {
       return jetty();
     case 'court':
       return court(o.w, o.h);
+    case 'pond':
+      return pond(o.w, o.h);
+    case 'owl':
+      return owl();
+    case 'firepit':
+      return firePit();
     case 'limo':
       return limo();
     case 'car':
@@ -418,6 +425,10 @@ export function groundLights(o: FacilityObject): { x: number; y: number; radius:
       return [{ x: cx, y: o.y + 0.8, radius: 2.4, color: 0xffd8a0, intensity: 0.6 }];
     case 'tower':
       return [{ x: o.x + 1, y: o.y - 0.5, radius: 2.4, color: 0xffd08a, intensity: 0.6 }];
+    case 'owl':
+      return [{ x: o.x + 2, y: o.y - 4.5, radius: 3.2, color: 0xffa838, intensity: 0.55 }];
+    case 'firepit':
+      return [{ x: o.x + 1, y: o.y + 1, radius: 7, color: 0xff8a2a, intensity: 1, flicker: 0.18 }];
     case 'booth':
       return [{ x: o.x + 1, y: o.y + 1.5, radius: 3.4, color: 0xffd8a0, intensity: 0.75 }];
     case 'canopy':

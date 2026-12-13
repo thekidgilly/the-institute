@@ -3,6 +3,7 @@
  * always runs at normal speed), the map display options and quick camera moves.
  */
 import { useShare } from '../share/store';
+import { sanctumFacility } from '../maps/sanctum';
 import { startSharing, stopSharing } from '../share/host';
 import { roomLink } from '../share/wire';
 import { formatSimTime, MAP_MAX, MAP_MIN, MAP_SIZES } from '@institute/shared';
@@ -318,6 +319,22 @@ function MapsSection({ onDone }: { onDone: () => void }) {
             <span className="grow">
               <b>The Institute</b>
               <small>The original facility</small>
+            </span>
+            <span className="chev">›</span>
+          </button>
+          <button
+            className="map-row"
+            onClick={() =>
+              ask('Load The Sanctum?', 'A designed layout: a forest campus with the Hall of Address, the Command Suite, a grand library, three labs, the rite chamber, an owl glade with a bonfire and a pond. Every room and piece can be edited.', 'Load', () => {
+                const { facility } = sanctumFacility();
+                void loadMap(facility, 'The Sanctum');
+                onDone();
+              })
+            }
+          >
+            <span className="grow">
+              <b>The Sanctum</b>
+              <small>Designed layout · forest campus</small>
             </span>
             <span className="chev">›</span>
           </button>
