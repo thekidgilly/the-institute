@@ -18,8 +18,6 @@ import { DoorPanel, ItemPanel, PlaceBar } from './ItemPanel';
 import { useEditor } from '../store/editor';
 import { StudioFrame } from './StudioFrame';
 import { useStudio } from '../store/studio';
-import { StreamCamView } from './StreamCamView';
-import { useStreamCam } from '../store/streamcam';
 import { CloudBanners, SignInScreen } from './Account';
 import { WatchHud } from './MapOverlays';
 import { BootScreen } from './BootScreen';
@@ -67,7 +65,6 @@ export function App() {
   const letterbox = useCamera((s) => s.letterbox);
   const selection = useStore((s) => s.selection);
   const guest = useShare((s) => s.role === 'guest');
-  const studioMode = useStudio((s) => s.settings.mode);
   const studioStatus = useStudio((s) => s.status);
   const framing = useStudio((s) => s.settings.framing);
   const recording = studioStatus !== 'idle';
@@ -77,9 +74,8 @@ export function App() {
   const inStudio = camerasOpen || recording;
   const wallOpen = false;
   // The Head Doctor's streaming camera: opened from his room, or chosen as the Studio's source.
-  const camOpen = useStreamCam((s) => s.active);
   const needSignIn = useCloud((s) => s.enabled && !s.ready);
-  const streamOpen = !!world && !wallOpen && (camOpen || (inStudio && studioMode === 'streamcam'));
+  const streamOpen = false;
   const frameOn = !!world && !wallOpen && !streamOpen && inStudio && (framing || recording);
 
   const itemSelected = useEditor((s) => !!s.selectedId);
@@ -162,7 +158,6 @@ export function App() {
             <SectionBody id={section} />
           </Panel>
         )}
-        {streamOpen && <StreamCamView left={!!section && !(cine && hideUi)} right={!!selection && !(cine && hideUi)} />}
         {frameOn && <StudioFrame left={!!section && !(cine && hideUi)} right={!!selection && !(cine && hideUi)} />}
         {cine && letterbox && !wallOpen && !frameOn && <div className="letterbox" aria-hidden="true" />}
         {cine && !wallOpen && (

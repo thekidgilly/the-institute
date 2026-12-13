@@ -6,7 +6,6 @@
 import { displayName, formatSimTime, type Character, type Emotion } from '@institute/shared';
 import { focusMap } from '../../game/PhaserGame';
 import { useCommand, type CommandTab } from '../../store/command';
-import { openStreamCam } from '../../store/streamcam';
 import { useStore } from '../../store/store';
 import { Portrait, SectionTitle } from '../components/ui';
 import { RobeColor } from '../RobeColor';
@@ -205,12 +204,6 @@ function Doctor() {
       <div className="btn-row">
         <button className={`btn ${controlled ? 'on' : ''}`} onClick={() => run({ type: 'setAutonomy', id: head.id, mode: controlled ? 'autonomous' : 'controlled' })}>
           {controlled ? 'Let him act on his own' : 'Take control of him'}
-        </button>
-        <button
-          className="btn"
-          onClick={() => openStreamCam()}
-        >
-          Go live on his stream cam
         </button>
       </div>
       <p className="small muted">{controlled ? 'He waits for your orders: tap a room or a person on the map to send him there.' : 'He runs the facility on his own until you take control.'}</p>

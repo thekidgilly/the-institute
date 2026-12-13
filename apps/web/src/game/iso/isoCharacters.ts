@@ -15,6 +15,7 @@ import type { CharacterAppearance, CharacterKind, Facing } from '@institute/shar
 import { robePalette, robeSheetGrid, ROBE_SHEET_H, ROBE_SHEET_W } from '../art/doctorRobe';
 import { tallFigure } from './tall';
 import { hasPeople, peopleSource, SRC } from './people';
+import { sprite } from '../licensed';
 import { hexToRgb, shade } from '../art/palette';
 import { PixelBuffer, rgb, type RGB } from '../art/pixelBuffer';
 
@@ -352,7 +353,10 @@ export function drawIsoCharacterSheet(a: CharacterAppearance, kind: CharacterKin
     return c;
   };
   if (kind === 'director') {
-    // The Head Doctor always wears his hooded robe (only its colour changes).
+    // The Head Doctor: lab coat, 3D glasses, on his hoverboard (chr_doctor in the art atlas).
+    const doc = sprite('chr_doctor');
+    if (doc) return keep(peopleSheet(doc));
+    // Builds without the art: the hooded robe (only its colour changes).
     const r = robeSheetCanvas(a.clothingColor);
     return keep(expandLegacy(r, r.width, r.height));
   }

@@ -569,3 +569,12 @@ AI providers (5), surveillance (6), experiments (7), archive search and export (
   RECORD_AUDIO, added to the manifest (takes effect with a newly installed APK, not an over-the-air update).
 - The link lasts until "Stop sharing" (also across restarts); stopping tells guests, removes their characters
   and retires the code. Checked end to end with two browser sessions: join, chat both ways, walking.
+
+## 2026-12-12 — New Head Doctor; stream camera removed
+
+- The Head Doctor has a new look, designed with Mike step by step: open lab coat that sways, shirt and tie,
+  short brown hair, 3D glasses, riding a two-wheel hoverboard everywhere (wheels turn, cyan LED, floor glow);
+  he sits without it. Sheet `chr_doctor` in the private atlas (generator in `scripts/licensed/doctor/`); the
+  hooded robe remains only for builds without the art.
+- The Head Doctor's stream camera is gone (webcam view, Studio "stream camera" mode, buttons in the
+  Command Center, inspector and room sheet). Saved Studio settings on it fall back to the manual camera.

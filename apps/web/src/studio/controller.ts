@@ -14,8 +14,6 @@ import { getScene } from '../game/PhaserGame';
 import { useCamera } from '../store/camera';
 import { castMember, frameBus, useStore } from '../store/store';
 import { useStudio, type StudioMode } from '../store/studio';
-import { useStreamCam } from '../store/streamcam';
-import { StreamCamRenderer } from '../streamcam/render';
 import { CameraDirector } from './director';
 import { aspectRatio, bitrate, coverCrop, outputSize, supportedMimeTypes } from './formats';
 import { library, type ClipMeta } from './library';
@@ -107,34 +105,6 @@ function latestEvent(): string | undefined {
   return i && i.severity >= 1 && Date.now() - Date.parse(i.realTime) < 15_000 ? `#${String(i.number).padStart(4, '0')} · ${i.summary}` : undefined;
 }
 
-/** The Head Doctor's stream camera renders its own frames rather than copying the game canvas. */
-let camRenderer: StreamCamRenderer | null = null;
-function headDoctor() {
-  const chars = useStore.getState().world?.characters ?? [];
-  return chars.find((c) => c.id === HEAD_DOCTOR_ID && c.status === 'active') ?? chars.find((c) => c.kind === 'director' && c.status === 'active') ?? null;
-}
-
-/** Draw one streaming-camera frame into a context (used by the recorder and the on-screen view). */
-export function drawStreamCam(ctx: CanvasRenderingContext2D, w: number, h: number, opts: { recording?: boolean; overlays?: boolean; liveSeconds: number; renderer?: StreamCamRenderer }): boolean {
-  const world = useStore.getState().world;
-  if (!world) return false;
-  const cam = useStreamCam.getState();
-  const now = performance.now();
-  const speaking = cam.tick(now);
-  const r = opts.renderer ?? (camRenderer ??= new StreamCamRenderer());
-  r.render(ctx, w, h, now, {
-    doctor: headDoctor(),
-    facility: world.facility,
-    simMinutes: frameBus.latest?.simMinutes ?? world.clock.simMinutes,
-    events: frameBus.latest?.events ?? [],
-    speaking,
-    options: cam.options,
-    liveSeconds: opts.liveSeconds,
-    recording: opts.recording,
-    overlays: opts.overlays,
-  });
-  return true;
-}
 
 const displayName = (id: string) => {
   const c = castMember(id);
@@ -165,8 +135,7 @@ export async function startRecording(opts?: { mode?: StudioMode; slot?: number; 
   const mode = opts?.mode ?? st.settings.mode;
   const slot = opts?.slot ?? 0;
   if (mode !== st.settings.mode) st.setSettings({ mode });
-  if (mode === 'streamcam') useStreamCam.getState().setActive(true);
-  else if (!useCamera.getState().active) useCamera.getState().enter();
+  if (!useCamera.getState().active) useCamera.getState().enter();
   const type = cap.types.find((t) => t.ext === st.settings.container) ?? cap.types[0];
   const { w, h } = outputSize(st.settings.aspect, st.settings.quality);
   const out = document.createElement('canvas');
@@ -180,13 +149,6 @@ export async function startRecording(opts?: { mode?: StudioMode; slot?: number; 
   const overlays = st.settings.overlays;
 
   const draw = () => {
-    if (mode === 'streamcam') {
-      drawStreamCam(ctx, w, h, { recording: true, liveSeconds: activeMs(a) / 1000 });
-      const s = useStudio.getState().settings;
-      const title = (s.experimentTitle && titleSources.experiment()) || s.title.trim() || undefined;
-      if (title) drawOverlays(ctx, w, h, { ...s.overlays, names: false, subtitles: false, timestamp: false }, { age: activeMs(a) / 1000, title, names: [], stamp: stamp() });
-      return;
-    }
     const src = sourceRect(mode, slot);
     if (!src || src.w < 2 || src.h < 2) return;
     const crop = coverCrop(src, ratio);
@@ -305,7 +267,7 @@ export async function stopRecording(name?: string): Promise<ClipMeta | null> {
   const thumb = thumbnail(a.out);
   const s = useStudio.getState().settings;
   const when = new Date();
-  const clipName = (name ?? '').trim() || (a.name ?? '').trim() || `${a.mode === 'auto' ? 'Director cut' : a.mode === 'streamcam' ? 'Head Doctor on camera' : 'Take'} · ${when.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`;
+  const clipName = (name ?? '').trim() || (a.name ?? '').trim() || `${a.mode === 'auto' ? 'Director cut' : 'Take'} · ${when.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`;
   let sessionId: string | undefined;
   if (a.session) {
     const data = a.session.end(clipName);

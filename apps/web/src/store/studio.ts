@@ -9,7 +9,7 @@ import type { ClipMeta, SessionMeta } from '../studio/library';
 import type { OverlayOptions } from '../studio/overlays';
 import type { ReplayStatus } from '../studio/session';
 
-export type StudioMode = 'manual' | 'auto' | 'streamcam';
+export type StudioMode = 'manual' | 'auto';
 export type StudioTab = 'record' | 'camera' | 'library' | 'replay';
 
 export interface StudioSettings {
@@ -67,7 +67,7 @@ function load(): StudioSettings {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(KEY) : null;
     if (!raw) return DEFAULTS;
     const s = JSON.parse(raw) as Partial<StudioSettings>;
-    if ((s.mode as string) === 'surveillance') s.mode = 'manual';
+    if ((s.mode as string) === 'surveillance' || (s.mode as string) === 'streamcam') s.mode = 'manual';
     return { ...DEFAULTS, ...s, overlays: { ...DEFAULTS.overlays, ...(s.overlays ?? {}) } };
   } catch {
     return DEFAULTS;

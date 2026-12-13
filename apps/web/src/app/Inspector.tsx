@@ -5,7 +5,6 @@ import { AUTONOMY_MODES, CLEARANCE_LABELS, FLOOR_FINISHES, areaAt, displayName, 
 import { useState } from 'react';
 import { focusMap } from '../game/PhaserGame';
 import { useStore } from '../store/store';
-import { openStreamCam } from '../store/streamcam';
 import { Bar, confirmAction, Panel, Portrait, SectionTitle, SourceTag } from './components/ui';
 
 const MODE_HELP: Record<AutonomyMode, string> = {
@@ -94,11 +93,6 @@ function CharacterInspector({ id, onClose }: { id: string; onClose: () => void }
             <button className="btn" onClick={() => openEditor(c.id)}>
               {c.kind === 'director' ? 'Customise the Head Doctor' : 'Edit character'}
             </button>
-            {c.kind === 'director' && (
-              <button className="btn" onClick={() => openStreamCam()}>
-                ● Streaming camera
-              </button>
-            )}
           </div>
           <SectionTitle>Autonomy</SectionTitle>
           <div className="grid2">
@@ -338,11 +332,6 @@ function RoomInspector({ id, onClose }: { id: string; onClose: () => void }) {
           >
             ✎ Rename room
           </button>
-          {world.facility.objects.some((o) => o.roomId === room.id && o.type === 'stream-desk') && (
-            <button className="btn primary" onClick={() => openStreamCam()}>
-              ● Streaming camera
-            </button>
-          )}
         </div>
       )}
       <p className="small">{room.description}</p>

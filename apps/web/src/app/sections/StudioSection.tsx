@@ -39,7 +39,6 @@ const TABS: { id: StudioTab; label: string }[] = [
 const MODES: { id: StudioMode; label: string; sub: string }[] = [
   { id: 'manual', label: 'Manual camera', sub: 'Record what the cinematic camera shows. Steer it in the Camera tab.' },
   { id: 'auto', label: 'Automatic director', sub: 'Cuts to whoever is talking and to new events; B-roll when it is quiet.' },
-  { id: 'streamcam', label: "Head Doctor's stream camera", sub: 'Front-facing webcam shot of the Head Doctor at his desk, saying his live lines or your script.' },
 ];
 
 export function StudioSection() {
@@ -127,7 +126,6 @@ function RecordTab() {
           </button>
         ))}
       </div>
-      {s.mode === 'streamcam' && <p className="small muted">The streaming camera opens over the map. Type his script there; subtitles and the name plate follow the camera's own settings.</p>}
       {s.mode === 'auto' && (
         <div className="btn-row" style={{ marginTop: 6 }}>
           <button className={`btn ${directing ? 'on' : ''}`} disabled={busy} onClick={() => (directing ? stopDirector() : startDirector(true))}>
@@ -294,7 +292,7 @@ function LibraryTab() {
                 <div className="name">{c.name}</div>
               )}
               <div className="sub mono">
-                {c.aspect} · {c.width}×{c.height} · {formatBytes(c.size)} · {c.mode === 'auto' ? 'director' : c.mode === 'streamcam' ? 'stream camera' : c.mode}
+                {c.aspect} · {c.width}×{c.height} · {formatBytes(c.size)} · {c.mode === 'auto' ? 'director' : c.mode}
                 {c.replayOf ? ' · from replay' : ''}
               </div>
               <div className="sub mono">
