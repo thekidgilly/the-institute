@@ -182,7 +182,6 @@ export function PlaceBar() {
   const run = useStore((s) => s.run);
   const finish = useEditor((s) => s.finish);
   const roomTpl = useEditor((s) => s.room);
-  const furnish = useEditor((s) => s.furnish);
   const lastLaid = useEditor((s) => s.lastLaid);
   const roomName = useStore((s) => {
     const fl = s.world?.facility.floors[0];
@@ -192,20 +191,20 @@ export function PlaceBar() {
   });
   if (tool === 'select') return null;
   const what = roomTpl
-    ? `${roomTpl.name}: drag across open ground to draw it, or tap to drop it at ${roomTpl.w}×${roomTpl.h}`
+    ? `New room, ${roomTpl.name.toLowerCase()} floor: drag to draw it (the map scrolls at the screen edge), or tap to drop it at ${roomTpl.w}×${roomTpl.h}`
     : character
     ? `Tap a room to bring in ${character.name}`
     : item
       ? `Tap the map to place: ${item.name}`
       : finish
-        ? `${finish.name}: tap or drag over floor tiles`
+        ? `${finish.name}: tap or drag to paint · hold, then drag for a rectangle`
         : tool === 'door'
           ? 'Tap a wall between two rooms to put a door in it'
           : tool === 'door-move'
             ? 'Tap a wall to move the door there'
             : tool === 'wall'
-          ? 'Tap or drag over floor to build walls'
-          : 'Tap or drag over walls to open them';
+          ? 'Tap or drag to build walls · hold, then drag for a room outline'
+          : 'Tap or drag over walls to open them · hold, then drag for a rectangle';
   const painting = tool === 'wall' || tool === 'floor' || tool === 'finish';
   return (
     <div className="place-bar">
@@ -213,11 +212,6 @@ export function PlaceBar() {
         {what}
         {hint && <b className="warn"> · {hint}</b>}
       </span>
-      {roomTpl && (
-        <button className={`btn ${furnish ? 'on' : ''}`} onClick={() => useEditor.getState().setFurnish(!furnish)}>
-          {furnish ? '✓ Furnished' : 'Empty'}
-        </button>
-      )}
       {finish && lastLaid && (
         <button className="btn primary" onClick={() => getScene()?.mapEditor?.layWholeRoom()}>
           Apply to entire room{roomName ? ` · ${roomName}` : ''}

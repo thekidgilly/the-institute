@@ -184,7 +184,7 @@ interface FaceStyle {
 /** The building's outside wall, seen from a courtyard or yard. */
 const EXTERIOR_FACE: FaceStyle = { face: '#c3c9cf', seam: '#949ca6', lower: '#5d6774', lowerH: 4, kind: 'panel' };
 
-/** One wall style for every room (Mike: a single standard wall; open-air areas keep their hedges). */
+/** One wall style for every room and for walls built on open ground (Mike: a single standard wall). */
 const STD_FACE: FaceStyle = { face: '#c8cfd6', seam: '#8e98a4', lower: '#2f405a', lowerH: 4, stripe: '#5fd6ff', kind: 'panel' };
 const FACE: Record<RoomTheme, FaceStyle> = {
   security: STD_FACE,
@@ -199,9 +199,9 @@ const FACE: Record<RoomTheme, FaceStyle> = {
   cafeteria: STD_FACE,
   archive: STD_FACE,
   hallway: STD_FACE,
-  courtyard: { face: '#5e9e3e', kind: 'hedge' },
-  yard: { face: '#5e9e3e', kind: 'hedge' },
-  garden: { face: '#5e9e3e', kind: 'hedge' },
+  courtyard: STD_FACE,
+  yard: STD_FACE,
+  garden: STD_FACE,
   lecture: STD_FACE,
   library: STD_FACE,
   training: STD_FACE,
@@ -539,6 +539,8 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
       let kind = kindAt(tx, ty);
       if (t === TILE.DOOR) kind = 'hall';
       const fin = t === TILE.DOOR ? '' : (floor.finish?.[ty * W + tx] ?? '');
+      // Open ground that is grass or empty is drawn by the scene (the grass layer, or black).
+      if (facility.site === 'open' && kind === 'grass' && (fin === 'grass' || fin === 'void' || !fin)) continue;
       if (fin) {
         for (let v = 0; v < T; v++)
           for (let u = 0; u < T; u++) {

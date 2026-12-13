@@ -1,5 +1,5 @@
 /**
- * Ready-made scenes (Maps → Load): each opens as its own map, fully dressed, and stays editable.
+ * Ready-made maps (Maps → Load): each opens as its own map and stays fully editable.
  */
 import type { Facility } from '@institute/shared';
 import { forest, MapBuilder } from './builder';
@@ -12,9 +12,11 @@ export interface SceneDef {
 }
 
 // ------------------------------------------------------------------------------ 1. Bonfire rite
-/** A forest clearing at night: the bonfire inside a painted circle, hooded figures and standing
- * stones round it, torches, log benches, the altar and owl totem to the north, a cauldron, a moon
- * pond, glowing mushrooms, ferns, fireflies and mist in the trees. */
+/** A forest clearing at night, ready to make your own: a dirt clearing with a round stone floor in
+ * the middle and space for an altar to the north, ringed by glowing mushrooms and ferns, a moon
+ * pond, a stepping-stone path, and dark woods with fireflies and mist. The pieces that dressed it
+ * (bonfire, torches, standing stones, log benches, hooded figures, altar, totem, drums, cauldron)
+ * are all in the Library. */
 function bonfireRite() {
   // Odd sizes, so the centre of the map is the centre of a tile and the fire sits dead centre.
   const W = 57;
@@ -39,49 +41,10 @@ function bonfireRite() {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (edge(x + 0.5, y + 0.5) < 1) earth.push({ x, y });
   b.paintCells(earth, 'packed-earth');
 
-  // A round stone floor, the painted circle on it, and the roaring bonfire in the middle.
+  // The round stone floor in the middle. Everything inside the clearing is left for you to place
+  // from the Library (bonfire, torches, stones, benches...).
   b.putAt('stonering', cx, cy);
-  b.putAt('ritual-circle', cx, cy);
-  b.putAt('bonfire', cx, cy);
-  b.putAt('magic-motes', cx, cy, { fx: { mode: 'night', speed: 0.6 } });
 
-  // Hooded figures in a ring facing the fire, on the stone floor.
-  for (const p of b.ring(cx, cy, 4.6, 4.6, 8, Math.PI / 8)) b.putAt('hooded-statue', p.x, p.y);
-  // Standing stones just outside the stone floor.
-  const stones = ['st_runestone_tall', 'st_pillar', 'st_runestone', 'st_pillar_broken'];
-  b.ring(cx, cy, 8.4, 7.8, 8, Math.PI / 8).forEach((p, i) => b.putAt(stones[i % stones.length], p.x, p.y));
-  // Log benches between the stones and the torches.
-  for (const p of b.ring(cx, cy, 11.6, 9.4, 4, Math.PI / 4)) b.putAt('logbench', p.x, p.y);
-  // Torches round the clearing.
-  for (const p of b.ring(cx, cy, 14.4, 10.6, 12, Math.PI / 12)) b.putAt('torch', p.x, p.y);
-
-  // Candles at the foot of each standing stone; rocks and tufts scattered on the earth.
-  b.ring(cx, cy, 8.4, 7.8, 8, Math.PI / 8).forEach((p, i) => b.putAt('candle-flame', p.x + (i % 2 ? 0.9 : -0.9), p.y + 0.9, { fx: { mode: 'always', speed: 0.9 } }));
-  for (let i = 0; i < 30; i++) {
-    const a = b.rnd() * Math.PI * 2;
-    const rr = 0.42 + b.rnd() * 0.5;
-    const x = cx + Math.cos(a) * RX * rr;
-    const y = cy + Math.sin(a) * RY * rr;
-    if (Math.hypot(x - cx, y - cy) < 9) continue;
-    b.putAt(i % 3 === 0 ? `rock:${i % 3}` : i % 3 === 1 ? 'fern:1' : `bush:${i % 6}`, x, y, { blocking: false });
-  }
-  // The altar to the north under the owl totem, drums and candles either side.
-  b.putAt('st_sarcophagus', cx, cy - 11.5);
-  b.putAt('totem', cx, cy - 14.3);
-  b.putAt('drum', cx - 4, cy - 11.2);
-  b.putAt('drum', cx + 4, cy - 11.2);
-  b.putAt('candelabra', cx - 2.6, cy - 12.8);
-  b.putAt('candelabra', cx + 2.6, cy - 12.8);
-  b.putAt('crystal_violet_2', cx - 6.2, cy - 10.4);
-  b.putAt('crystal_violet_2', cx + 6.2, cy - 10.4);
-  b.putAt('candle-flame', cx - 2.6, cy - 13.4, { fx: { mode: 'always', speed: 1 } });
-  b.putAt('candle-flame', cx + 2.6, cy - 13.4, { fx: { mode: 'always', speed: 1 } });
-
-  // The cauldron to the west, bubbling, with supplies.
-  b.putAt('cauldron', cx - 15.2, cy);
-  b.putAt('alchemy-bubbles', cx - 15.2, cy - 1.2, { fx: { mode: 'always', speed: 0.7 } });
-  b.putAt('drum', cx - 15.5, cy + 2.4);
-  b.putAt('shrooms', cx - 13.2, cy + 2.2);
   // A moon pond to the south-east.
   b.put('pond', 39, 30, { w: 9, h: 5, blocking: true });
   b.putAt('ripple', 43.5, 32.5, { fx: { mode: 'always', speed: 0.6 } });
@@ -113,4 +76,4 @@ function bonfireRite() {
   return { facility: b.f, problems: b.problems };
 }
 
-export const SCENES: SceneDef[] = [{ id: 'bonfire', name: 'Bonfire rite', sub: 'Night · forest clearing', build: bonfireRite }];
+export const SCENES: SceneDef[] = [{ id: 'bonfire', name: 'Bonfire clearing', sub: 'Night · forest clearing to make your own', build: bonfireRite }];

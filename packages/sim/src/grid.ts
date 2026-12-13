@@ -3,7 +3,7 @@
  * Walls, rock, glass and blocking furniture are impassable. Walkable furniture (beds, sofas)
  * costs more so paths avoid it. Doors are passable unless locked or above the walker's clearance.
  */
-import { DECOR_TYPES, TILE, type Door, type Facility, type FacilityFloor, type Vec2 } from '@institute/shared';
+import { DECOR_TYPES, isVoidTile, TILE, type Door, type Facility, type FacilityFloor, type Vec2 } from '@institute/shared';
 
 export interface PathOptions {
   clearance: number;
@@ -33,7 +33,7 @@ export class NavGrid {
     this.doors = facility.doors.filter((d) => d.floorId === floor.id);
     for (let i = 0; i < floor.tiles.length; i++) {
       const t = floor.tiles[i];
-      this.cost[i] = t === TILE.FLOOR || t === TILE.HALL || t === TILE.DOOR ? 1 : 0;
+      this.cost[i] = (t === TILE.FLOOR || t === TILE.HALL || t === TILE.DOOR) && !isVoidTile(facility, floor, i) ? 1 : 0;
     }
     for (const o of facility.objects) {
       if (o.floorId !== floor.id) continue;

@@ -413,3 +413,135 @@ export function stoneCircle(wT: number, hT: number): ObjectArt {
     }
   return { base: p.canvas(), emissive: null, ox: 0, oy: 0, scale: 0.5 };
 }
+
+// ------------------------------------------------------------------------------------- rocks etc.
+const ROCK: RGB[] = [[74, 76, 82], [104, 106, 110], [136, 136, 138], [170, 168, 164]];
+
+function rockBlob(p: Px, cx: number, cy: number, rx: number, ry: number, seed: number, moss = 0.3): void {
+  for (let y = -ry; y <= ry; y++)
+    for (let x = -rx; x <= rx; x++) {
+      const u = x / rx;
+      const v = y / ry;
+      const wob = (noise((cx + x) / 6, (cy + y) / 6, seed) - 0.5) * 0.35;
+      if (u * u + v * v > 1 + wob) continue;
+      let k = shade(u, v);
+      // Facets: a crisp break line across the stone.
+      if (Math.abs(u * 0.7 + v + 0.1) < 0.06) k = Math.max(0, k - 1);
+      let c = ROCK[k];
+      if (v < -0.1 && noise((cx + x) / 4, (cy + y) / 4, seed + 3) > 1 - moss) c = MOSS[k > 1 ? 2 : 1];
+      p.set(cx + x, cy + y, c);
+    }
+}
+
+/** A big boulder, 2 x 2 tiles, mossy on top. */
+export function boulder(): ObjectArt {
+  const W = 2 * D;
+  const H = 2 * D + 16;
+  const p = new Px(W, H);
+  rockBlob(p, 32, 46, 28, 26, 31, 0.4);
+  rockBlob(p, 50, 64, 10, 8, 32, 0.2);
+  return art(p, null, 0, H - 2 * D);
+}
+
+/** A pile of rocks, 2 x 1. */
+export function rockPile(): ObjectArt {
+  const W = 2 * D;
+  const H = D + 14;
+  const p = new Px(W, H);
+  rockBlob(p, 20, 28, 15, 12, 41, 0.25);
+  rockBlob(p, 44, 32, 13, 10, 42, 0.2);
+  rockBlob(p, 32, 38, 9, 6, 43, 0.1);
+  return art(p, null, 0, H - D);
+}
+
+/** Pebbles scattered on the ground (flat), 2 x 2. */
+export function pebbles(): ObjectArt {
+  const W = 2 * D;
+  const H = 2 * D;
+  const p = new Px(W, H);
+  for (let i = 0; i < 26; i++) {
+    const x = 4 + hash(i, 1, 51) * (W - 8);
+    const y = 4 + hash(i, 2, 51) * (H - 8);
+    const r = 1.5 + hash(i, 3, 51) * 2.5;
+    for (let yy = -r; yy <= r; yy++)
+      for (let xx = -r - 1; xx <= r + 1; xx++) if ((xx * xx) / ((r + 1) * (r + 1)) + (yy * yy) / (r * r) <= 1) p.set(x + xx, y + yy, ROCK[yy < -r / 3 ? 3 : yy > r / 3 ? 0 : hash(i, 4, 51) > 0.5 ? 2 : 1]);
+  }
+  return art(p, null, 0, 0);
+}
+
+/** A tree stump with rings and roots. */
+export function stump(): ObjectArt {
+  const W = 40;
+  const H = 40;
+  const p = new Px(W, H);
+  const cx = 20;
+  for (const [a, l] of [[0.3, 9], [2.6, 8], [1.6, 6], [-0.4, 7]] as [number, number][])
+    for (let t = 0; t < l; t += 0.5) p.set(cx + Math.cos(a) * (10 + t), 30 + Math.sin(a) * 3 + t * 0.3, BARK[t < l / 2 ? 2 : 1]);
+  for (let y = 16; y < 32; y++) for (let x = cx - 10; x <= cx + 10; x++) p.set(x, y, BARK[shade((x - cx) / 10, 0)]);
+  for (let y = -5; y <= 5; y++)
+    for (let x = -10; x <= 10; x++) {
+      const r = Math.hypot(x / 10, y / 5);
+      if (r > 1) continue;
+      p.set(cx + x, 16 + y, r > 0.85 ? BARK[3] : Math.floor(r * 5) % 2 ? [190, 152, 104] : [166, 128, 84]);
+    }
+  return art(p, null, 4, H - D);
+}
+
+/** A stack of split firewood, 2 x 1. */
+export function firewood(): ObjectArt {
+  const W = 2 * D;
+  const H = D + 18;
+  const p = new Px(W, H);
+  const rows = [[44, 4], [37, 3], [30, 2]] as const;
+  rows.forEach(([y, n], ri) => {
+    for (let i = 0; i < n; i++) {
+      const x = 32 - (n - 1) * 7 + i * 14 + (ri % 2) * 0;
+      for (let yy = -6; yy <= 6; yy++)
+        for (let xx = -6; xx <= 6; xx++) {
+          const r = Math.hypot(xx, yy) / 6;
+          if (r > 1) continue;
+          p.set(x + xx, y + yy, r > 0.8 ? BARK[1] : Math.floor(r * 3) % 2 ? [196, 156, 104] : [172, 132, 84]);
+        }
+    }
+  });
+  return art(p, null, 0, H - D);
+}
+
+/** An iron torch: a black iron pole with a lit bowl. */
+export function ironTorch(): ObjectArt {
+  const W = D;
+  const H = 84;
+  const p = new Px(W, H);
+  const em = new Px(W, H);
+  const cx = 16;
+  for (let y = 22; y < 80; y++) for (let x = cx - 1; x <= cx + 1; x++) p.set(x, y, IRON[x === cx - 1 ? 3 : x === cx ? 2 : 0]);
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + 0.5;
+    for (let t = 0; t < 7; t++) p.set(cx + Math.cos(a) * t, 79 + Math.sin(a) * t * 0.3, IRON[1]);
+  }
+  for (let y = 16; y < 23; y++) {
+    const half = 7 - (y - 16) * 0.7;
+    for (let x = Math.round(cx - half); x <= Math.round(cx + half); x++) p.set(x, y, IRON[y === 16 ? 3 : x < cx ? 2 : 1]);
+  }
+  flame(p, em, cx, 16, 16, 6, 2.1);
+  flame(p, em, cx - 2, 14, 8, 2.5, 0.7);
+  return art(p, em, 0, H - D);
+}
+
+/** Bonfire flames on their own (a bed of coals); the flames are animated on top, like the bonfire. */
+export function flamesOnly(): ObjectArt {
+  const W = 3 * D;
+  const H = 3 * D;
+  const p = new Px(W, H);
+  const em = new Px(W, H);
+  for (let y = -20; y <= 20; y++)
+    for (let x = -28; x <= 28; x++) {
+      const r = Math.hypot(x / 28, y / 20);
+      if (r > 1) continue;
+      const hot = noise((48 + x) / 4, (48 + y) / 4, 15) > 0.42;
+      const c: RGB = hot ? (r < 0.45 ? [255, 196, 90] : [236, 108, 42]) : [62, 42, 34];
+      p.set(48 + x, 52 + y, c);
+      if (hot) em.set(48 + x, 52 + y, [255, 150, 60], 230);
+    }
+  return { base: p.canvas(), emissive: em.canvas(), ox: 0, oy: 0, scale: 0.5 };
+}

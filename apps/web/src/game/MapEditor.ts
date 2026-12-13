@@ -6,6 +6,7 @@ import type { CatalogItem } from '../editor/catalog';
  * it and keeps it undoable. Renderer and interface only.
  */
 import Phaser from 'phaser';
+import { finishPx } from './front/finishes';
 import { applyFacilityEdit, isFlatObject, placementProblem, TILE, type Facility, type FacilityEdit, type FacilityObject, type FacilityObjectType } from '@institute/shared';
 import { useEditor } from '../store/editor';
 import { useStore } from '../store/store';
@@ -48,6 +49,17 @@ export class MapEditor {
   private shown = { x: 0, y: 0 };
   private painting = false;
   private painted = new Set<string>();
+  /** The stroke being painted (floors, walls): shown at once, sent as one edit when the finger lifts. */
+  private stroke: { x: number; y: number }[] = [];
+  /** How long the finger has rested at the screen edge (the scroll speeds up). */
+  private edgeSince = 0;
+  /** Pressed but not moved yet: holding still turns the stroke into a rectangle. */
+  private hold: { tx: number; ty: number; wx: number; wy: number; t: number } | null = null;
+  /** Hold-and-drag: a rectangle from the pressed tile to the one under the finger (pen). */
+  private rect: { x0: number; y0: number; x1: number; y1: number } | null = null;
+  private rectLabel?: Phaser.GameObjects.Text;
+  /** The last tile a freehand stroke reached (fast strokes are joined tile by tile). */
+  private strokeAt: { x: number; y: number } | null = null;
   private last = { x: -1, y: -1 };
   /** Drawing a room: the corner pressed and the corner under the finger (tiles). */
   private roomDrag: { x0: number; y0: number; x1: number; y1: number; moved: boolean } | null = null;
@@ -133,8 +145,7 @@ export class MapEditor {
     const tx = Math.floor(wx / T);
     const ty = Math.floor(wy / T);
     if (st.tool === 'wall' || st.tool === 'floor') {
-      this.painting = true;
-      this.painted.clear();
+      this.startStroke(tx, ty, wx, wy);
       this.paint(tx, ty, st.tool);
       return true;
     }
@@ -143,8 +154,7 @@ export class MapEditor {
       return true;
     }
     if (st.tool === 'finish' && st.finish) {
-      this.painting = true;
-      this.painted.clear();
+      this.startStroke(tx, ty, wx, wy);
       this.lay(tx, ty);
       return true;
     }
@@ -167,8 +177,8 @@ export class MapEditor {
     const ty = Math.floor(wy / T);
     this.last = { x: tx, y: ty };
     const st = useEditor.getState();
-    if (this.painting && (st.tool === 'wall' || st.tool === 'floor')) {
-      this.paint(tx, ty, st.tool);
+    if (this.painting && (st.tool === 'wall' || st.tool === 'floor' || st.tool === 'finish')) {
+      this.strokeMove(tx, ty, wx, wy);
       return true;
     }
     if (this.roomDrag && st.tool === 'room') {
@@ -179,14 +189,11 @@ export class MapEditor {
         if (Math.abs(tx - d.x0) + Math.abs(ty - d.y0) >= 2 && !d.moved) {
           d.moved = true;
           tick(6);
-        }
+        } else if (d.moved) tick(2); // a light click for every tile the room grows
       }
       return true;
     }
-    if (this.painting && st.tool === 'finish') {
-      this.lay(tx, ty);
-      return true;
-    }
+
     if (this.dragging) {
       const d = this.dragging;
       d.wx = wx;
@@ -205,10 +212,20 @@ export class MapEditor {
 
   /** The dragged piece's screen-edge scroll: how far the camera should drift this frame. */
   edgeScroll(px: number, py: number, w: number, h: number): { dx: number; dy: number } {
-    if (!this.dragging?.moved) return { dx: 0, dy: 0 };
-    const m = 48;
+    const busy = this.dragging?.moved || this.roomDrag?.moved || this.painting;
+    const m = Math.max(44, Math.min(72, Math.min(w, h) * 0.12));
     const f = (v: number, max: number) => (v < m ? -(m - v) / m : v > max - m ? (v - (max - m)) / m : 0);
-    return { dx: f(px, w) * 6, dy: f(py, h) * 6 };
+    const fx = busy ? f(px, w) : 0;
+    const fy = busy ? f(py, h) : 0;
+    if (!fx && !fy) {
+      this.edgeSince = 0;
+      return { dx: 0, dy: 0 };
+    }
+    // Held at the edge, the map scrolls faster (up to about 2.4x after a second), never so fast it overshoots.
+    const now = this.host.scene.time.now;
+    if (!this.edgeSince) this.edgeSince = now;
+    const speed = 5 * (1 + Math.min(1.4, (now - this.edgeSince) / 700));
+    return { dx: fx * speed, dy: fy * speed };
   }
 
   /** Pointer released without a pan. Returns true when the editor handled it as a click. */
@@ -219,6 +236,11 @@ export class MapEditor {
     const ty = Math.floor(wy / T);
     if (this.painting) {
       this.painting = false;
+      this.commitStroke();
+      this.hold = null;
+      this.rect = null;
+      this.strokeAt = null;
+      this.rectLabel?.setVisible(false);
       return true;
     }
     if (this.roomDrag && st.tool === 'room') {
@@ -398,8 +420,89 @@ export class MapEditor {
     const cells: { x: number; y: number; finish: string }[] = [];
     if (st.finish.whole) {
       for (let y = 0; y < fl.height; y++) for (let x = 0; x < fl.width; x++) if (fl.areas[y * fl.width + x] === area) cells.push({ x, y, finish: st.finish.id });
-    } else cells.push({ x: tx, y: ty, finish: st.finish.id });
-    void this.send({ op: 'paintFloor', cells });
+      void this.send({ op: 'paintFloor', cells });
+      return;
+    }
+    this.stroke.push({ x: tx, y: ty });
+    if (this.stroke.length % 4 === 1) tick(2);
+  }
+
+  private startStroke(tx: number, ty: number, wx: number, wy: number): void {
+    this.painting = true;
+    this.painted.clear();
+    this.stroke = [];
+    this.rect = null;
+    this.hold = { tx, ty, wx, wy, t: this.host.scene.time.now };
+    this.strokeAt = { x: tx, y: ty };
+  }
+
+  /** The finger moved while painting: a freehand stroke, or the rectangle's far corner. */
+  private strokeMove(tx: number, ty: number, wx: number, wy: number): void {
+    const st = useEditor.getState();
+    if (this.rect) {
+      if (tx !== this.rect.x1 || ty !== this.rect.y1) {
+        this.rect.x1 = tx;
+        this.rect.y1 = ty;
+        this.stroke = this.rectCells();
+        tick(2);
+      }
+      return;
+    }
+    if (this.hold) {
+      // Still within a few pixels of the press: wait, it may become a hold.
+      const zoom = this.host.scene.cameras.main.zoom;
+      if (Math.hypot(wx - this.hold.wx, wy - this.hold.wy) * zoom < 7) return;
+      this.hold = null;
+    }
+    // Freehand: join from the last tile so a fast stroke leaves no gaps.
+    const from = this.strokeAt ?? { x: tx, y: ty };
+    const n = Math.max(Math.abs(tx - from.x), Math.abs(ty - from.y));
+    for (let i = 1; i <= n; i++) {
+      const x = Math.round(from.x + ((tx - from.x) * i) / n);
+      const y = Math.round(from.y + ((ty - from.y) * i) / n);
+      if (st.tool === 'finish') this.lay(x, y);
+      else if (st.tool === 'wall' || st.tool === 'floor') this.paint(x, y, st.tool);
+    }
+    this.strokeAt = { x: tx, y: ty };
+  }
+
+  /** Called every frame: a press held still for a moment starts a rectangle. */
+  private checkHold(): void {
+    if (!this.painting || !this.hold || this.rect) return;
+    if (this.host.scene.time.now - this.hold.t < 260) return;
+    const st = useEditor.getState();
+    if (st.tool === 'finish' && st.finish?.whole) return;
+    this.rect = { x0: this.hold.tx, y0: this.hold.ty, x1: this.hold.tx, y1: this.hold.ty };
+    this.hold = null;
+    this.stroke = this.rectCells();
+    tick(14);
+  }
+
+  /** The rectangle's tiles: filled for floors, just the outline for walls. */
+  private rectCells(): { x: number; y: number }[] {
+    const r = this.rect!;
+    const f = this.host.facility();
+    const W = f?.floors[0].width ?? 0;
+    const H = f?.floors[0].height ?? 0;
+    const x0 = Math.max(0, Math.min(r.x0, r.x1));
+    const y0 = Math.max(0, Math.min(r.y0, r.y1));
+    const x1 = Math.min(W - 1, Math.max(r.x0, r.x1), x0 + 119);
+    const y1 = Math.min(H - 1, Math.max(r.y0, r.y1), y0 + 119);
+    const wall = useEditor.getState().tool === 'wall';
+    const out: { x: number; y: number }[] = [];
+    for (let y = y0; y <= y1; y++)
+      for (let x = x0; x <= x1; x++) if (!wall || x === x0 || x === x1 || y === y0 || y === y1) out.push({ x, y });
+    return out;
+  }
+
+  /** Send the painted stroke as one edit (one undo step), so painting stays smooth on big maps. */
+  private commitStroke(): void {
+    const st = useEditor.getState();
+    const cells = this.stroke;
+    this.stroke = [];
+    if (!cells.length) return;
+    if (st.tool === 'finish' && st.finish) void this.send({ op: 'paintFloor', cells: cells.map((c) => ({ ...c, finish: st.finish!.id })) });
+    else if (st.tool === 'wall' || st.tool === 'floor') void this.send({ op: 'setTiles', cells, tile: st.tool });
   }
 
   /** "Apply to entire room": the chosen floor over the whole room of the last tile laid. */
@@ -419,7 +522,55 @@ export class MapEditor {
     const k = `${tx},${ty}`;
     if (this.painted.has(k)) return;
     this.painted.add(k);
-    void this.send({ op: 'setTile', x: tx, y: ty, tile: tool });
+    void tool;
+    this.stroke.push({ x: tx, y: ty });
+    if (this.stroke.length % 3 === 1) tick(3);
+  }
+
+  /** The stroke so far, drawn over the map: the floor's own colours, or the wall to be. */
+  private drawStroke(g: Phaser.GameObjects.Graphics): void {
+    this.checkHold();
+    if (this.rect) {
+      const r = this.rect;
+      const x0 = Math.min(r.x0, r.x1);
+      const y0 = Math.min(r.y0, r.y1);
+      const w = Math.abs(r.x1 - r.x0) + 1;
+      const h = Math.abs(r.y1 - r.y0) + 1;
+      const a = 0.75 + 0.25 * Math.sin(this.host.scene.time.now / 140);
+      for (const [lw, k] of [
+        [6, 0.12],
+        [3, 0.35],
+        [1.2, 1],
+      ] as const)
+        g.lineStyle(lw, 0x7ef0ff, k * a).strokeRect(x0 * T, y0 * T, w * T, h * T);
+      if (!this.rectLabel)
+        this.rectLabel = this.host.scene.add.text(0, 0, '', { fontFamily: '"IBM Plex Mono", monospace', fontSize: '12px', color: '#e6fdff', backgroundColor: '#0a1218', padding: { x: 5, y: 3 } }).setOrigin(0.5, 1).setDepth(4160).setResolution(3);
+      const z = this.host.scene.cameras.main.zoom;
+      this.rectLabel
+        .setText(`${w} × ${h}`)
+        .setScale(1 / z)
+        .setPosition((x0 + w / 2) * T, y0 * T - 4 / z)
+        .setVisible(true);
+    }
+    if (!this.stroke.length) return;
+    const st = useEditor.getState();
+    const pulse = 0.82 + 0.12 * Math.sin(this.host.scene.time.now / 160);
+    if (st.tool === 'finish' && st.finish) {
+      const col = finishColour(st.finish.id);
+      g.fillStyle(col, pulse);
+      for (const c of this.stroke) g.fillRect(c.x * T, c.y * T, T, T);
+      g.lineStyle(1, 0x7ef0ff, 0.5);
+      for (const c of this.stroke) g.strokeRect(c.x * T + 0.5, c.y * T + 0.5, T - 1, T - 1);
+    } else if (st.tool === 'wall') {
+      for (const c of this.stroke) {
+        g.fillStyle(0xc8cfd6, pulse).fillRect(c.x * T, c.y * T, T, T);
+        g.fillStyle(0x2f405a, pulse).fillRect(c.x * T, c.y * T + T - 4, T, 4);
+        g.fillStyle(0x5fd6ff, pulse).fillRect(c.x * T, c.y * T + T - 5, T, 1);
+      }
+    } else if (st.tool === 'floor') {
+      g.fillStyle(0x7ef0ff, 0.28 * pulse);
+      for (const c of this.stroke) g.fillRect(c.x * T, c.y * T, T, T);
+    }
   }
 
   private drawSelection(o: FacilityObject, g: Phaser.GameObjects.Graphics): void {
@@ -574,6 +725,7 @@ export class MapEditor {
     if (sel && !this.dragging) this.drawSelection(sel, g);
     else this.selImg?.setVisible(false);
     if (!sel) this.selFor = '';
+    this.drawStroke(g);
     if (st.tool === 'room' && st.room) this.drawRoomGhost(f, g);
     else this.roomLabel?.setVisible(false);
     if (st.tool === 'wall' || st.tool === 'floor') {
@@ -654,6 +806,33 @@ export class MapEditor {
 }
 
 /** Light haptic tick on phones that support it. */
+/** A stroke preview colour for a floor finish: its swatch's average colour. */
+const finishCols = new Map<string, number>();
+function finishColour(id: string): number {
+  if (id === 'void') return 0x020304;
+  if (!id) return 0x8a96a4;
+  let c = finishCols.get(id);
+  if (c === undefined) {
+    c = 0x8a96a4;
+    let r = 0;
+    let gg = 0;
+    let bb = 0;
+    let n = 0;
+    for (let y = 0; y < 32; y++)
+      for (let x = 0; x < 32; x++) {
+        const px = finishPx(id, x, y);
+        if (!px) continue;
+        r += px[0];
+        gg += px[1];
+        bb += px[2];
+        n++;
+      }
+    if (n) c = (Math.round(r / n) << 16) | (Math.round(gg / n) << 8) | Math.round(bb / n);
+    finishCols.set(id, c);
+  }
+  return c;
+}
+
 function tick(ms: number): void {
   try {
     navigator.vibrate?.(ms);

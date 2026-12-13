@@ -609,3 +609,19 @@ AI providers (5), surveillance (6), experiments (7), archive search and export (
   clearing). Nine more to follow once Mike approves the look.
 - New 32 px pieces (`game/front/scenery.ts`): log bench, standing torch, glowing mushrooms, ferns, fallen log,
   owl totem, ritual drum, cauldron, stepping stones; with night lights where they glow.
+
+## 2026-12-13 — Black maps, bonfire clearing, smoother editing
+
+- New maps start black (`Facility.ground = 'void'`): lay Grass (new floor) or any floor where you want ground;
+  "Empty (black)" in Rooms → Change a floor removes ground. Empty tiles can't be walked on; on maps with any,
+  the grass layer is masked to the tiles that have it. New map → "Start with: Black / Grass everywhere".
+- Bonfire clearing (Maps → Load, no longer called a scene): same size, clearing shape, stone circle, path,
+  pond and forest, with nothing placed inside the clearing so it can be made your own.
+- Library: Bare dirt, Forest floor, Gravel and Grass floors; Boulder, Rock pile, Pebbles, Tree stump,
+  Firewood stack, Iron torch, Bonfire flames (animated, any pit), plus Roaring bonfire and Stone circle floor.
+- Editing: strokes (floors, walls) preview instantly and are sent as one edit on release (one undo step; walls
+  via the new `setTiles` edit), instead of one edit and a full redraw per tile; fast strokes are joined tile
+  to tile; tap-and-hold then drag makes a rectangle (filled floors, or a wall outline) with a live size label;
+  dragging pieces, room outlines or strokes into the screen edge scrolls the map, faster the longer it is held;
+  light haptic clicks as a room or stroke grows; small maps open filling the screen. One wall style also for
+  walls built on open ground. The "Furnished" toggle is gone (rooms are always empty).

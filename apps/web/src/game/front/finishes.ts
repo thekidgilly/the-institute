@@ -184,6 +184,14 @@ export function finishPx(id: string, X: number, Y: number): RGB | null {
       const m = h2(X >> 1, Y >> 1, 62) < 0.1;
       return C(m ? '#4a1718' : r < 0.4 ? '#5a1d1c' : '#621f1d');
     }
+    case 'grass': {
+      // Lawn (inside a room; on open ground the 32 px grass layer shows instead).
+      const r = h2(X, Y, 111);
+      const m = h2(X >> 2, Y >> 2, 112);
+      if (r < 0.05) return C('#7fb35a');
+      if (r > 0.96) return C('#2f5a2a');
+      return C(m < 0.35 ? '#3f7236' : m < 0.7 ? '#477d3b' : '#4f8742');
+    }
     case 'packed-earth': {
       // Trodden earth: browns with leaf litter, pebbles and the odd root.
       const r = h2(X, Y, 71);
@@ -193,6 +201,37 @@ export function finishPx(id: string, X: number, Y: number): RGB | null {
       if (r > 0.985) return C('#c8b890');
       if (h2(X >> 1, Y >> 1, 73) < 0.05) return C('#8a4a24');
       return C(m < 0.3 ? '#4e3a26' : m < 0.7 ? '#58422c' : '#614a30');
+    }
+    case 'dirt': {
+      // Bare dry dirt: warm browns in soft patches, clods with a lit top, small stones.
+      const m = h2(X >> 3, Y >> 3, 81) * 0.6 + h2(X >> 2, Y >> 2, 82) * 0.4;
+      const r = h2(X, Y, 83);
+      if (r < 0.025) return C('#b49a6e');
+      if (r > 0.988) return C('#9a9488');
+      if (h2(X >> 1, Y >> 1, 84) < 0.04) return h2(X, Y + 1, 85) < 0.5 ? C('#a07e54') : C('#5a3e26');
+      return C(m < 0.35 ? '#6e5034' : m < 0.7 ? '#7a5a3a' : '#866442');
+    }
+    case 'forest-floor': {
+      // Dark soil under leaf litter (rust, ochre, olive), twigs and moss.
+      const r = h2(X, Y, 91);
+      const leaf = h2(X >> 1, Y >> 1, 92);
+      if (leaf < 0.06) return C('#a2542a');
+      if (leaf < 0.1) return C('#b8862e');
+      if (leaf < 0.13) return C('#6e7a30');
+      if (h2(X >> 2, Y >> 2, 93) < 0.06) return C('#3e6a32');
+      if (r < 0.02) return C('#7a5a3a');
+      const m = h2(X >> 2, Y >> 2, 94);
+      return C(m < 0.4 ? '#2e2218' : m < 0.75 ? '#3a2b1e' : '#463424');
+    }
+    case 'gravel': {
+      // Loose stones: small rounded pebbles, each lit on top, in grey and tan.
+      const cx = X >> 1;
+      const cy = Y >> 1;
+      const t = h2(cx, cy, 101);
+      const top = (Y & 1) === 0;
+      if (t < 0.12) return C('#4a4a50');
+      const base = t < 0.45 ? ['#7a7a80', '#9a9aa0'] : t < 0.8 ? ['#8a8070', '#aaa090'] : ['#666a70', '#888c92'];
+      return C(top ? base[1] : base[0]);
     }
     case 'flagstone': {
       // Irregular grey slabs, a 32 px running bond, moss in the joints.

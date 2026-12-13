@@ -54,6 +54,10 @@ export const FLOOR_FINISHES = [
   { id: 'oxblood-tile', name: 'Oxblood quarry tile', note: 'Deep red clay tiles' },
   { id: 'packed-earth', name: 'Packed earth', note: 'Trodden forest floor with leaves and stones' },
   { id: 'flagstone', name: 'Flagstones', note: 'Old grey stone slabs with moss in the joints' },
+  { id: 'grass', name: 'Grass', note: 'Lawn: on a black map, lay it where you want ground' },
+  { id: 'dirt', name: 'Bare dirt', note: 'Dry earth with clods and small stones' },
+  { id: 'forest-floor', name: 'Forest floor', note: 'Dark soil under fallen leaves, twigs and moss' },
+  { id: 'gravel', name: 'Gravel', note: 'Loose grey stones for paths and yards' },
 ] as const;
 export type FloorFinish = (typeof FLOOR_FINISHES)[number]['id'];
 
@@ -322,6 +326,9 @@ export interface Facility {
   site?: 'campus' | 'open';
   /** The grounds outside the building have been turned into editable pieces. */
   groundsInit?: number;
+  /** Open maps: what bare ground is: grass (the default for older maps) or nothing (black). Tiles can
+   *  override it with the 'grass' or 'void' floor finish. */
+  ground?: 'grass' | 'void';
   /** Light on this map: undefined follows the clock; scenes can stay day, dusk or night. */
   ambient?: 'day' | 'dusk' | 'night';
   /** Version of the licensed-art pieces placed into the facility (facility/extras.ts). */

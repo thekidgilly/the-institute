@@ -244,6 +244,7 @@ function MapsSection({ onDone }: { onDone: () => void }) {
   const [mode, setMode] = useState<'' | 'new' | 'save' | 'load'>('');
   const [size, setSize] = useState<string>('building');
   const [cw, setCw] = useState(48);
+  const [ground, setGround] = useState<'void' | 'grass'>('void');
   const [chh, setChh] = useState(40);
   const [name, setName] = useState('');
   const ask = (title: string, body: string, label: string, go: () => void) =>
@@ -289,6 +290,15 @@ function MapsSection({ onDone }: { onDone: () => void }) {
               <input className="text grow" type="number" inputMode="numeric" min={MAP_MIN} max={MAP_MAX} value={chh} onChange={(e) => setChh(Number(e.target.value))} aria-label="Height in tiles" />
             </div>
           )}
+          <div className="small muted">Start with</div>
+          <div className="seg">
+            <button className={ground === 'void' ? 'on' : ''} onClick={() => setGround('void')}>
+              Black (add grass as a floor)
+            </button>
+            <button className={ground === 'grass' ? 'on' : ''} onClick={() => setGround('grass')}>
+              Grass everywhere
+            </button>
+          </div>
           <button
             className="btn primary"
             onClick={() => {
@@ -297,10 +307,10 @@ function MapsSection({ onDone }: { onDone: () => void }) {
               const h = p ? p.h : Math.max(MAP_MIN, Math.min(MAP_MAX, chh || MAP_MIN));
               confirmAction({
                 title: 'Start a new map?',
-                body: `A clean ${w}×${h} slate of open grass, nobody on it. Your people step off the map and can be brought back from the Library. Save this map first if you want to keep it.`,
+                body: `A clean ${w}×${h} slate${ground === 'void' ? ' on black: lay Grass or any floor from Library → Rooms where you want ground' : ' of open grass'}, nobody on it. Your people step off the map and can be brought back from the Library. Save this map first if you want to keep it.`,
                 confirmLabel: 'New map',
                 onConfirm: () => {
-                  void newBlankMap(w, h);
+                  void newBlankMap(w, h, ground);
                   setMode('');
                   onDone();
                 },
@@ -361,13 +371,12 @@ function MapsSection({ onDone }: { onDone: () => void }) {
             </span>
             <span className="chev">›</span>
           </button>
-          <div className="map-sub">Scenes</div>
           {SCENES.map((sc) => (
             <button
               key={sc.id}
               className="map-row"
               onClick={() =>
-                ask(`Load ${sc.name}?`, `A ready-made scene (${sc.sub.toLowerCase()}). It opens as its own map; every piece can be edited.`, 'Load', () => {
+                ask(`Load ${sc.name}?`, `A ready-made map (${sc.sub.toLowerCase()}). Every piece can be edited.`, 'Load', () => {
                   const { facility } = sc.build();
                   void loadMap(facility, sc.name);
                   onDone();

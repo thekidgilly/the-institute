@@ -167,6 +167,19 @@ function Rooms({ tile, windows }: { tile: (it: CatalogItem) => ReactNode; window
         {mode === 'floor' && (
           <button
             className="lib-item"
+            title="Open ground only: no grass, just black. People can't walk there."
+            onClick={() => {
+              pickFinish({ id: 'void', name: 'Empty (black)', whole: false });
+              closeLibrary();
+            }}
+          >
+            <span style={{ display: 'block', width: 40, height: 40, background: '#020304', border: '1px solid rgba(255,255,255,0.18)', borderRadius: 4, margin: '0 auto' }} />
+            <span>Empty (black)</span>
+          </button>
+        )}
+        {mode === 'floor' && (
+          <button
+            className="lib-item"
             onClick={() => {
               pickFinish({ id: '', name: 'Original floor', whole: false });
               closeLibrary();

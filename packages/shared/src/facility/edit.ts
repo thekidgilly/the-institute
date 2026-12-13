@@ -39,6 +39,8 @@ export type FacilityEdit =
   /** Put back an exact object (the undo of a remove). */
   | { op: 'restore'; object: FacilityObject }
   | { op: 'setTile'; x: number; y: number; tile: 'wall' | 'floor' }
+  /** A whole stroke of walls (or openings) as one edit and one undo step; tiles that can't change are skipped. */
+  | { op: 'setTiles'; cells: { x: number; y: number }[]; tile: 'wall' | 'floor' }
   /** Lay floor finishes ('' = back to the room's own floor). */
   | { op: 'paintFloor'; cells: { x: number; y: number; finish: string }[] }
   /** Rename a room or change its lights. */
@@ -78,7 +80,7 @@ export const FLAT_OBJECT_TYPES = new Set<FacilityObjectType>(['rug', 'drain', 'r
 export const FLAT_PROPS = new Set(['st_circle', 'st_circle_ruin', 'sh_toxic', 'mn_rug', 'wb_348', 'wb_350', 'wb_351', 'wb_353', 'wb_354', 'wb_355', 'wb_356', 'wb_357', 'wb_358', 'wb_361', 'wbf_114', 'wbf_192']);
 
 /** Grounds pieces seen from above, lying flat (roofs, pads, courts, beds). */
-export const FLAT_GROUNDS = new Set(['g:helipad', 'g:canopy', 'g:planter', 'g:marker', 'g:jetty', 'g:court', 'g:annex', 'g:utility', 'g:greenhouse', 'g:mast', 'g:stones', 'g:stonering']);
+export const FLAT_GROUNDS = new Set(['g:helipad', 'g:canopy', 'g:planter', 'g:marker', 'g:jetty', 'g:court', 'g:annex', 'g:utility', 'g:greenhouse', 'g:mast', 'g:stones', 'g:stonering', 'g:pebbles']);
 
 export function isFlatObject(o: { type: FacilityObjectType; sprite?: string }): boolean {
   return FLAT_OBJECT_TYPES.has(o.type) || (o.type === 'prop' && FLAT_PROPS.has(o.sprite ?? '')) || (o.type === 'grounds' && FLAT_GROUNDS.has(o.sprite ?? ''));
@@ -434,6 +436,8 @@ export function applyFacilityEdit(facility: Facility, e: FacilityEdit): EditResu
         const i = c.y * floor.width + c.x;
         const t = floor.tiles[i];
         if (t !== TILE.FLOOR && t !== TILE.HALL) continue;
+        // Emptying ground (black) only applies to open ground, not to rooms.
+        if (c.finish === 'void' && floor.areas[i] !== OPEN_GROUND) continue;
         if ((fin[i] ?? '') === c.finish) continue;
         before.push({ x: c.x, y: c.y, finish: fin[i] ?? '' });
         fin[i] = c.finish;
@@ -488,6 +492,26 @@ export function applyFacilityEdit(facility: Facility, e: FacilityEdit): EditResu
         { ...o, x: e.x, y: e.y, spots: o.spots.map((s) => ({ ...s, tile: { x: s.tile.x + dx, y: s.tile.y + dy } })) },
       );
       return { facility: next(facility.objects.map((x) => (x.id === o.id ? moved : x))), inverse: { op: 'move', id: o.id, x: o.x, y: o.y }, summary: `Moved ${o.label ?? label(o.type)}`, object: moved, tiles: [] };
+    }
+    case 'setTiles': {
+      let f = facility;
+      const done: { x: number; y: number }[] = [];
+      let why = '';
+      for (const c of e.cells) {
+        try {
+          f = applyFacilityEdit(f, { op: 'setTile', x: c.x, y: c.y, tile: e.tile }).facility;
+          done.push({ x: c.x, y: c.y });
+        } catch (err) {
+          why ||= (err as Error).message;
+        }
+      }
+      if (!done.length) fail(why || 'Nothing to change there');
+      return {
+        facility: f,
+        inverse: { op: 'setTiles', cells: [...done].reverse(), tile: e.tile === 'wall' ? 'floor' : 'wall' },
+        summary: e.tile === 'wall' ? `Built ${done.length} wall tile${done.length === 1 ? '' : 's'}` : `Opened ${done.length} wall tile${done.length === 1 ? '' : 's'}`,
+        tiles: done,
+      };
     }
     case 'setTile': {
       const { x, y } = e;

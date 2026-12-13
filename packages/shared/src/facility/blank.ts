@@ -65,7 +65,7 @@ export const MAP_SIZES = [
 export const MAP_MIN = 12;
 export const MAP_MAX = 320;
 
-export function blankFacility(w: number = BLANK_W, h: number = BLANK_H): Facility {
+export function blankFacility(w: number = BLANK_W, h: number = BLANK_H, groundKind: 'grass' | 'void' = 'grass'): Facility {
   const W = Math.max(MAP_MIN, Math.min(MAP_MAX, Math.round(w)));
   const H = Math.max(MAP_MIN, Math.min(MAP_MAX, Math.round(h)));
   const tiles: number[] = new Array(W * H);
@@ -103,7 +103,15 @@ export function blankFacility(w: number = BLANK_W, h: number = BLANK_H): Facilit
     groundsInit: 1,
     extras: 99,
     site: 'open',
+    ...(groundKind === 'void' ? { ground: 'void' as const } : {}),
   };
+}
+
+/** Open maps: is this tile empty (black, not walkable)? Only bare open ground can be. */
+export function isVoidTile(f: Facility, floor: FacilityFloor, i: number): boolean {
+  if (f.site !== 'open' || floor.areas[i] !== OPEN_GROUND || floor.tiles[i] !== TILE.FLOOR) return false;
+  const fin = floor.finish?.[i] ?? '';
+  return fin === 'void' || (fin === '' && f.ground === 'void');
 }
 
 // ---------------------------------------------------------------- room templates

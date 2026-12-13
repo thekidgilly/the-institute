@@ -8,7 +8,7 @@
  * (x * T, y * T). Anything standing up rises up the screen from its floor line and sorts by it.
  */
 import Phaser from 'phaser';
-import { areaAt, isFlatObject, OPEN_GROUND, siteOf, TILE, type CharacterFrame, type Facility, type FacilityFloor, type RenderFrame, type WorldView } from '@institute/shared';
+import { areaAt, isFlatObject, isVoidTile, OPEN_GROUND, siteOf, TILE, type CharacterFrame, type Facility, type FacilityFloor, type RenderFrame, type WorldView } from '@institute/shared';
 import { castMember, frameBus, useStore } from '../store/store';
 import { CH as SPRITE_H, drawIsoCharacterSheet as drawCharacterSheet, expandLegacy, FOOT_Y, IDLE, ISO_FACINGS as FACINGS, ISO_FRAMES as FRAMES_PER_FACING, POSE, SPRITE_SCALE, WALK } from './iso/isoCharacters';
 import { objectLights, paintLight, paintMote } from './art/facilityArt';
@@ -128,7 +128,8 @@ function contentBox(floor: Facility['floors'][number]): { x: number; y: number; 
       const i = y * floor.width + x;
       const t = floor.tiles[i];
       if (t === TILE.ROCK) continue;
-      if (!floor.finish?.[i] && t === TILE.FLOOR && floor.areas[i] === OPEN_GROUND) continue;
+      const fin = floor.finish?.[i] ?? '';
+      if ((!fin || fin === 'grass' || fin === 'void') && t === TILE.FLOOR && floor.areas[i] === OPEN_GROUND) continue;
       if (x < x0) x0 = x;
       if (y < y0) y0 = y;
       if (x > x1) x1 = x;
@@ -338,7 +339,7 @@ export class FacilityScene extends Phaser.Scene {
     const lights = f.objects.map((o) => objectLights(o).map((l) => `${l.x},${l.y},${l.radius}`).join(';')).filter(Boolean).join('|');
     const finish = (fl.finish ?? []).map((x, i) => (x ? `${i}=${x}` : '')).filter(Boolean).join(',');
     const rooms = f.rooms.map((r) => `${r.code}/${r.name}/${r.lighting ? JSON.stringify(r.lighting) : ''}`).join('|');
-    return `${f.ambient ?? ''}:${f.groundsInit ?? 0}:${h}:${f.doors.map((d) => d.id + d.kind + d.tiles.map((t) => `${t.x},${t.y}`).join('.')).join('|')}:${lights}:${finish}:${rooms}`;
+    return `${f.ground ?? ''}:${f.ambient ?? ''}:${f.groundsInit ?? 0}:${h}:${f.doors.map((d) => d.id + d.kind + d.tiles.map((t) => `${t.x},${t.y}`).join('.')).join('|')}:${lights}:${finish}:${rooms}`;
   }
 
   private clearObjects(): void {
@@ -565,6 +566,29 @@ export class FacilityScene extends Phaser.Scene {
       const grass = this.add.tileSprite(gx, gy, gw, gh, this.addTexture('grass32', grassTile32())).setOrigin(0, 0).setTileScale(0.5).setDepth(DEPTH.SITE);
       this.staticLayer.push(grass as unknown as Phaser.GameObjects.Image);
       this.siteRect = { x: gx, y: gy, w: gw, h: gh };
+      // A map with empty (black) ground: grass only where it is laid; black everywhere else.
+      const fl = facility.floors[0];
+      let anyVoid = facility.ground === 'void';
+      for (let i = 0; !anyVoid && i < fl.tiles.length; i++) anyVoid = fl.finish?.[i] === 'void';
+      this.cameras.main.setBackgroundColor(anyVoid ? '#020304' : '#0c120e');
+      if (anyVoid) {
+        const g = this.make.graphics({}, false);
+        g.fillStyle(0xffffff);
+        for (let y = 0; y < fl.height; y++) {
+          let run = -1;
+          for (let x = 0; x <= fl.width; x++) {
+            const i = y * fl.width + x;
+            const on = x < fl.width && fl.areas[i] === OPEN_GROUND && fl.tiles[i] === TILE.FLOOR && !isVoidTile(facility, fl, i);
+            if (on && run < 0) run = x;
+            if (!on && run >= 0) {
+              g.fillRect(run * T, y * T, (x - run) * T, T);
+              run = -1;
+            }
+          }
+        }
+        grass.setMask(g.createGeometryMask());
+        this.staticLayer.push(g as unknown as Phaser.GameObjects.Image);
+      }
     } else {
       this.chunked(site.base, sx, sy, 'front-site', (img) => img.setDepth(DEPTH.SITE));
       this.chunked(site.night, sx, sy, 'front-site-night', (img) => img.setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0).setData('night', true));
@@ -676,10 +700,12 @@ export class FacilityScene extends Phaser.Scene {
     const fit = Math.min(cam.width / b.w, cam.height / b.h);
     if (center && this.openMap) {
       // Open with the map 144 tiles across (or as far out as the screen allows), on what is built.
-      const start = Math.min(cam.width / (OPEN_START_TILES * T), cam.height / (OPEN_START_TILES * 0.65 * T));
-      cam.setZoom(Math.max(this.minZoom(), start));
+      // Small maps open filling the screen; big ones about 144 tiles across.
+      const sr = this.siteRect;
+      const start = Math.min(cam.width / Math.min(OPEN_START_TILES * T, sr.w * 1.04), cam.height / Math.min(OPEN_START_TILES * 0.65 * T, sr.h * 1.04));
+      cam.setZoom(Math.min(6, Math.max(this.minZoom(), start)));
       const built = b.w > T;
-      cam.centerOn(built ? b.x + b.w / 2 : this.siteRect.w / 2, built ? b.y + b.h / 2 : this.siteRect.h / 2);
+      cam.centerOn(built ? b.x + b.w / 2 : sr.x + sr.w / 2, built ? b.y + b.h / 2 : sr.y + sr.h / 2);
     } else if (center) {
       cam.setZoom(Math.max(this.minZoom(), fit * 1.02));
       cam.centerOn(b.x + b.w / 2, b.y + b.h / 2);
