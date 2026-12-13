@@ -2,6 +2,10 @@
 
 Newest entries at the top.
 
+## Manual building and Library organization
+
+Walls, Flooring, and Doors & windows have separate Library tabs. Drag a wall outline to register an empty room, then apply finishes and openings independently. Floor painting starts on contact and commits a rectangle on release. Edge scrolling uses a constant screen speed. The item panel supports renaming, tile nudges, replacement, duplication and deletion. Bathroom fixtures, water, terrain, office modules, signs, storage and seating now have distinct browsing categories. Pack membership and saved sprite IDs are preserved.
+
 ## 2026-12-13 — Experimental Lab Equipment Set A
 
 Experimental Lab Equipment Set A adds 18 individually placeable props under Tech & security → Lab equipment and in Packs. The collection totals 6,792 entries. Supply the approved `Artificial_Kontrol_Experimental_Lab_A.zip` alongside the original archives when rebuilding. Set A retains its approved pixels, 32 pixels per tile and per-item base footprints. Its frames occupy a separate shelf below the previous atlas.

@@ -117,6 +117,7 @@ export interface LightDef {
 }
 
 export interface Room {
+  manualWalls?: boolean;
   id: ID;
   code: string; // room identification plate, e.g. "B3-01"
   name: string;

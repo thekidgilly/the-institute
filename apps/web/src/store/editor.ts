@@ -10,7 +10,7 @@ import { create } from 'zustand';
 import type { CatalogItem } from '../editor/catalog';
 
 /** select: tap pieces. place: the next tap adds `item` or `character`. wall/floor: paint walls. */
-export type EditorTool = 'select' | 'place' | 'wall' | 'floor' | 'finish' | 'door' | 'door-move' | 'room';
+export type EditorTool = 'select' | 'place' | 'wall' | 'floor' | 'finish' | 'door' | 'door-move' | 'room' | 'window';
 
 interface EditorState {
   /** Off only while the cinematic camera or a full-screen view owns the map. */
@@ -54,7 +54,7 @@ interface EditorState {
 const UNLOCK_KEY = 'institute.build.unlocked';
 function readUnlocked(): boolean {
   try {
-    return localStorage.getItem(UNLOCK_KEY) === '1';
+    return localStorage.getItem(UNLOCK_KEY) !== '0';
   } catch {
     return false;
   }

@@ -147,6 +147,18 @@ export function ItemPanel() {
           {o.spots.length ? `Used to ${[...new Set(o.spots.flatMap((s) => s.activities))].join(', ')}` : ''}
         </p>
       </div>
+      <form key={o.id + name} onSubmit={event => {
+        event.preventDefault();
+        const label = String(new FormData(event.currentTarget).get('label') ?? '').trim();
+        if (label && label !== name) void run({ type: 'editFacility', edit: { op: 'setObject', id: o.id, patch: { label } } });
+      }}>
+        <input name="label" aria-label="Item name" defaultValue={name} maxLength={80} required />
+        <button className="btn">Rename</button>
+      </form>
+      <div className="btn-row" aria-label="Move item">
+        {([['←', -1, 0], ['↑', 0, -1], ['↓', 0, 1], ['→', 1, 0]] as const).map(([arrow, dx, dy]) =>
+          <button key={arrow} className="btn" aria-label={`Move ${arrow}`} onClick={() => ed?.nudge(dx, dy)}>{arrow}</button>)}
+      </div>
       {o.type === 'fx' && <FxControls o={o} />}
       <div className="btn-row" style={{ marginTop: 10 }}>
         <button
@@ -158,7 +170,7 @@ export function ItemPanel() {
         >
           Replace
         </button>
-        <button className="btn" onClick={() => useEditor.getState().pick({ id: `dup-${o.id}`, name, category: 'Decor & plants', type: o.type, w: o.w, h: o.h, variant: o.variant, sprite: o.sprite, licensed: o.type === 'prop' })}>
+        <button className="btn" onClick={() => useEditor.getState().pick({ id: `dup-${o.id}`, name, category: 'Decor & plants', type: o.type, w: o.w, h: o.h, variant: o.variant, sprite: o.sprite, licensed: o.type === 'prop', blocking: o.blocking })}>
           Duplicate
         </button>
         <button className="btn danger" onClick={() => ed?.removeSelected()}>
@@ -181,22 +193,16 @@ export function PlaceBar() {
   const run = useStore((s) => s.run);
   const finish = useEditor((s) => s.finish);
   const roomTpl = useEditor((s) => s.room);
-  const lastLaid = useEditor((s) => s.lastLaid);
-  const roomName = useStore((s) => {
-    const fl = s.world?.facility.floors[0];
-    if (!lastLaid || !fl) return '';
-    const a = fl.areas[lastLaid.y * fl.width + lastLaid.x];
-    return s.world!.facility.rooms.find((r) => r.id === a)?.name ?? s.world!.facility.hallways.find((h) => h.id === a)?.name ?? '';
-  });
   if (tool === 'select') return null;
   const what = roomTpl
-    ? `New room · ${roomTpl.name}`
+    ? 'Drag corner to corner to outline the walls'
     : character
     ? `Tap a room to bring in ${character.name}`
     : item
       ? `Place · ${item.name}`
       : finish
-        ? `${finish.name} · hold and drag for a rectangle`
+        ? `${finish.name} · drag to lay flooring`
+        : tool === 'window' ? 'Tap a wall to add glass, or glass to remove it'
         : tool === 'door'
           ? 'Tap a wall for a door'
           : tool === 'door-move'
@@ -211,11 +217,6 @@ export function PlaceBar() {
         {what}
         {hint && <b className="warn"> · {hint}</b>}
       </span>
-      {finish && lastLaid && (
-        <button className="btn primary" onClick={() => getScene()?.mapEditor?.layWholeRoom()}>
-          Apply to entire room{roomName ? ` · ${roomName}` : ''}
-        </button>
-      )}
       {painting && (
         <button className="btn" onClick={() => void run({ type: 'undo' }, 'Undone')}>
           Undo

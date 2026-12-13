@@ -51,8 +51,6 @@ export class MapEditor {
   private painted = new Set<string>();
   /** The stroke being painted (floors, walls): shown at once, sent as one edit when the finger lifts. */
   private stroke: { x: number; y: number }[] = [];
-  /** How long the finger has rested at the screen edge (the scroll speeds up). */
-  private edgeSince = 0;
   /** Pressed but not moved yet: holding still turns the stroke into a rectangle. */
   private hold: { tx: number; ty: number; wx: number; wy: number; t: number } | null = null;
   /** Hold-and-drag: a rectangle from the pressed tile to the one under the finger (pen). */
@@ -154,8 +152,12 @@ export class MapEditor {
       return true;
     }
     if (st.tool === 'finish' && st.finish) {
+      const fl = this.host.facility()?.floors[0];
+      if (!fl || tx < 0 || ty < 0 || tx >= fl.width || ty >= fl.height) return true;
       this.startStroke(tx, ty, wx, wy);
-      this.lay(tx, ty);
+      this.hold = null;
+      this.rect = { x0: tx, y0: ty, x1: tx, y1: ty };
+      this.stroke = this.rectCells();
       return true;
     }
     if (st.tool === 'select' && st.unlocked && st.selectedId && !this.pending) {
@@ -214,18 +216,11 @@ export class MapEditor {
   edgeScroll(px: number, py: number, w: number, h: number): { dx: number; dy: number } {
     const busy = this.dragging?.moved || this.roomDrag?.moved || this.painting;
     const m = Math.max(44, Math.min(72, Math.min(w, h) * 0.12));
-    const f = (v: number, max: number) => (v < m ? -(m - v) / m : v > max - m ? (v - (max - m)) / m : 0);
-    const fx = busy ? f(px, w) : 0;
-    const fy = busy ? f(py, h) : 0;
-    if (!fx && !fy) {
-      this.edgeSince = 0;
-      return { dx: 0, dy: 0 };
-    }
-    // Held at the edge, the map scrolls faster (up to about 2.4x after a second), never so fast it overshoots.
-    const now = this.host.scene.time.now;
-    if (!this.edgeSince) this.edgeSince = now;
-    const speed = 5 * (1 + Math.min(1.4, (now - this.edgeSince) / 700));
-    return { dx: fx * speed, dy: fy * speed };
+    const direction = (v: number, max: number) => v < m ? -1 : v > max - m ? 1 : 0;
+    const x = busy ? direction(px, w) : 0;
+    const y = busy ? direction(py, h) : 0;
+    const step = 0.22 * Math.min(this.host.scene.game.loop.delta, 50) / (Math.hypot(x, y) || 1);
+    return { dx: x * step, dy: y * step };
   }
 
   /** Pointer released without a pan. Returns true when the editor handled it as a click. */
@@ -235,6 +230,7 @@ export class MapEditor {
     const tx = Math.floor(wx / T);
     const ty = Math.floor(wy / T);
     if (this.painting) {
+      if (this.rect) this.strokeMove(tx, ty, wx, wy);
       this.painting = false;
       this.commitStroke();
       this.hold = null;
@@ -283,6 +279,11 @@ export class MapEditor {
       });
       return true;
     }
+    if (st.tool === 'window') {
+      const fl = this.host.facility()?.floors[0];
+      if (fl) void this.send({ op: 'setWindow', x: tx, y: ty, glazed: fl.tiles[ty * fl.width + tx] !== TILE.GLASS }).then(ok => { if (ok) st.cancel(); });
+      return true;
+    }
     if (st.tool === 'door' || st.tool === 'door-move') {
       void this.placeDoor(tx, ty);
       return true;
@@ -316,16 +317,8 @@ export class MapEditor {
     const st = useEditor.getState();
     if (!st.room) return null;
     const d = this.roomDrag;
-    let r: { x: number; y: number; w: number; h: number };
-    if (d && d.moved) {
-      const x = Math.min(d.x0, d.x1);
-      const y = Math.min(d.y0, d.y1);
-      r = { x, y, w: Math.abs(d.x1 - d.x0) + 1, h: Math.abs(d.y1 - d.y0) + 1 };
-    } else {
-      const c = d ? { x: d.x0, y: d.y0 } : this.last;
-      if (c.x < 0) return null;
-      r = { x: c.x - Math.floor(st.room.w / 2), y: c.y - Math.floor(st.room.h / 2), w: st.room.w, h: st.room.h };
-    }
+    if (!d) return null;
+    const r = { x: Math.min(d.x0,d.x1), y: Math.min(d.y0,d.y1), w: Math.abs(d.x1-d.x0)+1, h: Math.abs(d.y1-d.y0)+1 };
     // Never past the map's edge: the outline stops there instead of turning red.
     const fl = this.host.facility()?.floors[0];
     if (fl) {
@@ -344,7 +337,7 @@ export class MapEditor {
     if (this.roomCheck.key === key) return this.roomCheck.why;
     let why: string | null = null;
     try {
-      applyFacilityEdit(f, { op: 'buildRoom', template: st.room!.id, ...rect, furnish: false, finish: st.room!.finish });
+      applyFacilityEdit(f, { op: 'buildRoom', template: st.room!.id, ...rect, manualWalls: true, furnish: false, finish: st.room!.finish });
     } catch (err) {
       why = (err as Error).message;
     }
@@ -363,7 +356,7 @@ export class MapEditor {
       return;
     }
     const before = new Set(f.rooms.map((r) => r.id));
-    const r = await useStore.getState().run({ type: 'editFacility', edit: { op: 'buildRoom', template: st.room.id, ...rect, furnish: false, finish: st.room.finish } });
+    const r = await useStore.getState().run({ type: 'editFacility', edit: { op: 'buildRoom', template: st.room.id, ...rect, manualWalls: true, furnish: false, finish: st.room.finish } });
     if (!r.ok) return;
     tick(18);
     useEditor.getState().cancel();
@@ -451,6 +444,10 @@ export class MapEditor {
   private strokeMove(tx: number, ty: number, wx: number, wy: number): void {
     const st = useEditor.getState();
     if (this.rect) {
+      const fl = this.host.facility()?.floors[0];
+      if (!fl) return;
+      tx = Math.max(0, Math.min(fl.width - 1, tx));
+      ty = Math.max(0, Math.min(fl.height - 1, ty));
       if (tx !== this.rect.x1 || ty !== this.rect.y1) {
         this.rect.x1 = tx;
         this.rect.y1 = ty;
@@ -497,8 +494,8 @@ export class MapEditor {
     const H = f?.floors[0].height ?? 0;
     const x0 = Math.max(0, Math.min(r.x0, r.x1));
     const y0 = Math.max(0, Math.min(r.y0, r.y1));
-    const x1 = Math.min(W - 1, Math.max(r.x0, r.x1), x0 + 119);
-    const y1 = Math.min(H - 1, Math.max(r.y0, r.y1), y0 + 119);
+    const x1 = Math.min(W - 1, Math.max(r.x0, r.x1));
+    const y1 = Math.min(H - 1, Math.max(r.y0, r.y1));
     const wall = useEditor.getState().tool === 'wall';
     const out: { x: number; y: number }[] = [];
     for (let y = y0; y <= y1; y++)
@@ -569,9 +566,11 @@ export class MapEditor {
     if (st.tool === 'finish' && st.finish) {
       const col = finishColour(st.finish.id);
       g.fillStyle(col, pulse);
-      for (const c of this.stroke) g.fillRect(c.x * T, c.y * T, T, T);
-      g.lineStyle(1, 0x7ef0ff, 0.5);
-      for (const c of this.stroke) g.strokeRect(c.x * T + 0.5, c.y * T + 0.5, T - 1, T - 1);
+      if (this.rect) {
+        const { x0, x1, y0, y1 } = this.rect;
+        g.fillRect(Math.min(x0,x1)*T, Math.min(y0,y1)*T, (Math.abs(x1-x0)+1)*T, (Math.abs(y1-y0)+1)*T);
+      }
+
     } else if (st.tool === 'wall') {
       for (const c of this.stroke) {
         g.fillStyle(0xc8cfd6, pulse).fillRect(c.x * T, c.y * T, T, T);
@@ -632,7 +631,7 @@ export class MapEditor {
   private drawRoomGhost(f: Facility, g: Phaser.GameObjects.Graphics): void {
     const st = useEditor.getState();
     const rect = this.roomRect();
-    if (!rect) return;
+    if (!rect) { this.roomLabel?.setVisible(false); return; }
     const why = this.roomProblem(f, rect);
     const msg = why ?? '';
     if (st.hint !== msg) st.setHint(msg);
