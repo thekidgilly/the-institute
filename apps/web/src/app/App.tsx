@@ -16,8 +16,6 @@ import { DoorPanel, ItemPanel, PlaceBar } from './ItemPanel';
 import { useEditor } from '../store/editor';
 import { StudioFrame } from './StudioFrame';
 import { useStudio } from '../store/studio';
-import { SurveillanceWall } from './SurveillanceWall';
-import { useSurveillance } from '../store/surveillance';
 import { StreamCamView } from './StreamCamView';
 import { useStreamCam } from '../store/streamcam';
 import { CloudBanners, SignInScreen } from './Account';
@@ -70,14 +68,11 @@ export function App() {
   const studioStatus = useStudio((s) => s.status);
   const framing = useStudio((s) => s.settings.framing);
   const recording = studioStatus !== 'idle';
-  const studioTab = useStudio((s) => s.tab);
   const commandTab = useCommand((s) => s.tab);
   // The cameras live in the Command Center's Cameras tab.
   const camerasOpen = section === 'cameras' && commandTab === 'cameras';
-  const inStudio = (camerasOpen && studioTab !== 'monitors') || recording;
-  // The wall is up in the Surveillance section, and while the Studio records a monitor.
-  // The monitor wall is up on the Monitors tab, and while the Studio records (or is set to record) a monitor.
-  const wallOpen = !!world && ((camerasOpen && (studioTab === 'monitors' || studioMode === 'surveillance')) || (recording && studioMode === 'surveillance'));
+  const inStudio = camerasOpen || recording;
+  const wallOpen = false;
   // The Head Doctor's streaming camera: opened from his room, or chosen as the Studio's source.
   const camOpen = useStreamCam((s) => s.active);
   const needSignIn = useCloud((s) => s.enabled && !s.ready);
@@ -100,9 +95,6 @@ export function App() {
   useEffect(() => {
     if (section !== 'editor') useEditor.getState().setReplacing(false);
   }, [section]);
-  useEffect(() => {
-    useSurveillance.getState().setOpen(wallOpen);
-  }, [wallOpen]);
   useEffect(() => {
     useStudio.setState({ frameActive: frameOn });
   }, [frameOn]);
@@ -167,7 +159,6 @@ export function App() {
             <SectionBody id={section} />
           </Panel>
         )}
-        {wallOpen && <SurveillanceWall withInspector={!!selection} />}
         {streamOpen && <StreamCamView left={!!section && !(cine && hideUi)} right={!!selection && !(cine && hideUi)} />}
         {frameOn && <StudioFrame left={!!section && !(cine && hideUi)} right={!!selection && !(cine && hideUi)} />}
         {cine && letterbox && !wallOpen && !frameOn && <div className="letterbox" aria-hidden="true" />}

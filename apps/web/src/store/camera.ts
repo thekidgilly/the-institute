@@ -77,12 +77,12 @@ export const useCamera = create<CameraState & CameraActions>((set, get) => ({
   startedAt: 0,
   paused: false,
   pausedAt: 0,
-  speed: prefs.speed,
+  speed: 1,
   pose: null,
   track: null,
   hideUi: false,
   letterbox: prefs.letterbox,
-  focus: prefs.focus,
+  focus: false,
   saved: load<SavedShot[]>(SAVED_KEY, []),
 
   enter() {

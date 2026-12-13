@@ -25,7 +25,6 @@ import { MapEditor } from './MapEditor';
 import { fxEffect, fxEffects, fxGlows, fxImage } from './fx';
 import { useEditor } from '../store/editor';
 import { liveCamera, presetTime, useCamera } from '../store/camera';
-import { SurveillanceRig } from './SurveillanceRig';
 import { useStudio } from '../store/studio';
 import { FACE_H, proj as iso, ROOF_H, SPAN_PX, T, tileBounds, unproj as fromIso } from './front/front';
 import { DOOR_TOP, paintBuildingFront } from './front/building';
@@ -222,8 +221,6 @@ export class FacilityScene extends Phaser.Scene {
   private pinch: { d: number; zoom: number; wx: number; wy: number; span: number } | null = null;
   private unsub: (() => void)[] = [];
   private fitted = false;
-  /** Surveillance wall monitors (extra cameras while the Surveillance section is open). */
-  wall?: SurveillanceRig;
 
   constructor() {
     super('facility');
@@ -239,13 +236,6 @@ export class FacilityScene extends Phaser.Scene {
     if (!this.textures.exists(ASSET_KEYS.light)) this.textures.addCanvas(ASSET_KEYS.light, paintLight(128));
     if (!this.textures.exists(ASSET_KEYS.mote)) this.textures.addCanvas(ASSET_KEYS.mote, paintMote());
     this.setupCinematic();
-    this.wall = new SurveillanceRig({
-      scene: this,
-      facility: () => this.facility,
-      floor: () => this.floor,
-      decor: () => this.decor(),
-      alarm: () => (this.lighting?.mood.alarm ? 1 : 0),
-    });
 
     this.setupInput();
     this.mapEditor = new MapEditor({ scene: this, facility: () => this.facility ?? null, setHidden: (id, h) => this.setObjectHidden(id, h) });
@@ -263,7 +253,6 @@ export class FacilityScene extends Phaser.Scene {
     const stop = () => {
       this.unsub.forEach((u) => u());
       this.unsub = [];
-      this.wall?.destroy();
     };
     // A destroyed game fires 'destroy' rather than 'shutdown'; stop listening either way.
     this.events.once('shutdown', stop);
@@ -747,12 +736,46 @@ export class FacilityScene extends Phaser.Scene {
   private addSheet(key: string, src: HTMLCanvasElement): void {
     if (this.textures.exists(key)) return;
     // A second outline ring (one world pixel at the sprite's half scale) so people pop like the furniture.
-    const canvas = outlineSheet(src, src.width / FRAMES_PER_FACING, src.height / FACINGS.length, 1);
+    const sheet = outlineSheet(src, src.width / FRAMES_PER_FACING, src.height / FACINGS.length, 1);
+    const fw = sheet.width / FRAMES_PER_FACING;
+    const fh = sheet.height / FACINGS.length;
+    // Lying down at full length: the standing frame turned on its side in a frame twice as wide
+    // (the sheet's own lie cell is only one person wide, which squashed sleepers).
+    const band = document.createElement('canvas');
+    band.width = fw * 2 * FACINGS.length;
+    band.height = fh;
+    const bg = band.getContext('2d', { willReadFrequently: true })!;
+    bg.imageSmoothingEnabled = false;
+    const sg = src.getContext('2d', { willReadFrequently: true })!;
+    const topOf = (row: number) => {
+      const d = sg.getImageData(POSE.stand * fw, row * fh, fw, fh).data;
+      for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) if (d[(y * fw + x) * 4 + 3] > 40) return y;
+      return 0;
+    };
+    const downRow = FACINGS.indexOf('down');
+    const upRow = FACINGS.indexOf('up');
+    const top = topOf(downRow);
+    const mid = (top + FOOT_Y) / 2;
+    FACINGS.forEach((f, r) => {
+      const srcRow = f === 'up' ? upRow : downRow;
+      bg.save();
+      bg.translate(r * fw * 2 + fw, FOOT_Y - 9);
+      if (f === 'left') bg.scale(-1, 1);
+      bg.rotate(-Math.PI / 2);
+      bg.drawImage(src, POSE.stand * fw, srcRow * fh, fw, fh, -fw / 2, -mid, fw, fh);
+      bg.restore();
+    });
+    const lie = outlineSheet(band, fw * 2, fh, 1);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(sheet.width, lie.width);
+    canvas.height = sheet.height + fh;
+    const cg = canvas.getContext('2d')!;
+    cg.drawImage(sheet, 0, 0);
+    cg.drawImage(lie, 0, sheet.height);
     const tex = this.textures.addCanvas(key, canvas)!;
-    const fw = canvas.width / FRAMES_PER_FACING;
-    const fh = canvas.height / FACINGS.length;
     let i = 0;
     for (let row = 0; row < FACINGS.length; row++) for (let col = 0; col < FRAMES_PER_FACING; col++) tex.add(`f${i++}`, 0, col * fw, row * fh, fw, fh);
+    FACINGS.forEach((_, r) => tex.add(`lie${r}`, 0, r * fw * 2, sheet.height, fw * 2, fh));
   }
 
   private retexture(v: CharView, cf: CharacterFrame): void {
@@ -930,8 +953,7 @@ export class FacilityScene extends Phaser.Scene {
     const st = useStore.getState();
     this.applyFrame();
     this.updateCinema(time);
-    this.wall?.update(time);
-    const cine = this.rig.on && !this.wall?.active;
+    const cine = this.rig.on;
     const zoom = this.cameras.main.zoom;
     for (const v of this.chars.values()) {
       v.tile = { x: v.from.x + (v.to.x - v.from.x) * alpha, y: v.from.y + (v.to.y - v.from.y) * alpha };
@@ -957,7 +979,7 @@ export class FacilityScene extends Phaser.Scene {
       const depth = 10 + pp.y + (reach ? 4 : 0);
       v.sprite.setPosition(x, y).setDepth(depth);
       v.shadow.setPosition(x, y - 0.5).setDepth(depth - 0.2).setVisible(!onBed);
-      v.sprite.setFrame(`f${row * FRAMES_PER_FACING + col}`);
+      v.sprite.setFrame(asleep && v.sprite.texture.has(`lie${row}`) ? `lie${row}` : `f${row * FRAMES_PER_FACING + col}`);
       v.ring.setPosition(x, y).setDepth(9 + p.y);
       v.name.setPosition(x, y + 3).setDepth(DEPTH.NAMES).setScale(Phaser.Math.Clamp(1.5 / zoom, 0.45, 2));
       v.status.setPosition(x, y - 42).setDepth(DEPTH.STATUS);
@@ -1036,7 +1058,7 @@ export class FacilityScene extends Phaser.Scene {
     const vis = useStore.getState().visuals;
     const cam = this.cameras.main;
     const span = Math.min(cam.width, cam.height) / (cam.zoom * SPAN_PX);
-    const mode = this.wall?.active ? (vis.building === 'exterior' ? 'exterior' : 'interior') : vis.building;
+    const mode = vis.building;
     let target: number;
     // Placing or moving something needs to see inside.
     if (mode === 'interior' || this.mapEditor?.placing || useEditor.getState().selectedId) target = 0;

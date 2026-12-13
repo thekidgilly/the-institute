@@ -538,3 +538,13 @@ AI providers (5), surveillance (6), experiments (7), archive search and export (
 - No existing repository, assets or code to inspect; the spec's default stack is used.
 - Wrote `docs/IMPLEMENTATION_PLAN.md`: three decoupled packages (`shared`, `sim`, `ai`) plus `server` and `web` apps, phase breakdown and data model.
 - Decisions: built-in `node:sqlite` (no native install step), fetch-based AI adapters, procedural pixel art behind a replaceable asset manifest, a `LocalHost` so the app runs in the browser with no server for previews.
+
+## 2026-12-12 — Sleep pose, surveillance removed, simpler camera
+
+- Sleeping people lie at full length: each sheet gets four extra frames twice a person wide (the standing
+  frame turned on its side) instead of the old squeeze into the one-person cell.
+- The surveillance system is gone (monitor wall, CCTV look, Monitors tab, surveillance recording mode). Camera
+  props on the map stay as decoration. Saved Studio settings on "surveillance" fall back to the manual camera.
+- Camera panel trimmed: Pause/Exit, Letterbox, Hide interface, wide shots, room shots, Follow / Two shot, saved
+  positions. Gone: playback speed, soft focus, detail shots, zoom slider, keyboard hints, over-the-shoulder and
+  reverse shots.

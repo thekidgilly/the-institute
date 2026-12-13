@@ -13,7 +13,6 @@ import { RemoteHost } from './host/RemoteHost';
 import { connectHost, useStore } from './store/store';
 import { useCamera } from './store/camera';
 import { getScene } from './game/PhaserGame';
-import { useSurveillance } from './store/surveillance';
 import { useStudio } from './store/studio';
 import * as studio from './studio/controller';
 import * as cloud from './cloud/cloud';
@@ -40,7 +39,7 @@ async function boot() {
 void boot();
 
 // Read-only handles for debugging and the end-to-end checks (renderer state only, never keys).
-(window as unknown as { __INSTITUTE__: unknown }).__INSTITUTE__ = { store: useStore, camera: useCamera, surveillance: useSurveillance, studio: useStudio, studioCtl: studio, scene: getScene };
+(window as unknown as { __INSTITUTE__: unknown }).__INSTITUTE__ = { store: useStore, camera: useCamera, studio: useStudio, studioCtl: studio, scene: getScene };
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

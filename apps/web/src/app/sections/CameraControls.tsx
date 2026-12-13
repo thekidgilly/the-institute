@@ -4,7 +4,7 @@
  */
 import { siteOf } from '@institute/shared';
 import { useEffect, useMemo, useState } from 'react';
-import { buildPresets, PITCH_MAX, SPAN_MAX, SPAN_MIN, type CameraPreset, type CamPose, type TrackKind } from '../../game/camera/shots';
+import { buildPresets, type CameraPreset, type CamPose, type TrackKind } from '../../game/camera/shots';
 import { liveCamera, useCamera } from '../../store/camera';
 import { useStore } from '../../store/store';
 import { SectionTitle } from '../components/ui';
@@ -25,7 +25,6 @@ export function usePresets(): CameraPreset[] {
 }
 
 const NO_ROOMS: never[] = [];
-const deg = (r: number) => Math.round((((r * 180) / Math.PI + 540) % 360) - 180);
 
 function PresetButtons({ list }: { list: CameraPreset[] }) {
   const presetId = useCamera((s) => s.presetId);
@@ -43,8 +42,6 @@ function PresetButtons({ list }: { list: CameraPreset[] }) {
 
 const TRACKS: { kind: TrackKind; label: string; two: boolean }[] = [
   { kind: 'follow', label: 'Follow', two: false },
-  { kind: 'ots', label: 'Over the shoulder', two: true },
-  { kind: 'reverse', label: 'Reverse shot', two: true },
   { kind: 'two-shot', label: 'Two shot', two: true },
 ];
 
@@ -62,7 +59,7 @@ function CharacterShots() {
     <>
       <div className="grid2">
         <label className="field">
-          <span>Subject</span>
+          <span>Person</span>
           <select value={first} onChange={(e) => setA(e.target.value)}>
             {chars.map((c) => (
               <option key={c.id} value={c.id}>
@@ -72,7 +69,7 @@ function CharacterShots() {
           </select>
         </label>
         <label className="field">
-          <span>Second person</span>
+          <span>With</span>
           <select value={second} onChange={(e) => setB(e.target.value)}>
             {chars
               .filter((c) => c.id !== first)
@@ -97,31 +94,6 @@ function CharacterShots() {
         ))}
       </div>
     </>
-  );
-}
-
-function FreeCamera({ pose }: { pose: CamPose | null }) {
-  const setPose = useCamera((s) => s.setPose);
-  if (!pose) return null;
-  const logSpan = Math.log(pose.span);
-  return (
-    <div className="sliders">
-      <label className="slider">
-        <span>Zoom</span>
-        <input
-          type="range"
-          min={Math.log(SPAN_MIN)}
-          max={Math.log(SPAN_MAX)}
-          step={0.01}
-          value={Math.log(SPAN_MAX) + Math.log(SPAN_MIN) - logSpan}
-          onChange={(e) => setPose({ ...pose, span: Math.exp(Math.log(SPAN_MAX) + Math.log(SPAN_MIN) - Number(e.target.value)) })}
-        />
-        <b className="mono">{Math.round(pose.span)}</b>
-      </label>
-      <p className="muted small">
-        Drag to move · scroll to zoom · <span className="mono">W A S D</span> fly · <span className="mono">Z X</span> zoom · <span className="mono">H</span> hide interface
-      </p>
-    </div>
   );
 }
 
@@ -186,15 +158,13 @@ export function CameraControls() {
   const pose = useLivePose();
   const room = roomId || rooms[0]?.id || '';
   const broll = presets.filter((p) => p.group === 'broll');
-  const details = presets.filter((p) => p.group === 'detail');
   const roomShots = presets.filter((p) => p.roomId === room);
 
   if (!cam.active) {
     return (
       <>
         <p>
-          The cinematic camera is separate from the management view. It glides, pans and zooms through the isometric property for establishing shots and B-roll, with or without
-          anyone in frame.
+          A film camera for footage: it glides over the map for wide shots, rooms and people. Pinch and drag to frame your own shot.
         </p>
         <div className="btn-row">
           <button className="btn primary" onClick={() => cam.play('broll:aerial')}>
@@ -211,13 +181,6 @@ export function CameraControls() {
         <button className="btn" disabled={!cam.presetId} onClick={cam.togglePause}>
           {cam.paused ? 'Resume move' : 'Pause move'}
         </button>
-        <span className="seg">
-          {[0.5, 1, 2].map((v) => (
-            <button key={v} className={cam.speed === v ? 'on' : ''} onClick={() => cam.set({ speed: v })}>
-              ×{v}
-            </button>
-          ))}
-        </span>
         <span className="spacer" />
         <button className="btn" onClick={cam.exit}>
           Exit camera
@@ -232,22 +195,15 @@ export function CameraControls() {
           </span>
         </label>
         <label className="toggle">
-          <input type="checkbox" checked={cam.focus} onChange={(e) => cam.set({ focus: e.target.checked })} />
-          <span className="grow">
-            Soft focus
-            <span className="sub">Distance blur in tilted shots, like a long lens.</span>
-          </span>
-        </label>
-        <label className="toggle">
           <input type="checkbox" checked={cam.hideUi} onChange={(e) => cam.set({ hideUi: e.target.checked })} />
           <span className="grow">
             Hide interface
-            <span className="sub">Only the picture. Press H or Esc to bring the interface back.</span>
+            <span className="sub">Only the picture. Tap "Show interface" to bring it back.</span>
           </span>
         </label>
       </div>
 
-      <SectionTitle>B-roll</SectionTitle>
+      <SectionTitle>Wide shots</SectionTitle>
       <PresetButtons list={broll} />
 
       <SectionTitle>Rooms</SectionTitle>
@@ -263,14 +219,8 @@ export function CameraControls() {
       </label>
       <PresetButtons list={roomShots} />
 
-      <SectionTitle>Details</SectionTitle>
-      <PresetButtons list={details} />
-
-      <SectionTitle>Characters</SectionTitle>
+      <SectionTitle>People</SectionTitle>
       <CharacterShots />
-
-      <SectionTitle>Free camera</SectionTitle>
-      <FreeCamera pose={pose} />
 
       <SectionTitle>Saved positions</SectionTitle>
       <SavedPositions pose={pose} />

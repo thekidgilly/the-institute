@@ -10,12 +10,10 @@
  */
 import { areaAt, formatSimTime, HEAD_DOCTOR_ID, newId, siteOf } from '@institute/shared';
 import { buildPresets, type CameraPreset } from '../game/camera/shots';
-import { inView } from '../game/camera/surveillance';
 import { getScene } from '../game/PhaserGame';
 import { useCamera } from '../store/camera';
 import { castMember, frameBus, useStore } from '../store/store';
-import { useStudio } from '../store/studio';
-import { useSurveillance } from '../store/surveillance';
+import { useStudio, type StudioMode } from '../store/studio';
 import { useStreamCam } from '../store/streamcam';
 import { StreamCamRenderer } from '../streamcam/render';
 import { CameraDirector } from './director';
@@ -147,12 +145,11 @@ const displayName = (id: string) => {
 function sourceRect(mode: ClipMeta['mode'], slot: number): { x: number; y: number; w: number; h: number } | null {
   const scene = getScene();
   if (!scene) return null;
-  if (mode === 'surveillance') return scene.wall?.viewport(slot) ?? null;
   const cam = scene.cameras.main;
   return { x: cam.x, y: cam.y, w: cam.width, h: cam.height };
 }
 
-export async function startRecording(opts?: { mode?: ClipMeta['mode']; slot?: number; experimentId?: string; runNumber?: number; name?: string }): Promise<void> {
+export async function startRecording(opts?: { mode?: StudioMode; slot?: number; experimentId?: string; runNumber?: number; name?: string }): Promise<void> {
   const st = useStudio.getState();
   if (active) return;
   const cap = capability();
@@ -166,10 +163,10 @@ export async function startRecording(opts?: { mode?: ClipMeta['mode']; slot?: nu
     return;
   }
   const mode = opts?.mode ?? st.settings.mode;
-  const slot = opts?.slot ?? (mode === 'surveillance' ? useSurveillance.getState().selected : 0);
+  const slot = opts?.slot ?? 0;
   if (mode !== st.settings.mode) st.setSettings({ mode });
   if (mode === 'streamcam') useStreamCam.getState().setActive(true);
-  else if (mode !== 'surveillance' && !useCamera.getState().active) useCamera.getState().enter();
+  else if (!useCamera.getState().active) useCamera.getState().enter();
   const type = cap.types.find((t) => t.ext === st.settings.container) ?? cap.types[0];
   const { w, h } = outputSize(st.settings.aspect, st.settings.quality);
   const out = document.createElement('canvas');
@@ -206,13 +203,7 @@ export async function startRecording(opts?: { mode?: ClipMeta['mode']; slot?: nu
     const floor = facility?.floors[0];
     let cctv: string | undefined;
     let visible = people;
-    if (mode === 'surveillance') {
-      const camId = useSurveillance.getState().feeds[slot];
-      const cam = facility?.cameras.find((c) => c.id === camId);
-      const custom = cam ? useSurveillance.getState().names[cam.id] : undefined;
-      cctv = cam ? (custom ? `${cam.name.split('·')[0].trim()} · ${custom}` : cam.name) : 'NO SIGNAL';
-      visible = cam && facility && floor ? people.filter((p) => inView(cam, facility, floor, p)) : [];
-    } else {
+    {
       visible = [];
       for (const p of people) {
         const q = scene.projectMain(p.x, p.y + 0.4);
@@ -314,7 +305,7 @@ export async function stopRecording(name?: string): Promise<ClipMeta | null> {
   const thumb = thumbnail(a.out);
   const s = useStudio.getState().settings;
   const when = new Date();
-  const clipName = (name ?? '').trim() || (a.name ?? '').trim() || `${a.mode === 'surveillance' ? 'CCTV' : a.mode === 'auto' ? 'Director cut' : a.mode === 'streamcam' ? 'Head Doctor on camera' : 'Take'} · ${when.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`;
+  const clipName = (name ?? '').trim() || (a.name ?? '').trim() || `${a.mode === 'auto' ? 'Director cut' : a.mode === 'streamcam' ? 'Head Doctor on camera' : 'Take'} · ${when.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`;
   let sessionId: string | undefined;
   if (a.session) {
     const data = a.session.end(clipName);

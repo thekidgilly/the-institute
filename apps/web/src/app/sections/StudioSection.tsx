@@ -6,7 +6,6 @@ import { formatSimTime } from '@institute/shared';
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../../store/store';
 import { useStudio, type StudioMode, type StudioTab } from '../../store/studio';
-import { useSurveillance } from '../../store/surveillance';
 import {
   capability,
   exitReplay,
@@ -29,10 +28,8 @@ import { library, type ClipMeta } from '../../studio/library';
 import { download } from '../download';
 import { confirmAction, SectionTitle } from '../components/ui';
 import { CameraControls } from './CameraControls';
-import { SurveillanceSection } from './SurveillanceSection';
 
 const TABS: { id: StudioTab; label: string }[] = [
-  { id: 'monitors', label: 'Monitors' },
   { id: 'record', label: 'Record' },
   { id: 'camera', label: 'Camera' },
   { id: 'library', label: 'Library' },
@@ -42,7 +39,6 @@ const TABS: { id: StudioTab; label: string }[] = [
 const MODES: { id: StudioMode; label: string; sub: string }[] = [
   { id: 'manual', label: 'Manual camera', sub: 'Record what the cinematic camera shows. Steer it in the Camera tab.' },
   { id: 'auto', label: 'Automatic director', sub: 'Cuts to whoever is talking and to new events; B-roll when it is quiet.' },
-  { id: 'surveillance', label: 'Surveillance monitor', sub: 'Record one monitor of the wall, CCTV look included.' },
   { id: 'streamcam', label: "Head Doctor's stream camera", sub: 'Front-facing webcam shot of the Head Doctor at his desk, saying his live lines or your script.' },
 ];
 
@@ -61,7 +57,6 @@ export function StudioSection() {
           </button>
         ))}
       </div>
-      {tab === 'monitors' && <SurveillanceSection />}
       {tab === 'record' && <RecordTab />}
       {tab === 'camera' && <CameraControls />}
       {tab === 'library' && <LibraryTab />}
@@ -92,7 +87,6 @@ function RecordTab() {
   const directing = useStudio((x) => x.directing);
   const lastCut = useStudio((x) => x.lastCut);
   const replay = useStudio((x) => x.replay);
-  const slot = useSurveillance((x) => x.selected);
   const cap = useMemo(() => capability(), []);
   const [name, setName] = useState('');
   const busy = status !== 'idle';
@@ -134,7 +128,6 @@ function RecordTab() {
         ))}
       </div>
       {s.mode === 'streamcam' && <p className="small muted">The streaming camera opens over the map. Type his script there; subtitles and the name plate follow the camera's own settings.</p>}
-      {s.mode === 'surveillance' && <p className="small muted">Recording monitor {slot + 1}. Choose monitors and cameras in the Surveillance section; the wall stays up while you record.</p>}
       {s.mode === 'auto' && (
         <div className="btn-row" style={{ marginTop: 6 }}>
           <button className={`btn ${directing ? 'on' : ''}`} disabled={busy} onClick={() => (directing ? stopDirector() : startDirector(true))}>
