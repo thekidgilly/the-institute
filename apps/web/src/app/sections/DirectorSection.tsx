@@ -39,7 +39,6 @@ export function FacilityControls() {
           +8 hours
         </button>
       </div>
-      <p className="muted small">Pause and speed are in the top bar. Skipping ahead runs the simulation instantly on local behaviour (no AI calls while skipping).</p>
 
       <SectionTitle>Whole facility</SectionTitle>
       <div className="btn-row">
@@ -52,7 +51,7 @@ export function FacilityControls() {
       </div>
 
       <SectionTitle>Assembly</SectionTitle>
-      <p className="small muted">Calls everyone who is not frozen to the Lecture Hall. The Head Doctor takes the lectern; the others take seats.</p>
+      
       <div className="btn-row">
         <button className="btn primary" onClick={() => void callAssembly()} disabled={!world.facility.rooms.some((r) => r.id === 'lecture')}>
           Call an assembly

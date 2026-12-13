@@ -13,7 +13,7 @@ export function FacilitySection() {
   return (
     <>
       <p className="muted small">
-        {floor.name} · {world.facility.rooms.length} rooms · {world.facility.doors.length} doors. Pick a room to fly to it. On the map, tap a room once to light it up and again to open it.
+        {world.facility.rooms.length} rooms · {world.facility.doors.length} doors
       </p>
       <SectionTitle>Rooms</SectionTitle>
       <div className="list">
@@ -57,7 +57,6 @@ export function FacilitySection() {
           </div>
         ))}
       </div>
-      <p className="muted small">Characters can only path through doors at or below their clearance. Locked doors stop everyone.</p>
     </>
   );
 }

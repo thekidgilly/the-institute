@@ -173,14 +173,12 @@ function CharacterInspector({ id, onClose }: { id: string; onClose: () => void }
 
       {tab === 'mind' && (
         <>
-          <p className="small muted">What this character knows: things they experienced, were told, believe or only half recall. Private memories are kept to themselves unless they trust someone.</p>
           <MemoryEditor c={c} memories={memories} nameOf={nameOf} />
         </>
       )}
 
       {tab === 'people' && (
         <>
-          <p className="small muted">How {c.firstName} feels about others (each side has their own view).</p>
           {rels.length === 0 && <p className="muted">Has not met anyone yet.</p>}
           <AddRelationship c={c} known={rels.map((r) => r.toId)} />
           {rels
@@ -212,7 +210,6 @@ function CharacterInspector({ id, onClose }: { id: string; onClose: () => void }
               Teleport
             </button>
           </div>
-          <p className="small muted">They will remember suddenly finding themselves somewhere else.</p>
           <div className="btn-row" style={{ marginTop: 8 }}>
             <button
               className="btn danger"

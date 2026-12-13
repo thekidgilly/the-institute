@@ -144,8 +144,7 @@ export function ItemPanel() {
       <div className="item-head">
         <img src={thumbOf({ id: `sel-${o.type}-${o.w}x${o.h}-${o.variant ?? 0}-${o.sprite ?? ''}`, type: o.type, w: o.w, h: o.h, variant: o.variant, sprite: o.sprite })} alt="" />
         <p className="small muted">
-          Drag it on the map to move it.
-          {o.spots.length ? ` People use it to ${[...new Set(o.spots.flatMap((s) => s.activities))].join(', ')}.` : ''}
+          {o.spots.length ? `Used to ${[...new Set(o.spots.flatMap((s) => s.activities))].join(', ')}` : ''}
         </p>
       </div>
       {o.type === 'fx' && <FxControls o={o} />}
@@ -191,20 +190,20 @@ export function PlaceBar() {
   });
   if (tool === 'select') return null;
   const what = roomTpl
-    ? `New room, ${roomTpl.name.toLowerCase()} floor: drag to draw it (the map scrolls at the screen edge), or tap to drop it at ${roomTpl.w}×${roomTpl.h}`
+    ? `New room · ${roomTpl.name}`
     : character
     ? `Tap a room to bring in ${character.name}`
     : item
-      ? `Tap the map to place: ${item.name}`
+      ? `Place · ${item.name}`
       : finish
-        ? `${finish.name}: tap or drag to paint · hold, then drag for a rectangle`
+        ? `${finish.name} · hold and drag for a rectangle`
         : tool === 'door'
-          ? 'Tap a wall between two rooms to put a door in it'
+          ? 'Tap a wall for a door'
           : tool === 'door-move'
-            ? 'Tap a wall to move the door there'
+            ? 'Tap a wall to move the door'
             : tool === 'wall'
-          ? 'Tap or drag to build walls · hold, then drag for a room outline'
-          : 'Tap or drag over walls to open them · hold, then drag for a rectangle';
+          ? 'Walls · hold and drag for an outline'
+          : 'Open walls';
   const painting = tool === 'wall' || tool === 'floor' || tool === 'finish';
   return (
     <div className="place-bar">

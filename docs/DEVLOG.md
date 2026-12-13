@@ -625,3 +625,13 @@ AI providers (5), surveillance (6), experiments (7), archive search and export (
   dragging pieces, room outlines or strokes into the screen edge scrolls the map, faster the longer it is held;
   light haptic clicks as a room or stroke grows; small maps open filling the screen. One wall style also for
   walls built on open ground. The "Furnished" toggle is gone (rooms are always empty).
+
+## 2026-12-13 — Menu rebuilt as a tools list; wording audit; constant lighting
+
+- Burger menu is a plain list: New map, Load map (saved maps with open and delete, then the built-in maps),
+  Save map, Meeting room; then two switches: Night and Map editor. Gone: the clock and day counter, the
+  Clock/Day/Dusk/Night chips, Whole facility / Find the Doctor, Cinematic look and Dust checkboxes, the
+  thought-bubble setting (bubbles show during experiments), and the status badges.
+- Lighting no longer follows the clock: each map keeps its own light (day, or night with the switch).
+- Wording audit: removed explanatory filler across the menu, Library, place bar, camera, Studio, Director,
+  Facility, Experiments, inspector, character editor, settings and the guest join screen.

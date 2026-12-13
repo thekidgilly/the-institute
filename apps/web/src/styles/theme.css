@@ -770,3 +770,27 @@ html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%
 .lib-seg { margin: 4px 0 6px; } .lib-seg button { flex: 1; }
 .menu-ambient { margin-top: 6px; } .menu-ambient button { flex: 1; }
 .map-sub { font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.6; margin: 10px 2px 4px; }
+
+/* The menu as a plain tools list */
+.menu-pop.tools { padding: 6px 0; width: min(300px, calc(100vw - 16px)); }
+.menu-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 0 16px; background: none; border: 0; border-radius: 0; color: var(--text); font: 500 15px/1.2 var(--font-ui, inherit); letter-spacing: 0; text-transform: none; text-align: left; cursor: pointer; }
+.menu-row:hover, .menu-row:focus-visible { background: rgba(255, 255, 255, 0.04); }
+.menu-row-icon { width: 20px; text-align: center; color: var(--amber-2); font-size: 15px; }
+.menu-row .chev { color: var(--muted); transition: transform 0.15s; }
+.menu-row.open .chev { transform: rotate(90deg); }
+.menu-row.open { background: rgba(255, 255, 255, 0.03); }
+.menu-row-note { font: 10px var(--font-mono); letter-spacing: 1.5px; text-transform: uppercase; color: #ff6b6b; }
+.menu-line { height: 1px; background: var(--line); margin: 6px 0; }
+.menu-panel { display: flex; flex-direction: column; gap: 6px; padding: 6px 16px 14px 48px; }
+.menu-opt { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 10px; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 6px; color: var(--text); font-size: 14px; text-align: left; }
+.menu-opt.on { border-color: rgba(120, 220, 255, 0.7); background: rgba(120, 220, 255, 0.08); }
+.menu-panel .menu-seg { display: grid; grid-template-columns: 1fr 1fr; }
+.menu-panel .menu-seg button { padding: 8px 6px; }
+.menu-panel .btn.wide { width: 100%; justify-content: center; }
+.menu-panel.map-list { gap: 4px; }
+.menu-panel .map-row { min-height: 42px; }
+.menu-switch { cursor: pointer; }
+.switch { position: relative; width: 38px; height: 22px; border-radius: 11px; background: #2a2f37; border: 1px solid rgba(255, 255, 255, 0.12); transition: background 0.15s; flex: none; }
+.switch span { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #c9ced6; transition: transform 0.15s, background 0.15s; }
+.switch.on { background: #3a7a5a; border-color: #5fd6a0; }
+.switch.on span { transform: translateX(16px); background: #fff; }

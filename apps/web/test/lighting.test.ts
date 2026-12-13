@@ -52,10 +52,12 @@ describe('facility lighting', () => {
     l.paint({ time: 1000, simMinutes: SEED_START_MINUTES + 120, events: [] });
     expect(l.mood.night).toBe(false);
     expect(Math.min(...levels(l, 'room', 'res-a'))).toBeGreaterThan(0.5);
-    l.paint({ time: 1000, simMinutes: 23 * 60 + 30, events: [] });
-    expect(l.mood.night).toBe(true);
-    expect(Math.max(...levels(l, 'room', 'res-a'))).toBeLessThan(0.25);
-    expect(Math.max(...levels(l, 'room', 'command'))).toBeGreaterThan(0.5);
+    // Night is the map's own setting now, not the clock.
+    const n = new FacilityLighting({ ...facility, ambient: 'night' }, floor);
+    n.paint({ time: 1000, simMinutes: SEED_START_MINUTES + 120, events: [] });
+    expect(n.mood.night).toBe(true);
+    expect(Math.max(...levels(n, 'room', 'res-a'))).toBeLessThan(0.25);
+    expect(Math.max(...levels(n, 'room', 'command'))).toBeGreaterThan(0.5);
   });
 
   it('goes dark in a blackout except screens on backup power, with emergency lamps', () => {
@@ -91,18 +93,17 @@ describe('facility lighting', () => {
 });
 
 describe('day, night and the grounds', () => {
-  it('follows the sky: bright at noon, blue at midnight, lamps on only after dusk', () => {
+  it('keeps the map light: day unless the map is set to night, whatever the clock says', () => {
     const l = new FacilityLighting(facility, floor);
-    l.paint({ time: 0, simMinutes: 12 * 60, events: [] });
+    l.paint({ time: 0, simMinutes: 0, events: [] });
     expect(l.mood.daylight).toBeGreaterThan(0.9);
     expect(Math.max(...levels(l, 'site'))).toBeLessThan(0.05);
-    l.paint({ time: 0, simMinutes: 0, events: [] });
-    expect(l.mood.daylight).toBeLessThan(0.1);
-    expect(Math.min(...levels(l, 'site'))).toBeGreaterThan(0.5);
-    // Indoor lamps do not care what time the sun sets.
-    const cmd = levels(l, 'room', 'command');
-    l.paint({ time: 0, simMinutes: 12 * 60, events: [] });
-    expect(Math.max(...levels(l, 'room', 'command'))).toBeGreaterThan(Math.max(...cmd) - 0.01);
+    const n = new FacilityLighting({ ...facility, ambient: 'night' }, floor);
+    n.paint({ time: 0, simMinutes: 12 * 60, events: [] });
+    expect(n.mood.daylight).toBeLessThan(0.1);
+    expect(Math.min(...levels(n, 'site'))).toBeGreaterThan(0.5);
+    // Indoor lamps do not care whether it is day or night.
+    expect(Math.max(...levels(l, 'room', 'command'))).toBeGreaterThan(Math.max(...levels(n, 'room', 'command')) - 0.01);
   });
 
   it('places the property around the floor grid and paints it', () => {

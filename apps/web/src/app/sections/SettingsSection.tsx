@@ -75,8 +75,7 @@ export function SettingsSection() {
           </div>
         ))}
       </div>
-      <p className="muted small">Keys are set in the server's .env file and never reach this page. This page only learns whether a key exists.</p>
-      {mode === 'server' ? <AIStatus /> : <p className="small muted">In preview mode nobody calls a provider. Run the server with keys in .env to use real models.</p>}
+      {mode === 'server' ? <AIStatus /> : <p className="small muted">Preview mode: no AI provider.</p>}
       {world && (
         <>
           <SectionTitle>Simulation</SectionTitle>

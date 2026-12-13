@@ -163,9 +163,6 @@ export function CameraControls() {
   if (!cam.active) {
     return (
       <>
-        <p>
-          A film camera for footage: it glides over the map for wide shots, rooms and people. Pinch and drag to frame your own shot.
-        </p>
         <div className="btn-row">
           <button className="btn primary" onClick={() => cam.play('broll:aerial')}>
             Enter cinematic camera
@@ -191,14 +188,12 @@ export function CameraControls() {
           <input type="checkbox" checked={cam.letterbox} onChange={(e) => cam.set({ letterbox: e.target.checked })} />
           <span className="grow">
             Letterbox
-            <span className="sub">Widescreen bars for framing. Recordings compose their own frame.</span>
           </span>
         </label>
         <label className="toggle">
           <input type="checkbox" checked={cam.hideUi} onChange={(e) => cam.set({ hideUi: e.target.checked })} />
           <span className="grow">
             Hide interface
-            <span className="sub">Only the picture. Tap "Show interface" to bring it back.</span>
           </span>
         </label>
       </div>

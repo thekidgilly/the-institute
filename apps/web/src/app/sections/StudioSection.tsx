@@ -159,7 +159,7 @@ function RecordTab() {
       <p className="small muted">
         {ASPECTS.find((a) => a.id === s.aspect)?.use} · output {out.w}×{out.h} · {cap.types.find((t) => t.ext === s.container)?.label ?? cap.types[0]?.label ?? 'WebM'}
       </p>
-      <Toggle label="Show the frame on screen" sub="The camera composes inside it, so what you see is what is recorded." checked={s.framing} onChange={(v) => set({ framing: v })} />
+      <Toggle label="Show the frame on screen" checked={s.framing} onChange={(v) => set({ framing: v })} />
 
       <SectionTitle>Overlays</SectionTitle>
       <div className="grid2">
@@ -211,7 +211,6 @@ function RecordTab() {
         )}
         {status === 'saving' && <span className="small muted">Saving…</span>}
       </div>
-      <p className="small muted">Tip: H hides the interface for clean framing; the recording itself never includes the interface.</p>
     </>
   );
 }
@@ -266,7 +265,7 @@ function LibraryTab() {
   return (
     <>
       <SectionTitle>Clips · {clips.length}</SectionTitle>
-      {clips.length === 0 && <p className="small muted">No clips yet. Record one in the Record tab.</p>}
+      {clips.length === 0 && <p className="small muted">No clips yet.</p>}
       <div className="clips">
         {clips.map((c) => (
           <div key={c.id} className="clip">
@@ -344,7 +343,6 @@ function LibraryTab() {
           </div>
         ))}
       </div>
-      <p className="small muted">Clips are stored in this browser. Export saves the file to your computer.</p>
       {playing && <ClipPlayer clip={playing} onClose={() => setPlaying(null)} />}
     </>
   );
@@ -360,7 +358,7 @@ function ReplayTab() {
   const player = replayControl();
   return (
     <>
-      <p className="small muted">A session keeps the simulation's render frames. Playing it back drives the map exactly as it happened, so you can record it again with other cameras, formats or the director, with no new AI calls.</p>
+      
       {replay && player ? (
         <>
           <SectionTitle>Now playing</SectionTitle>
@@ -436,7 +434,7 @@ function ReplayTab() {
         </>
       )}
       <SectionTitle>Sessions · {sessions.length}</SectionTitle>
-      {sessions.length === 0 && <p className="small muted">No sessions yet. Every recording keeps one when “Keep the session for replay” is on.</p>}
+      {sessions.length === 0 && <p className="small muted">No sessions yet.</p>}
       <div className="list">
         {sessions.map((s) => (
           <div key={s.id} className={`row ${replay?.sessionId === s.id ? 'on' : ''}`} style={{ cursor: 'default' }}>

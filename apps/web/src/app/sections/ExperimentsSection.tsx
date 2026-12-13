@@ -93,7 +93,7 @@ export function ExperimentsSection() {
       ))}
 
       <SectionTitle>Start a new experiment</SectionTitle>
-      <p className="small muted">Pick one. People and a room are chosen for you; change anything, then press Start and watch it happen.</p>
+      
       <div className="tpl-grid">
         {world.templates.map((t) => (
           <button key={t.id} className="tpl-card" onClick={() => void setUp(t)}>
@@ -462,13 +462,12 @@ function Design({ ex }: { ex: Experiment }) {
           ))}
         </select>
       )}
-      <p className="small muted">Each participant thinks with the model chosen here for the run; their usual model comes back when it ends. Run the same design with other models to compare them.</p>
 
       <SectionTitle>Recording</SectionTitle>
       <label className="toggle">
         <span className="grow">
           Record every run automatically
-          <span className="sub">Institute Studios records from start to end; the clip is linked to the run.</span>
+          
         </span>
         <input type="checkbox" checked={d.recording.autoRecord} disabled={locked} onChange={(e) => save({ recording: { ...d.recording, autoRecord: e.target.checked } })} />
       </label>

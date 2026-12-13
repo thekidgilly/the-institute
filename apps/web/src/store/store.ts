@@ -44,6 +44,11 @@ function loadVisuals(): Visuals {
     // "Cutaway" was removed with the front-facing camera: show those players the interior.
     // The map always shows the walls with no roofs (the exterior and dynamic views are gone).
     v.building = 'interior';
+    // No longer settings: the cinematic look and dust are always on, and thought bubbles show
+    // during experiments.
+    v.cinematic = true;
+    v.motes = true;
+    v.thoughts = 'experiments';
     return v;
   } catch {
     return d;

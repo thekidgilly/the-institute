@@ -198,7 +198,9 @@ export class FacilityLighting {
     const alarm = events.some((e) => e.kind === 'alarm' || e.kind === 'lockdown');
     // Scenes can keep their own light: always day, dusk or night.
     const amb0 = this.facility.ambient;
-    const hour = amb0 === 'night' ? 1 : amb0 === 'dusk' ? 19.4 : amb0 === 'day' ? 13 : (((input.simMinutes % 1440) + 1440) % 1440) / 60;
+    // The light never follows the clock: each map keeps the light it is set to (day unless night).
+    const hour = amb0 === 'night' ? 1 : amb0 === 'dusk' ? 19.4 : 13;
+    void input.simMinutes;
     const night = hour < 6 || hour >= 22.5;
     const sky = skyAt(hour);
     const daylight = sky.daylight;

@@ -21,7 +21,7 @@ export function GuestJoin({ onJoin }: { onJoin: (name: string, preset: string) =
       <div className="gj-card">
         <img className="gj-logo" src={BRAND.header} alt="Artificial Kontrol" />
         <h1>You're invited to a meeting room</h1>
-        <p className="muted small">Join as a guest. Your guest pass lasts for this visit only. No account or password needed.</p>
+        <p className="muted small">Join as a guest. No account needed.</p>
         <label className="field">
           <span>Your name</span>
           <input className="text" value={name} maxLength={24} placeholder="What should people call you?" onChange={(e) => setName(e.target.value)} />

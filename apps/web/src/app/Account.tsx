@@ -97,7 +97,7 @@ export function AccountSettings() {
         </>
       ) : (
         <>
-          <p className="small muted">Playing on this device only. Sign in to continue the same facility on your phone and your computer.</p>
+          <p className="small muted">Playing on this device only.</p>
           <button className="btn primary" onClick={() => useCloud.setState({ ready: false, offline: false })}>
             Sign in or create an account
           </button>

@@ -241,7 +241,6 @@ export function CharacterEditor({ character, preset, onDone }: { character?: Cha
       <SectionTitle>Appearance</SectionTitle>
       {isDoctor ? (
         <>
-          <p className="muted small">The Head Doctor always wears his hooded robe. Pick its colour.</p>
           <RobeColor value={f.appearance.clothingColor} onPick={(c) => look('clothingColor', c)} />
         </>
       ) : (
@@ -443,13 +442,12 @@ function CustomImages({ a, onChange }: { a: CharacterAppearance; onChange: (patc
       <label className="toggle" style={{ marginTop: 6 }}>
         <span className="grow">
           Remove a plain background
-          <span className="sub">For pictures on a solid colour. A transparent PNG of a full figure (head to feet) works best.</span>
+          <span className="sub">Transparent PNG works best</span>
         </span>
         <input type="checkbox" checked={removeBg} onChange={(e) => setRemoveBg(e.target.checked)} />
       </label>
       {busy && <p className="small muted">Making the sprite…</p>}
       {err && <p className="small warn">{err}</p>}
-      {a.spriteUrl && <p className="small muted">Custom sprite in use. The options below still set the colours of the drawn sprite if you go back to it.</p>}
     </div>
   );
 }

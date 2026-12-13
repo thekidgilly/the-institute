@@ -132,7 +132,6 @@ export function MemoryEditor({ c, memories, nameOf }: { c: Character; memories: 
   const shown = memories.filter((m) => !filter || m.content.toLowerCase().includes(filter.toLowerCase()));
   return (
     <>
-      <p className="small muted">What this character knows: things they experienced, were told, believe or only half recall. Private memories are kept to themselves unless they trust someone. Every change is logged and can be undone.</p>
       <SectionTitle>Plant a memory</SectionTitle>
       <textarea rows={2} value={text} placeholder={`Something ${c.firstName} will now remember…`} onChange={(e) => setText(e.target.value)} />
       <div className="btn-row" style={{ marginTop: 4, alignItems: 'center' }}>

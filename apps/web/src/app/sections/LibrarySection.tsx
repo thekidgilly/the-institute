@@ -143,11 +143,6 @@ function Rooms({ tile, windows }: { tile: (it: CatalogItem) => ReactNode; window
           Change a floor
         </button>
       </div>
-      <p className="small muted">
-        {mode === 'room'
-          ? 'Pick the floor, then drag across open ground. You get the floor, the walls and a door: nothing else. Furnish it from the other tabs.'
-          : 'Pick a floor, then tap or drag over floor tiles. After the first tile, Apply to entire room lays it across that whole room.'}
-      </p>
       <div className="lib-grid">
         {FLOOR_FINISHES.map((f) => (
           <button
