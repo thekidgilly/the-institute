@@ -5,13 +5,11 @@
 import { MAP_MAX, MAP_MIN, MAP_SIZES } from '@institute/shared';
 import { useEffect, useRef, useState } from 'react';
 import { focusMap, getScene } from '../game/PhaserGame';
-import { sanctumFacility } from '../maps/sanctum';
-import { SCENES } from '../maps/scenes';
 import { startSharing, stopSharing } from '../share/host';
 import { useShare } from '../share/store';
 import { roomLink } from '../share/wire';
 import { useEditor } from '../store/editor';
-import { loadMap, newBlankMap, originalFacility, useMaps } from '../store/maps';
+import { loadMap, newBlankMap, useMaps } from '../store/maps';
 import { useStore } from '../store/store';
 import { confirmAction } from './components/ui';
 
@@ -242,11 +240,6 @@ function SaveMap({ onDone }: { onDone: () => void }) {
 
 function LoadMap({ onDone }: { onDone: () => void }) {
   const maps = useMaps((s) => s.maps);
-  const builtIn: { name: string; open: () => void }[] = [
-    { name: 'The Institute', open: () => void originalFacility() },
-    { name: 'The Sanctum', open: () => void loadMap(sanctumFacility().facility, 'The Sanctum') },
-    ...SCENES.map((sc) => ({ name: sc.name, open: () => void loadMap(sc.build().facility, sc.name) })),
-  ];
   return (
     <div className="menu-panel map-list">
       {maps.map((m) => (
@@ -273,22 +266,6 @@ function LoadMap({ onDone }: { onDone: () => void }) {
         </div>
       ))}
       {maps.length === 0 && <p className="small muted">No saved maps.</p>}
-      <div className="map-sub">Built-in</div>
-      {builtIn.map((b) => (
-        <div key={b.name} className="map-row">
-          <button
-            className="grow map-open"
-            onClick={() =>
-              loadAsk(`Load ${b.name}?`, () => {
-                b.open();
-                onDone();
-              })
-            }
-          >
-            <b>{b.name}</b>
-          </button>
-        </div>
-      ))}
     </div>
   );
 }

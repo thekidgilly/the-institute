@@ -635,3 +635,8 @@ AI providers (5), surveillance (6), experiments (7), archive search and export (
 - Lighting no longer follows the clock: each map keeps its own light (day, or night with the switch).
 - Wording audit: removed explanatory filler across the menu, Library, place bar, camera, Studio, Director,
   Facility, Experiments, inspector, character editor, settings and the guest join screen.
+
+## 2026-12-13 — Built-in maps removed
+
+- Load map lists only saved maps: The Institute, The Sanctum and Bonfire clearing are gone (their generators
+  `maps/sanctum.ts` and `maps/scenes.ts` deleted; the pieces they used stay in the Library).
