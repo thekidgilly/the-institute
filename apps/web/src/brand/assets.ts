@@ -6,4 +6,6 @@ export const BRAND = {
   symbol: `${base}brand/symbol.png`,
   logo: `${base}brand/logo.png`,
   wordmark: `${base}brand/wordmark.png`,
+  /** The header lockup: symbol, wordmark, blue rule and BEHAVIORAL RESEARCH SYSTEM (transparent). */
+  header: `${base}brand/header.png`,
 };

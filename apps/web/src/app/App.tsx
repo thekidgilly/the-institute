@@ -107,17 +107,29 @@ export function App() {
     useStudio.setState({ frameActive: frameOn });
   }, [frameOn]);
 
+  // Time always runs at normal speed (the speed and pause controls are gone): settle older saves.
+  useEffect(() => {
+    const settle = () => {
+      const s = useStore.getState().world?.settings;
+      if (!s) return false;
+      if (s.paused) void run({ type: 'setPaused', paused: false });
+      if (s.speed !== 1) void run({ type: 'setSpeed', speed: 1 });
+      return true;
+    };
+    if (settle()) return;
+    const stop = useStore.subscribe((st) => {
+      if (st.world && settle()) stop();
+    });
+    return stop;
+  }, [run]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       // Typing in a field should not trigger shortcuts; a focused checkbox or button should not block them.
       const typing = (t.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'range'].includes((t as HTMLInputElement).type)) || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable;
       if (typing) return;
-      if (e.key === ' ') {
-        e.preventDefault();
-        const s = useStore.getState().world?.settings;
-        if (s) void run({ type: 'setPaused', paused: !s.paused });
-      } else if ((e.key === 'h' || e.key === 'H') && useCamera.getState().active) {
+      if ((e.key === 'h' || e.key === 'H') && useCamera.getState().active) {
         const c = useCamera.getState();
         c.set({ hideUi: !c.hideUi });
       } else if (e.key === 'Escape' && useCamera.getState().hideUi) {

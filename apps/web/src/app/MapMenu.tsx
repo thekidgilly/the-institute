@@ -1,14 +1,20 @@
 /**
- * The burger menu in the top bar: time (pause and speed), the building view and the map display
- * options, plus quick camera moves. Everything that used to sit on the header and the map.
+ * The burger menu in the top bar: maps, the map editor lock, the in-game clock (day or night; time
+ * always runs at normal speed), the map display options and quick camera moves.
  */
-import { SPEED_LABELS, SPEED_MULTIPLIER, formatSimTime } from '@institute/shared';
+import { formatSimTime } from '@institute/shared';
 import { useEffect, useRef, useState } from 'react';
 import { focusMap, getScene } from '../game/PhaserGame';
+import { skyAt } from '../game/art/lighting';
 import { useStore } from '../store/store';
 import { useEditor } from '../store/editor';
 import { newBlankMap, originalFacility, loadMap, useMaps } from '../store/maps';
 import { confirmAction } from './components/ui';
+
+/** Night when the map's own sky is dark (the same sky the lighting draws). */
+function isNight(simMinutes: number): boolean {
+  return skyAt((simMinutes % 1440) / 60).daylight < 0.3;
+}
 
 const DISPLAY: { key: 'labels' | 'cinematic' | 'motes'; label: string }[] = [
   { key: 'cinematic', label: 'Cinematic look' },
@@ -38,7 +44,6 @@ export function MapMenu() {
   const sim = useStore((s) => s.lastFrameSim);
   const visuals = useStore((s) => s.visuals);
   const setVisual = useStore((s) => s.setVisual);
-  const run = useStore((s) => s.run);
   const mode = useStore((s) => s.mode);
   const connection = useStore((s) => s.connection);
 
@@ -81,35 +86,16 @@ export function MapMenu() {
             </button>
           </div>
           <div className="menu-sec">
-            <div className="menu-h">
-              Time <b className="mono">{formatSimTime(minutes)}</b>
+            <div className="menu-clock">
+              <span className="menu-clock-icon" aria-hidden>
+                {isNight(minutes) ? '☾' : '☀'}
+              </span>
+              <span className="grow">
+                <span className="menu-clock-time mono">{formatSimTime(minutes)}</span>
+                <span className="menu-clock-sub">{isNight(minutes) ? 'Night in the facility' : 'Day in the facility'}</span>
+              </span>
             </div>
-            {settings && (
-              <div className="seg menu-seg" role="group" aria-label="Simulation speed">
-                <button className={settings.paused ? 'on' : ''} onClick={() => run({ type: 'setPaused', paused: !settings.paused })}>
-                  {settings.paused ? '▶ Play' : '❚❚ Pause'}
-                </button>
-                {([1, 2, 3] as const).map((sp) => (
-                  <button
-                    key={sp}
-                    className={!settings.paused && settings.speed === sp ? 'on' : ''}
-                    title={SPEED_LABELS[sp]}
-                    onClick={() =>
-                      void run({ type: 'setSpeed', speed: sp }).then(() => {
-                        if (settings.paused) void run({ type: 'setPaused', paused: false });
-                      })
-                    }
-                  >
-                    ×{SPEED_MULTIPLIER[sp]}
-                  </button>
-                ))}
-              </div>
-            )}
-            <button className="btn menu-wide" onClick={() => run({ type: 'advanceTime', minutes: 60 }, 'Skipped ahead 1 hour')}>
-              Skip ahead 1 hour
-            </button>
           </div>
-
 
           <div className="menu-sec">
             <div className="menu-h">Map</div>

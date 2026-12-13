@@ -43,20 +43,13 @@ export function NavRail() {
 
 export function TopBar() {
   const world = useStore((s) => s.world);
-  const sim = useStore((s) => s.lastFrameSim);
   const settings = world?.settings;
   const events = world?.activeEvents ?? [];
-  const minutes = sim || world?.clock.simMinutes || 0;
+  // The clock lives in the menu now; the header is the logo.
   return (
     <header className="topbar">
-      <div className="brand">
-        <img className="brand-symbol" src={BRAND.symbol} alt="" />
-      </div>
-      <div className="title">
-        <h1>
-          <img className="brand-wordmark" src={BRAND.wordmark} alt="Artificial Kontrol" />
-        </h1>
-        <small>Behavioral Research System</small>
+      <div className="brand-lockup">
+        <img src={BRAND.header} alt="Artificial Kontrol — Behavioral Research System" />
       </div>
       <div className="spacer" />
       {events.map((e) => (
@@ -65,7 +58,6 @@ export function TopBar() {
         </span>
       ))}
       {settings?.facilityFrozen && <span className="badge blue hide-sm">Facility frozen</span>}
-      <div className={`clock ${settings?.paused ? 'paused' : ''}`}>{formatSimTime(minutes)}</div>
       <MapMenu />
     </header>
   );

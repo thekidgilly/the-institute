@@ -2,6 +2,15 @@
 
 Newest entries at the top.
 
+## 2026-12-12 — Header logo and the clock in the menu
+
+- The header is Mike's new lockup (`public/brand/header.png`: the AK symbol, the ARTIFICIAL KONTROL wordmark, the
+  blue rule and BEHAVIORAL RESEARCH SYSTEM, its dark background taken out) in place of the separate symbol and
+  wordmark.
+- Time always runs at normal speed: the pause, ×1/×4/×12 and skip-ahead controls are gone from the burger menu (and
+  the space-bar pause); older saves that were paused or sped up are set back to normal on load. Day and night still
+  turn. The clock left the header for the menu, with a sun or moon and "day" or "night in the facility".
+
 ## 2026-12-12 — New people on the World Build body; build anywhere on open maps
 
 - **People** are built on the Anokolisa World Build Character Pack 0.2 body (`Body_A`: layered legs, chest, arms
