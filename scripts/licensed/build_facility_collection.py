@@ -130,6 +130,28 @@ def prop_name(title, x, y):
     return family + variant
 
 
+def separated_pieces(image, offset=(0, 0)):
+    """Resolve adjacent props packed inside a shared grid cell, using transparent gutters."""
+    bounds = image.getbbox()
+    if not bounds:
+        return
+    image = image.crop(bounds)
+    x, y = offset[0]+bounds[0], offset[1]+bounds[1]
+    for axis, projection in enumerate(image.getchannel('A').getprojection()):
+        for cut in range(5, len(projection)-5):
+            if projection[cut]:
+                continue
+            w, h = image.size
+            boxes = ((0,0,cut,h),(cut+1,0,w,h)) if axis == 0 else ((0,0,w,cut),(0,cut+1,w,h))
+            parts = [image.crop(box) for box in boxes]
+            if any(part.getbbox() is None or min(part.crop(part.getbbox()).size) < 5 for part in parts):
+                continue
+            for part, box in zip(parts, boxes):
+                yield from separated_pieces(part, (x+box[0], y+box[1]))
+            return
+    yield x, y, image
+
+
 def sheet_items(im, pack, title, cat, step, mode, prefix, scale=None):
     tile = mode == 'tile'
     flat = tile and ('terrain' in title.lower() or pack == 'Undead' or 'floor' in title.lower())
@@ -139,6 +161,11 @@ def sheet_items(im, pack, title, cat, step, mode, prefix, scale=None):
         key = ('ak_flat_' if flat else 'ak_') + prefix + f'_{x}_{y}'
         label = title if tile else prop_name(title, x, y)
         add(key, f'{label} {pos}', pack, cat, piece, scale or step, flat, trim=not tile)
+        if not tile:
+            parts = list(separated_pieces(piece))
+            if len(parts) > 1:
+                for j, (dx, dy, part) in enumerate(parts, 1):
+                    add(f'{key}_part{dx}_{dy}', f'{label} {pos} · {j}', pack, cat, part, scale or step)
 
 
 for pack, archive in [('Coastal Furniture','Coastal_Furniture.zip'),('Public Bathroom','Public_Bathroom.zip'),
