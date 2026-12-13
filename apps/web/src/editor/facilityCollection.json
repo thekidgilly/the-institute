@@ -166,5 +166,85 @@
       319
     ],
     "category": "Seating"
+  },
+  {
+    "id": "ak_fume_hood",
+    "name": "Fume hood",
+    "pack": "Artificial Kontrol Lab Equipment",
+    "zip": "Artificial_Kontrol_Lab_Equipment.zip",
+    "sheet": "fume_hood.png",
+    "category": "Lab equipment"
+  },
+  {
+    "id": "ak_centrifuge",
+    "name": "Centrifuge",
+    "pack": "Artificial Kontrol Lab Equipment",
+    "zip": "Artificial_Kontrol_Lab_Equipment.zip",
+    "sheet": "centrifuge.png",
+    "category": "Lab equipment"
+  },
+  {
+    "id": "ak_microscope",
+    "name": "Microscope",
+    "pack": "Artificial Kontrol Lab Equipment",
+    "zip": "Artificial_Kontrol_Lab_Equipment.zip",
+    "sheet": "microscope.png",
+    "category": "Lab equipment"
+  },
+  {
+    "id": "ak_specimen_tank",
+    "name": "Mineral specimen tank",
+    "pack": "Artificial Kontrol Lab Equipment",
+    "zip": "Artificial_Kontrol_Lab_Equipment.zip",
+    "sheet": "specimen_tank.png",
+    "category": "Lab equipment"
+  },
+  {
+    "id": "ak_oscilloscope",
+    "name": "Oscilloscope",
+    "pack": "Artificial Kontrol Lab Equipment",
+    "zip": "Artificial_Kontrol_Lab_Equipment.zip",
+    "sheet": "oscilloscope.png",
+    "category": "Lab equipment"
+  },
+  {
+    "id": "ak_ultrasound_cart",
+    "name": "Ultrasound cart",
+    "pack": "Artificial Kontrol Lab Equipment",
+    "zip": "Artificial_Kontrol_Lab_Equipment.zip",
+    "sheet": "ultrasound_cart.png",
+    "category": "Lab equipment"
+  },
+  {
+    "id": "ak_robotic_workbench",
+    "name": "Robotic sample workbench",
+    "pack": "Artificial Kontrol Lab Equipment",
+    "zip": "Artificial_Kontrol_Lab_Equipment.zip",
+    "sheet": "robotic_workbench.png",
+    "category": "Lab equipment"
+  },
+  {
+    "id": "ak_cold_storage",
+    "name": "Cold storage cabinet",
+    "pack": "Artificial Kontrol Lab Equipment",
+    "zip": "Artificial_Kontrol_Lab_Equipment.zip",
+    "sheet": "cold_storage.png",
+    "category": "Lab equipment"
+  },
+  {
+    "id": "ak_thermal_cycler",
+    "name": "Thermal cycler",
+    "pack": "Artificial Kontrol Lab Equipment",
+    "zip": "Artificial_Kontrol_Lab_Equipment.zip",
+    "sheet": "thermal_cycler.png",
+    "category": "Lab equipment"
+  },
+  {
+    "id": "ak_analytical_balance",
+    "name": "Analytical balance",
+    "pack": "Artificial Kontrol Lab Equipment",
+    "zip": "Artificial_Kontrol_Lab_Equipment.zip",
+    "sheet": "analytical_balance.png",
+    "category": "Lab equipment"
   }
 ]

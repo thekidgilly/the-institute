@@ -2,6 +2,10 @@
 
 Newest entries at the top.
 
+## 2026-12-13 — Lab equipment collection
+
+Added ten individually placeable lab props under Tech & security → Lab equipment. The private collection now holds 22 pieces. Lab pixels retain their approved graphite grade.
+
 ## 2026-12-12 — Header logo and the clock in the menu
 
 - The header is Mike's new lockup (`public/brand/header.png`: the AK symbol, the ARTIFICIAL KONTROL wordmark, the

@@ -24,10 +24,14 @@ images = []
 frames = {}
 for entry in entries:
     with zipfile.ZipFile(Path(sys.argv[1])/entry['zip']) as archive:
-        name = next(n for n in archive.namelist() if n.endswith('/'+entry['sheet']))
+        name = next(n for n in archive.namelist() if n.rsplit('/', 1)[-1] == entry['sheet'])
         source = Image.open(io.BytesIO(archive.read(name))).convert('RGBA')
-    piece = source.crop(entry['box'])
-    images.append(grade(piece.crop(piece.getbbox())))
+    if 'box' in entry:
+        piece = source.crop(entry['box'])
+        images.append(grade(piece.crop(piece.getbbox())))
+    else:
+        # Individual lab sprites already carry the approved grade.
+        images.append(source)
 atlas = Image.new('RGBA', (sum(im.width for im in images), max(im.height for im in images)))
 x = 0
 for entry, im in zip(entries, images):
