@@ -4,7 +4,7 @@
  * picture is trimmed, its plain background removed, scaled to the figure's height with hard
  * pixels, and animated by small offsets (walk bob, breath, sitting, lying down).
  */
-import { CH, CW, FOOT_Y, ISO_FACINGS, ISO_FRAMES, POSE } from '../iso/isoCharacters';
+import { CH, CW, expandLegacy, FOOT_Y, ISO_FACINGS, LEGACY_FRAMES, POSE } from '../iso/isoCharacters';
 
 export interface CustomSprite {
   sheet: string;
@@ -169,7 +169,7 @@ export async function makeCustomSprite(src: string, opts: { removeBg: boolean })
   const [base, bx] = canvas(CW, CH);
   bx.drawImage(fc, Math.round((CW - fw) / 2), FOOT_Y + 1 - fh);
 
-  const [sheet, sx] = canvas(CW * ISO_FRAMES, CH * ISO_FACINGS.length);
+  const [six, sx] = canvas(CW * LEGACY_FRAMES, CH * ISO_FACINGS.length);
   const drawPose = (pose: number, col: number, row: number, mirror: boolean, dark: boolean) => {
     const ox = col * CW;
     const oy = row * CH;
@@ -197,8 +197,10 @@ export async function makeCustomSprite(src: string, opts: { removeBg: boolean })
     sx.restore();
   };
   ISO_FACINGS.forEach((f, row) => {
-    for (let p = 0; p < ISO_FRAMES; p++) drawPose(p, p, row, f === 'right' || f === 'left', f === 'up' || f === 'left');
+    for (let p = 0; p < LEGACY_FRAMES; p++) drawPose(p, p, row, f === 'right' || f === 'left', f === 'up' || f === 'left');
   });
+
+  const sheet = expandLegacy(six, six.width, six.height);
 
   // Portrait: the top of the picture, framed and scaled up with hard pixels.
   const [pc, px] = canvas(80, 80);

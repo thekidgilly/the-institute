@@ -69,9 +69,9 @@ describe('director interface (browser mode)', () => {
       }
       click(b);
     }
-    // Library: characters first, the doctor and twenty-five others; picking one arms placement.
+    // Library: characters first, twenty-six people and two hazmat staff; picking one arms placement.
     click(nav[3]);
-    expect(el.querySelectorAll('.look-gallery button').length).toBe(26);
+    expect(el.querySelectorAll('.look-gallery button').length).toBe(28);
     click(el.querySelector('.look-gallery button')!);
     expect(useEditor.getState().character?.name).toContain('Elias');
     expect(el.querySelector('.place-bar')?.textContent).toContain('Elias');

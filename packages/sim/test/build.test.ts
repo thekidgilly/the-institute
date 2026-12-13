@@ -64,3 +64,34 @@ describe('building from scratch', () => {
     for (let i = 0; i < 100; i++) sim.tick();
   });
 });
+
+describe('open maps from before every tile could be built on', () => {
+  it('grow to the new size without moving anything', async () => {
+    const { grownOpenMap, OPEN_GROUND, BLANK_W, BLANK_H } = await import('@institute/shared');
+    const blank = blankFacility();
+    // An old 160 x 104 open map with a wall in its middle.
+    const W = 160;
+    const H = 104;
+    const tiles: number[] = [];
+    const areas: string[] = [];
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const edge = x === 0 || y === 0 || x === W - 1 || y === H - 1;
+        tiles.push(edge ? TILE.ROCK : x === 50 && y === 50 ? TILE.WALL : TILE.FLOOR);
+        areas.push(edge ? '' : OPEN_GROUND);
+      }
+    const old = { ...blank, floors: [{ ...blank.floors[0], width: W, height: H, tiles, areas }] };
+    const g = grownOpenMap(old);
+    const f = g.floors[0];
+    expect(f.width).toBe(Math.max(W, BLANK_W));
+    expect(f.height).toBe(Math.max(H, BLANK_H));
+    expect(f.tiles[50 * f.width + 50]).toBe(TILE.WALL);
+    // The old bottom edge is open ground now; the new edge is rock.
+    expect(f.tiles[(H - 1) * f.width + 10]).toBe(TILE.FLOOR);
+    expect(f.areas[(H - 1) * f.width + 10]).toBe(OPEN_GROUND);
+    expect(f.tiles[(f.height - 1) * f.width + 10]).toBe(TILE.ROCK);
+    expect(g.rooms.find((r) => r.id === OPEN_GROUND)?.bounds).toEqual({ x: 1, y: 1, w: f.width - 2, h: f.height - 2 });
+    // Already the new size: unchanged.
+    expect(grownOpenMap(blank)).toBe(blank);
+  });
+});

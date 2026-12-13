@@ -12,7 +12,7 @@ export type CharacterStatus = 'active' | 'archived';
 export type HairStyle = 'short' | 'crew' | 'side-part' | 'long' | 'bob' | 'bun' | 'curly' | 'bald' | 'ponytail' | 'pompadour' | 'messy' | 'afro' | 'braids';
 export type FaceStyle = 'neutral' | 'stern' | 'soft' | 'tired' | 'sharp';
 export type FacialHair = 'none' | 'mustache' | 'beard' | 'stubble' | 'goatee';
-export type ClothingStyle = 'lab-coat' | 'jumpsuit' | 'security' | 'suit' | 'scrubs' | 'sweater' | 'uniform' | 'gown' | 'hoodie' | 'dress' | 'overalls' | 'tracksuit' | 'casual' | 'jacket' | 'robe' | 'hazmat';
+export type ClothingStyle = 'sweats' | 'lab-coat' | 'jumpsuit' | 'security' | 'suit' | 'scrubs' | 'sweater' | 'uniform' | 'gown' | 'hoodie' | 'dress' | 'overalls' | 'tracksuit' | 'casual' | 'jacket' | 'robe' | 'hazmat';
 /** Masks, mainly for the Head Doctor. */
 export type MaskStyle = 'none' | 'eye' | 'plague' | 'gas' | 'porcelain' | 'surgical';
 export const MASK_STYLES: MaskStyle[] = ['none', 'eye', 'plague', 'gas', 'porcelain', 'surgical'];
@@ -24,9 +24,14 @@ export type Footwear = 'boots' | 'shoes' | 'sneakers' | 'slippers';
 export const HAIR_STYLES: HairStyle[] = ['short', 'crew', 'side-part', 'messy', 'long', 'bob', 'bun', 'curly', 'afro', 'braids', 'bald', 'ponytail', 'pompadour'];
 export const FACE_STYLES: FaceStyle[] = ['neutral', 'stern', 'soft', 'tired', 'sharp'];
 export const FACIAL_HAIR: FacialHair[] = ['none', 'mustache', 'beard', 'stubble', 'goatee'];
-export const CLOTHING_STYLES: ClothingStyle[] = ['casual', 'jacket', 'hoodie', 'sweater', 'tracksuit', 'dress', 'overalls', 'suit', 'lab-coat', 'robe', 'scrubs', 'security', 'uniform', 'jumpsuit', 'gown', 'hazmat'];
+export const CLOTHING_STYLES: ClothingStyle[] = ['sweats', 'casual', 'jacket', 'hoodie', 'sweater', 'tracksuit', 'dress', 'overalls', 'suit', 'lab-coat', 'robe', 'scrubs', 'security', 'uniform', 'jumpsuit', 'gown', 'hazmat'];
 export const BODY_BUILDS: BodyBuild[] = ['slim', 'average', 'broad'];
 export const FOOTWEAR: Footwear[] = ['boots', 'shoes', 'sneakers', 'slippers'];
+/** The house look (2026-12-12): everyone but the Head Doctor and his hazmat staff wears the grey
+ * sweatpants, white T-shirt and white shoes, in one of three skin tones and five hairstyles. */
+export const SKIN_TONES = ['#efc29e', '#c68b5f', '#6b4431'] as const;
+export const MALE_HAIR: HairStyle[] = ['crew', 'short', 'side-part', 'messy', 'curly'];
+export const FEMALE_HAIR: HairStyle[] = ['long', 'bob', 'bun', 'ponytail', 'curly'];
 export const ACCESSORIES: Accessory[] = ['glasses', 'badge', 'clipboard', 'headset', 'cap', 'tie', 'stethoscope', 'wristband', 'gloves'];
 
 export interface CharacterAppearance {

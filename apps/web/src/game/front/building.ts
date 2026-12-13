@@ -508,11 +508,19 @@ export interface BuildingArt {
   rect: { x: number; y: number; w: number; h: number };
 }
 
-export function paintBuildingFront(facility: Facility, floor: FacilityFloor): BuildingArt {
+/**
+ * clip: paint only this part of the picture (world pixels), for big open maps that are mostly
+ * grass. The canvases then cover just the clip; the caller places them at (clip.x, clip.y).
+ */
+export function paintBuildingFront(facility: Facility, floor: FacilityFloor, clip?: { x: number; y: number; w: number; h: number }): BuildingArt {
   const W = floor.width;
   const H = floor.height;
   const PW = W * T;
   const PH = H * T;
+  const cx = clip?.x ?? 0;
+  const cy = clip?.y ?? 0;
+  const cw = clip?.w ?? PW;
+  const ch = clip?.h ?? PH;
   const themes = themeOfArea(facility);
   const indoor = indoorAreaSet(facility);
   const walls = wallInfo(floor);
@@ -521,7 +529,7 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor): Bu
   const kindAt = (x: number, y: number): FloorKind => FLOOR_OF[themes.get(area(x, y)) ?? 'hallway'];
 
   // Floors, pixel by pixel.
-  const buf = new PixelBuffer(PW, PH);
+  const buf = new PixelBuffer(cw, ch, cx, cy);
   for (let ty = 0; ty < H; ty++)
     for (let tx = 0; tx < W; tx++) {
       const t = tile(tx, ty);
@@ -733,8 +741,8 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor): Bu
   // Lines: near-black where a face meets the floor, the rim or another room; a dark seam where
   // two walls of the same room meet in a corner.
   const lines: [number, RGB][] = [];
-  for (let Y = 0; Y < PH; Y++)
-    for (let X = 0; X < PW; X++) {
+  for (let Y = Math.max(0, cy - 1); Y < Math.min(PH, cy + ch + 1); Y++)
+    for (let X = Math.max(0, cx - 1); X < Math.min(PW, cx + cw + 1); X++) {
       const l = label[Y * PW + X];
       if (!l) continue;
       let edge = false;
@@ -802,11 +810,11 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor): Bu
     }
   }
 
-  const base = canvas(PW, PH);
+  const base = canvas(cw, ch);
   const g = base.getContext('2d')!;
   buf.flush(g);
-  const s = new Spr(PW, PH);
-  s.g.drawImage(base, 0, 0);
+  const s = new Spr(cw, ch, cx, cy);
+  s.g.drawImage(base, cx, cy);
 
   // Garden hedges (walls that do not belong to the building).
   for (let ty = 0; ty < H; ty++)
@@ -844,10 +852,10 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor): Bu
     drawFixture(s, f, th === 'observation' || th === 'simulation-lab');
   }
 
-  const roof = paintRoof(facility, floor, indoor, themes);
+  const roof = paintRoof(facility, floor, indoor, themes, clip);
   return {
     base: s.c,
-    emissive: s.emissive ?? canvas(PW, PH),
+    emissive: s.emissive ?? canvas(cw, ch),
     ...roof,
     rect: { x: 0, y: -TALL_EXTRA, w: PW, h: PH + TALL_EXTRA },
   };
@@ -873,11 +881,14 @@ function paintHedge(s: Spr, tx: number, ty: number, face: boolean): void {
 
 // ---------------------------------------------------------------- exterior
 
-function paintRoof(facility: Facility, floor: FacilityFloor, indoor: Set<string>, themes: Map<string, RoomTheme>): Pick<BuildingArt, 'roof' | 'roofNight' | 'roofGlow'> {
+function paintRoof(facility: Facility, floor: FacilityFloor, indoor: Set<string>, themes: Map<string, RoomTheme>, clip?: { x: number; y: number; w: number; h: number }): Pick<BuildingArt, 'roof' | 'roofNight' | 'roofGlow'> {
   const W = floor.width;
   const H = floor.height;
-  const PW = W * T;
-  const PH = H * T + ROOF_H;
+  // Canvas rows run ROOF_H further down than the floor's (see the note at the end).
+  const cx = clip?.x ?? 0;
+  const cy = clip?.y ?? 0;
+  const PW = clip?.w ?? W * T;
+  const PH = (clip?.h ?? H * T) + ROOF_H;
   // Which roof section each tile belongs to: its own area, or for a wall the area beside it.
   const owner = new Array<string>(W * H).fill('');
   for (let y = 0; y < H; y++)
@@ -916,7 +927,7 @@ function paintRoof(facility: Facility, floor: FacilityFloor, indoor: Set<string>
   const toneOf = new Map<string, string>();
   facility.rooms.forEach((r, i) => toneOf.set(r.id, TONES[(i * 7 + r.id.length) % TONES.length]));
 
-  const buf = new PixelBuffer(PW, PH);
+  const buf = new PixelBuffer(PW, PH, cx, cy);
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) {
       const o = own(x, y);
@@ -953,7 +964,7 @@ function paintRoof(facility: Facility, floor: FacilityFloor, indoor: Set<string>
     }
 
   // Facades: under every south roof edge, down to the ground.
-  const night = new Spr(PW, PH);
+  const night = new Spr(PW, PH, cx, cy);
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) {
       if (!roofAt(x, y) || roofAt(x, y + 1)) continue;
@@ -976,9 +987,9 @@ function paintRoof(facility: Facility, floor: FacilityFloor, indoor: Set<string>
 
   const roofC = canvas(PW, PH);
   buf.flush(roofC.getContext('2d')!);
-  const s = new Spr(PW, PH);
-  s.g.drawImage(roofC, 0, 0);
-  const glow = new Spr(PW, PH);
+  const s = new Spr(PW, PH, cx, cy);
+  s.g.drawImage(roofC, cx, cy);
+  const glow = new Spr(PW, PH, cx, cy);
 
   /** A boxy unit standing on the roof, outlined by hand (the roof underneath is opaque). */
   const unit = (X: number, Y: number, w: number, d: number, h: number, top: string, front: string) => {

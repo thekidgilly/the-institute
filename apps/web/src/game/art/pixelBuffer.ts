@@ -18,14 +18,19 @@ export function rgb(hex: string): RGB {
  */
 export class PixelBuffer {
   readonly data: Uint8ClampedArray;
+  /** ox, oy: the world pixel at the buffer's top-left (a buffer covering only part of a picture). */
   constructor(
     readonly w: number,
     readonly h: number,
+    readonly ox = 0,
+    readonly oy = 0,
   ) {
     this.data = new Uint8ClampedArray(w * h * 4);
   }
 
   set(x: number, y: number, c: RGB, k = 1): void {
+    x -= this.ox;
+    y -= this.oy;
     if (x < 0 || y < 0 || x >= this.w || y >= this.h) return;
     const i = (y * this.w + x) * 4;
     const d = this.data;
@@ -37,6 +42,8 @@ export class PixelBuffer {
 
   /** Alpha-blend a colour over the current pixel. */
   blend(x: number, y: number, c: RGB, a: number): void {
+    x -= this.ox;
+    y -= this.oy;
     if (x < 0 || y < 0 || x >= this.w || y >= this.h || a <= 0) return;
     const i = (y * this.w + x) * 4;
     const d = this.data;
@@ -49,6 +56,8 @@ export class PixelBuffer {
 
   /** Multiply the pixel's brightness (k < 1 darkens, > 1 brightens). */
   scale(x: number, y: number, k: number): void {
+    x -= this.ox;
+    y -= this.oy;
     if (x < 0 || y < 0 || x >= this.w || y >= this.h) return;
     const i = (y * this.w + x) * 4;
     const d = this.data;

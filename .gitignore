@@ -9,3 +9,4 @@ apps/server/data
 scripts/art-preview/preview.js
 # Licensed art: downloaded at build time, never committed (see scripts/licensed/README.md)
 apps/web/public/licensed/
+__pycache__/

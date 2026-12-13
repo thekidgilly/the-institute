@@ -50,6 +50,7 @@ import {
   type DecisionSource,
   withDecor,
   withExtras,
+  grownOpenMap,
 } from '@institute/shared';
 import { ACTIVITIES, CHOOSABLE_ACTIVITIES, NEED_DECAY, scheduleBlock } from './activities';
 import { applyDirectorCommand, startScenario } from './director';
@@ -171,6 +172,8 @@ export class Simulation {
     world.facility = withDecor(world.facility, world.characters.map((c) => c.position));
     // Pieces from the licensed art packs, placed once.
     world.facility = withExtras(world.facility, world.characters.map((c) => c.position));
+    // Open maps from before every tile could be built on grow to the new size (nothing moves).
+    world.facility = grownOpenMap(world.facility);
     this.world = world;
     const floor = world.facility.floors[0];
     if (!floor) throw new SimulationError('World has no facility floor');

@@ -8,9 +8,52 @@ import { TILE, type Door, type Facility, type FacilityFloor, type FacilityObject
 import { FLOOR_ID } from './layout';
 
 export const OPEN_GROUND = 'open-ground';
-/** Size of a new blank map (tiles): about the cleared grounds of the original property. */
-export const BLANK_W = 160;
-export const BLANK_H = 104;
+/**
+ * Size of a new blank map (tiles). Everywhere on it can be built on, and the view never goes past
+ * its edges, so it is shaped like a phone held upright: 144 across (the view opens showing the
+ * full width) and twice as tall, so it fills even a tall phone screen top to bottom. Was 160 x 104 with unbuildable
+ * grass round it until 2026-12-12.
+ */
+export const BLANK_W = 144;
+export const BLANK_H = 288;
+
+/**
+ * Open maps made before 2026-12-12 (160 x 104, grass all round that could not be built on) grow to
+ * at least the new size: new ground is added to the right and below, so nothing on the map moves.
+ */
+export function grownOpenMap<F extends Facility>(facility: F): F {
+  if (facility.site !== 'open') return facility;
+  const old = facility.floors[0];
+  if (!old) return facility;
+  const W = Math.max(old.width, BLANK_W);
+  const H = Math.max(old.height, BLANK_H);
+  if (W === old.width && H === old.height) return facility;
+  const tiles: number[] = new Array(W * H);
+  const areas: string[] = new Array(W * H);
+  const finish: string[] | undefined = old.finish ? new Array(W * H).fill('') : undefined;
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      const edge = x === 0 || y === 0 || x === W - 1 || y === H - 1;
+      const inOld = x < old.width && y < old.height;
+      const j = y * old.width + x;
+      const oldEdge = inOld && old.tiles[j] === TILE.ROCK && !old.areas[j];
+      if (inOld && !oldEdge) {
+        tiles[i] = old.tiles[j];
+        areas[i] = old.areas[j];
+        if (finish) finish[i] = old.finish?.[j] ?? '';
+      } else {
+        tiles[i] = edge ? TILE.ROCK : TILE.FLOOR;
+        areas[i] = edge ? '' : OPEN_GROUND;
+      }
+    }
+  const floor: FacilityFloor = { ...old, width: W, height: H, tiles, areas, ...(finish ? { finish } : {}) };
+  return {
+    ...facility,
+    floors: [floor, ...facility.floors.slice(1)],
+    rooms: facility.rooms.map((r) => (r.id === OPEN_GROUND ? { ...r, bounds: { x: 1, y: 1, w: W - 2, h: H - 2 } } : r)),
+  };
+}
 
 export function blankFacility(): Facility {
   const W = BLANK_W;

@@ -30,13 +30,17 @@ export class Spr {
   private emC: HTMLCanvasElement | null = null;
   private emG: CanvasRenderingContext2D | null = null;
 
+  /** ox, oy: the world pixel at the canvas's top-left (painting only part of a big picture). */
   constructor(
     readonly w: number,
     readonly h: number,
+    readonly ox = 0,
+    readonly oy = 0,
   ) {
     this.c = canvas(w, h);
     this.g = this.c.getContext('2d', { willReadFrequently: true })!;
     this.g.imageSmoothingEnabled = false;
+    if (ox || oy) this.g.translate(-ox, -oy);
   }
 
   r(x: number, y: number, w: number, h: number, col: string): this {
@@ -78,6 +82,7 @@ export class Spr {
     if (!this.emC) {
       this.emC = canvas(this.w, this.h);
       this.emG = this.emC.getContext('2d')!;
+      if (this.ox || this.oy) this.emG.translate(-this.ox, -this.oy);
     }
     this.emG!.fillStyle = col;
     this.emG!.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));

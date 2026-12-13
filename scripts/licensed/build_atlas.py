@@ -17,7 +17,8 @@ Every frame gets the facility grade (grade.py) except characters and vehicles.
   guild/ (craftpix guild hall), hosp/ (Modern Hospital 2D Props Pack v1.0), lab/ (LandOfPixels
   laboratory tiles), cyber/ (dylestorm pixel cyberpunk interior), scifi/ (unchinth Sci-fi Facility
   Builder Pack 1 v2.0), LabNPCs.png (the orange hazmat staff sheet), shelter/ (0-mem0ry Post Apoc
-  Shelter), mansion/ (0-mem0ry Fancy Mansion furniture) and basic/ (Cainos Pixel Art Top Down Basic)
+  Shelter), mansion/ (0-mem0ry Fancy Mansion furniture), basic/ (Cainos Pixel Art Top Down Basic)
+  and charpack/ (Anokolisa World Build Character Pack 0.2: the people, see characters.py)
 """
 import json, os, sys
 from PIL import Image
@@ -228,6 +229,16 @@ if os.path.isdir(WB):
             imgs.append((k, crop(im.crop(tuple(box)))))
             density[k] = 32
 
+# ---- Pack 6 (2026-12-12): Anokolisa World Build Character Pack 0.2 (Body_A): everyone on the map
+# (body sheets by build and skin tone, hair and facial hair in marker greys, the hazmat staff).
+# See characters.py.
+CB = f'{src}/charpack/Character/Body_A'
+if os.path.isdir(CB):
+    from characters import build as build_characters
+    for k, im in build_characters(CB):
+        imgs.append((k, im))
+        density[k] = 32
+
 # Frames from packs not given this time: carried over from the current atlas.
 carried = set()
 if old:
@@ -246,7 +257,7 @@ if old:
 imgs = [(k, im if (no_grade(k) or k in carried) else grade(im)) for k, im in imgs]
 
 # Shelf-pack into one atlas.
-W = 768
+W = 1344
 frames = {}
 x = y = rowh = 0
 for k, im in sorted(imgs, key=lambda t: -t[1].size[1]):

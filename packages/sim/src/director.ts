@@ -147,6 +147,10 @@ function handle(sim: Simulation, cmd: DirectorCommand): Outcome {
     case 'createCharacter': {
       if (cmd.id && sim.character(cmd.id)) fail('A character with that id already exists');
       const c = buildCharacter(cmd.draft, cmd.id ?? newId(), sim.realNow());
+      // Ready-made people name rooms of the original facility: on a map without them, they live
+      // where they are brought in.
+      if (c.residenceRoomId && !sim.room(c.residenceRoomId)) c.residenceRoomId = cmd.roomId && sim.room(cmd.roomId) ? cmd.roomId : undefined;
+      if (c.workRoomId && !sim.room(c.workRoomId)) c.workRoomId = undefined;
       validateCharacter(sim, c);
       const roomId = cmd.roomId ?? c.residenceRoomId ?? 'res-a';
       const room = sim.room(roomId);

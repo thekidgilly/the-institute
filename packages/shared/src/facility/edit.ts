@@ -13,7 +13,7 @@
  */
 import type { ActivityKind } from '../types/character';
 import type { Facing, ID } from '../types/core';
-import { OPEN_GROUND, ROOM_TEMPLATES, roomLights } from './blank';
+import { grownOpenMap, OPEN_GROUND, ROOM_TEMPLATES, roomLights } from './blank';
 import type { Rect, Vec2 } from '../types/core';
 import { GROUNDS, TILE, type Door, type FxSettings, type Facility, type FacilityFloor, type FacilityObject, type FacilityObjectType, type InteractionSpot, type Room, type RoomLighting } from '../types/facility';
 
@@ -376,7 +376,7 @@ export function applyFacilityEdit(facility: Facility, e: FacilityEdit): EditResu
     case 'replace': {
       const f = e.facility;
       if (!f?.floors?.[0]?.tiles?.length || !Array.isArray(f.rooms) || !Array.isArray(f.objects)) fail('That map is damaged');
-      return { facility: { ...f, rev: Math.max(facility.rev ?? 0, f.rev ?? 0) + 1 }, inverse: { op: 'replace', facility, label: 'previous map' }, summary: `Loaded ${e.label ?? 'a map'}`, tiles: [] };
+      return { facility: { ...grownOpenMap(f), rev: Math.max(facility.rev ?? 0, f.rev ?? 0) + 1 }, inverse: { op: 'replace', facility, label: 'previous map' }, summary: `Loaded ${e.label ?? 'a map'}`, tiles: [] };
     }
     case 'buildRoom':
       return buildRoom(facility, e, fail);

@@ -7,7 +7,7 @@ as one set (applied when the atlas is built; the app draws the frames as they ar
   - one shared outline colour, #11111a, round every free-standing piece (the outermost ring of
     pixels; tiles and other edge-to-edge rectangles are left alone so they still join seamlessly).
 
-Characters (hazmat_*) and vehicles (veh_*) are not graded: the jumpsuits must stay bright orange
+Characters (hazmat_*, chr_*) and vehicles (veh_*) are not graded: the jumpsuits must stay bright orange
 and the cars keep their paint.
 
 Usage on an existing atlas: python3 grade.py <atlas dir> <out dir>
@@ -19,7 +19,7 @@ from PIL import Image
 
 OUTLINE = np.array([17, 17, 26], dtype=np.float32)
 SHADOW = np.array([26, 36, 64], dtype=np.float32) / 255.0
-SKIP = ('hazmat_', 'veh_')
+SKIP = ('hazmat_', 'veh_', 'chr_')
 
 
 def skip(name):

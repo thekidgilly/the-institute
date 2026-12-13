@@ -2,6 +2,34 @@
 
 Newest entries at the top.
 
+## 2026-12-12 — New people on the World Build body; build anywhere on open maps
+
+- **People** are built on the Anokolisa World Build Character Pack 0.2 body (`Body_A`: layered legs, chest, arms
+  and head; idle and walk in front, profile and back). Like every pack it goes only into the private atlas:
+  `scripts/licensed/characters.py` (called by `build_atlas.py`) writes `chr_*` sheets — bodies by build (men squared
+  off: flat chest, straight waist and hips; women the pack's own) and skin tone in the house outfit (white tee,
+  grey sweatpants with cuffs and drawstrings, plain white shoes), ten hairstyles and four facial-hair styles drawn in
+  marker greys (recoloured in the app to the hair colour; stubble is translucent), and the orange hazmat staff.
+  A sitting pose is made from the idle frame (no sitting frames in the pack). `game/iso/people.ts` puts a sheet
+  together from the layers; builds without the atlas still use the painted figures (`tall.ts`).
+- **One look:** everyone but the Head Doctor wears the house outfit, or the hazmat suit for his staff
+  (`clothing: 'sweats' | 'hazmat'`). Three skin tones (`SKIN_TONES`), five hairstyles each (men: buzz cut, short,
+  side part, messy, curly; women: long, bob, bun, ponytail, long curls), facial hair for men. Older characters
+  map to the nearest tone and style. The editor shows just these choices.
+- **Sheets** now have 16 columns: the classic six (stand, step A, step B, breathe, sit, lie) then a six-frame walk
+  and a four-frame idle breath; walking plays all six frames. Custom sprites and the robe (six columns) are widened
+  by `expandLegacy`.
+- **Library templates:** the 26 ready-made people are redressed across the tones and styles, plus two hazmat
+  staff. People from the gallery can join a map without the original facility's rooms (they live where they are
+  brought in).
+- **Name plates:** a dark rounded plate with a role dot (subjects amber, staff green, the Head Doctor gold), the
+  name in Barlow Condensed capitals and the subject number in Plex Mono; plates of people standing together stack
+  instead of covering each other.
+- **Open maps:** every tile in view can be built on. New blank maps are 144 x 288 (the view opens showing the full
+  width, about 10% closer than before) and the view never goes past the map's edges; older 160 x 104 open maps grow
+  to the new size on load (ground added right and below, nothing moves). The building is painted only where
+  something is built (`paintBuildingFront` takes a clip), so the bigger map costs no extra memory.
+
 ## 2026-12-12 — 32 px art pass (characters, furniture, grade)
 
 One pixel size for the whole set: 1 tile = 32x32 art pixels, a person one tile wide and two tall.

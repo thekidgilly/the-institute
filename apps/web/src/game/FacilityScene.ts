@@ -8,9 +8,9 @@
  * (x * T, y * T). Anything standing up rises up the screen from its floor line and sorts by it.
  */
 import Phaser from 'phaser';
-import { areaAt, isFlatObject, siteOf, TILE, type CharacterFrame, type Facility, type FacilityFloor, type RenderFrame, type WorldView } from '@institute/shared';
+import { areaAt, isFlatObject, OPEN_GROUND, siteOf, TILE, type CharacterFrame, type Facility, type FacilityFloor, type RenderFrame, type WorldView } from '@institute/shared';
 import { castMember, frameBus, useStore } from '../store/store';
-import { CH as SPRITE_H, CW as SPRITE_W, drawIsoCharacterSheet as drawCharacterSheet, FOOT_Y, ISO_FACINGS as FACINGS, ISO_FRAMES as FRAMES_PER_FACING, POSE, SPRITE_SCALE } from './iso/isoCharacters';
+import { CH as SPRITE_H, drawIsoCharacterSheet as drawCharacterSheet, expandLegacy, FOOT_Y, IDLE, ISO_FACINGS as FACINGS, ISO_FRAMES as FRAMES_PER_FACING, POSE, SPRITE_SCALE, WALK } from './iso/isoCharacters';
 import { objectLights, paintLight, paintMote } from './art/facilityArt';
 import { paintSiteLayers } from './art/siteArt';
 import { grassTile32 } from './front/grass32';
@@ -37,7 +37,14 @@ interface CharView {
   sprite: Phaser.GameObjects.Sprite;
   ring: Phaser.GameObjects.Ellipse;
   shadow: Phaser.GameObjects.Ellipse;
-  name: Phaser.GameObjects.Text;
+  /** Name plate under the feet: a dark rounded plate, a role dot, the name and (subjects) their number. */
+  name: Phaser.GameObjects.Container;
+  nameBg: Phaser.GameObjects.Graphics;
+  nameText: Phaser.GameObjects.Text;
+  nameSub: Phaser.GameObjects.Text;
+  nameKey: string;
+  /** Plate width in world pixels before scaling. */
+  nameW: number;
   status: Phaser.GameObjects.Text;
   bubble: Phaser.GameObjects.Container;
   bubbleText: Phaser.GameObjects.Text;
@@ -83,6 +90,7 @@ const DEPTH = {
 } as const;
 
 const FONT_UI = '"IBM Plex Mono", monospace';
+const FONT_TAG = '"Barlow Condensed", "Arial Narrow", sans-serif';
 const FONT_LABEL = '"Barlow Condensed", sans-serif';
 const FRAME_MS = 100;
 /** Activities done sitting down (when performing them). */
@@ -98,12 +106,39 @@ const shadows = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
  * the grass reaches every edge of the screen in portrait and landscape.
  */
 function openField(facility: Facility): { x: number; y: number; w: number; h: number } {
-  const b = siteOf(facility).bounds;
-  const ASPECT = 2.4;
-  const w = Math.ceil(Math.max(b.w, b.h * ASPECT) / 2) * 2;
-  const h = Math.ceil(Math.max(b.h, b.w * ASPECT) / 2) * 2;
-  return { x: b.x - Math.round((w - b.w) / 2), y: b.y - Math.round((h - b.h) / 2), w, h };
+  // Open maps: the field is the map itself. All of it can be built on and the view never goes
+  // past it (minZoom keeps it covering the screen), so there is no grass beyond to show.
+  const f = facility.floors[0];
+  return { x: 0, y: 0, w: f.width, h: f.height };
 }
+
+/** The view opens on a map this many tiles across (about 10% closer than the old 160). */
+const OPEN_START_TILES = 144;
+
+/** Open maps: the tiles with something built on them (not plain grass), in pixels with a margin. */
+function contentBox(floor: Facility['floors'][number]): { x: number; y: number; w: number; h: number } {
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (let y = 0; y < floor.height; y++)
+    for (let x = 0; x < floor.width; x++) {
+      const i = y * floor.width + x;
+      const t = floor.tiles[i];
+      if (t === TILE.ROCK) continue;
+      if (!floor.finish?.[i] && t === TILE.FLOOR && floor.areas[i] === OPEN_GROUND) continue;
+      if (x < x0) x0 = x;
+      if (y < y0) y0 = y;
+      if (x > x1) x1 = x;
+      if (y > y1) y1 = y;
+    }
+  if (x0 === Infinity) return { x: 0, y: 0, w: T, h: T };
+  const m = 3;
+  const bx = Math.max(0, x0 - m);
+  const by = Math.max(0, y0 - m);
+  return { x: bx * T, y: by * T, w: (Math.min(floor.width - 1, x1 + m) - bx + 1) * T, h: (Math.min(floor.height - 1, y1 + m) - by + 1) * T };
+}
+
 
 /** A sprite's silhouette in deep violet, for the soft shadow it casts on the floor. */
 function shadowOf(c: HTMLCanvasElement): HTMLCanvasElement {
@@ -164,6 +199,7 @@ export class FacilityScene extends Phaser.Scene {
   private lightFrame = 0;
   private siteRect = { x: 0, y: 0, w: 1, h: 1 };
   private buildingRect = { x: 0, y: 0, w: 1, h: 1 };
+  private openMap = false;
   /** Furniture type on each tile it covers ("x,y"), for seating and beds. */
   private objTiles = new Map<string, string>();
   /** Long furniture (desks, counters, monitor walls): a person standing in front of one draws over it. */
@@ -522,25 +558,29 @@ export class FacilityScene extends Phaser.Scene {
     }
 
     // The building: floors, walls and fixtures, then the exterior (roof and facades) for far views.
-    const b = paintBuildingFront(facility, floor);
+    // Open maps are big and mostly grass: paint only the part with something built on it.
+    const open = facility.site === 'open';
+    const cb = open ? contentBox(floor) : { x: 0, y: 0, w: floor.width * T, h: floor.height * T };
+    const b = paintBuildingFront(facility, floor, open ? cb : undefined);
     const outdoorRooms = new Set(facility.rooms.filter((r) => r.outdoor).map((r) => r.id));
     this.outdoorAreas = new Set([...outdoorRooms, ...facility.hallways.filter((h) => h.outdoor).map((h) => h.id)]);
 
     // Furniture: its own layer, so moving a piece never repaints the building.
     this.clearObjects();
     this.buildObjects(facility);
-    this.cutawayImg = this.add.image(0, 0, this.addTexture(ASSET_KEYS.building, b.base)).setOrigin(0, 0).setDepth(DEPTH.BUILDING);
-    this.cutawayEm = this.add.image(0, 0, this.addTexture(ASSET_KEYS.buildingEmissive, b.emissive)).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.9);
+    this.cutawayImg = this.add.image(cb.x, cb.y, this.addTexture(ASSET_KEYS.building, b.base)).setOrigin(0, 0).setDepth(DEPTH.BUILDING);
+    this.cutawayEm = this.add.image(cb.x, cb.y, this.addTexture(ASSET_KEYS.buildingEmissive, b.emissive)).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.9);
     this.staticLayer.push(this.cutawayImg, this.cutawayEm);
-    const roofGlow = this.add.image(0, -ROOF_H, this.addTexture(`${ASSET_KEYS.exterior}-glow`, b.roofGlow)).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
+    const roofGlow = this.add.image(cb.x, cb.y - ROOF_H, this.addTexture(`${ASSET_KEYS.exterior}-glow`, b.roofGlow)).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
     this.roofGlow.push(roofGlow);
     this.staticLayer.push(roofGlow);
-    const roof = this.add.image(0, -ROOF_H, this.addTexture(ASSET_KEYS.exterior, b.roof)).setOrigin(0, 0).setDepth(DEPTH.ROOF).setAlpha(0);
-    const roofNight = this.add.image(0, -ROOF_H, this.addTexture(ASSET_KEYS.exteriorNight, b.roofNight)).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
+    const roof = this.add.image(cb.x, cb.y - ROOF_H, this.addTexture(ASSET_KEYS.exterior, b.roof)).setOrigin(0, 0).setDepth(DEPTH.ROOF).setAlpha(0);
+    const roofNight = this.add.image(cb.x, cb.y - ROOF_H, this.addTexture(ASSET_KEYS.exteriorNight, b.roofNight)).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
     this.roof.push(roof);
     this.roofNight.push(roofNight);
     this.staticLayer.push(roof, roofNight);
-    this.buildingRect = b.rect;
+    this.buildingRect = facility.site === 'open' ? cb : b.rect;
+    this.openMap = facility.site === 'open';
     this.setupHole();
 
     // Room names live in the room sheet, not on the map.
@@ -582,6 +622,8 @@ export class FacilityScene extends Phaser.Scene {
   /** Zoomed all the way out, the property fills the view (the aerial establishing shot). */
   private minZoom(): number {
     const cam = this.cameras.main;
+    // Open maps: the map always covers the screen (every tile in view can be built on).
+    if (this.openMap) return Math.max(0.08, cam.width / this.siteRect.w, cam.height / this.siteRect.h);
     // On a tall phone screen the campus is far wider than the view: let it zoom out until the
     // building fits across, rather than filling the height.
     if (cam.height > cam.width) return Math.max(0.08, Math.min(cam.width / this.buildingRect.w, cam.height / this.siteRect.h));
@@ -593,7 +635,13 @@ export class FacilityScene extends Phaser.Scene {
     const cam = this.cameras.main;
     const b = this.buildingRect;
     const fit = Math.min(cam.width / b.w, cam.height / b.h);
-    if (center) {
+    if (center && this.openMap) {
+      // Open with the map 144 tiles across (or as far out as the screen allows), on what is built.
+      const start = Math.min(cam.width / (OPEN_START_TILES * T), cam.height / (OPEN_START_TILES * 0.65 * T));
+      cam.setZoom(Math.max(this.minZoom(), start));
+      const built = b.w > T;
+      cam.centerOn(built ? b.x + b.w / 2 : this.siteRect.w / 2, built ? b.y + b.h / 2 : this.siteRect.h / 2);
+    } else if (center) {
       cam.setZoom(Math.max(this.minZoom(), fit * 1.02));
       cam.centerOn(b.x + b.w / 2, b.y + b.h / 2);
     } else if (cam.zoom < this.minZoom()) {
@@ -645,10 +693,10 @@ export class FacilityScene extends Phaser.Scene {
     });
     const ring = this.add.ellipse(sprite.x, sprite.y, 18, 8).setStrokeStyle(1, 0xd8b45a, 1).setVisible(false);
     const shadow = this.add.ellipse(sprite.x, sprite.y, 12, 4.5, 0x120c1c, 0.32);
-    const name = this.add
-      .text(sprite.x, sprite.y + 3, '', { fontFamily: FONT_UI, fontSize: '6px', color: '#e7e1cc', backgroundColor: 'rgba(10,10,8,0.6)', padding: { x: 1, y: 0 } })
-      .setOrigin(0.5, 0)
-      .setResolution(5);
+    const nameBg = this.add.graphics();
+    const nameText = this.add.text(0, 0, '', { fontFamily: FONT_TAG, fontSize: '7.5px', fontStyle: '700', color: '#f3ecd6' }).setOrigin(0, 0.5).setResolution(8).setLetterSpacing(0.4);
+    const nameSub = this.add.text(0, 0, '', { fontFamily: FONT_UI, fontSize: '5.5px', fontStyle: '600', color: '#d6b25e' }).setOrigin(0, 0.5).setResolution(8);
+    const name = this.add.container(sprite.x, sprite.y + 3, [nameBg, nameText, nameSub]);
     const status = this.add.text(sprite.x, sprite.y - 42, '', { fontFamily: FONT_UI, fontSize: '7px', color: '#9fd0ff' }).setOrigin(0.5, 1).setResolution(5);
     const bubbleBg = this.add.graphics();
     const bubbleText = this.add.text(0, 0, '', { fontFamily: 'Inter, sans-serif', fontSize: '7px', color: '#151510', wordWrap: { width: 110 } }).setResolution(5);
@@ -658,7 +706,7 @@ export class FacilityScene extends Phaser.Scene {
     const thoughtText = this.add.text(0, 0, '', { fontFamily: 'Inter, sans-serif', fontSize: '7px', fontStyle: 'italic', color: '#2a2440', wordWrap: { width: 104 } }).setResolution(5);
     const thought = this.add.container(0, 0, [thoughtBg, thoughtText]).setVisible(false).setDepth(DEPTH.BUBBLES - 1);
     const tile = { x: cf.x + 0.5, y: cf.y + 0.5 };
-    const v: CharView = { id: cf.id, sprite, ring, shadow, name, status, bubble, bubbleBg, bubbleText, bubbleTag, bubbleKey: '', thought, thoughtText, thoughtBg, thoughtKey: '', textureKey, from: { ...tile }, to: { ...tile }, tile, frame: cf };
+    const v: CharView = { id: cf.id, sprite, ring, shadow, name, nameBg, nameText, nameSub, nameKey: '', nameW: 0, status, bubble, bubbleBg, bubbleText, bubbleTag, bubbleKey: '', thought, thoughtText, thoughtBg, thoughtKey: '', textureKey, from: { ...tile }, to: { ...tile }, tile, frame: cf };
     this.chars.set(cf.id, v);
     this.updateCharDecor(v);
     this.updateSelectionVisuals();
@@ -683,13 +731,8 @@ export class FacilityScene extends Phaser.Scene {
       // then swap it in. Until then the drawn sprite stands in.
       const img = new Image();
       img.onload = () => {
-        const canvas = document.createElement('canvas');
-        canvas.width = SPRITE_W * FRAMES_PER_FACING;
-        canvas.height = SPRITE_H * FACINGS.length;
-        const ctx = canvas.getContext('2d')!;
-        ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        this.addSheet(key, canvas);
+        // Older uploads have the classic six columns: widen them to the full layout.
+        this.addSheet(key, expandLegacy(img, img.width, img.height));
         const v = this.chars.get(cf.id);
         if (v) this.retexture(v, cf);
       };
@@ -731,10 +774,60 @@ export class FacilityScene extends Phaser.Scene {
     this.chars.delete(id);
   }
 
+  /** People standing close together: their name plates stack instead of covering each other. */
+  private spreadNamePlates(zoom: number): void {
+    const k = Phaser.Math.Clamp(1.5 / zoom, 0.45, 2);
+    const H = 11 * k;
+    const shown = [...this.chars.values()].filter((v) => v.name.visible && v.nameW > 0).sort((a, b) => a.name.y - b.name.y || a.name.x - b.name.x);
+    const placed: { x0: number; x1: number; y: number }[] = [];
+    for (const v of shown) {
+      const half = (v.nameW * k) / 2 + 1;
+      let y = v.name.y;
+      for (let tries = 0; tries < 6; tries++) {
+        const hit = placed.find((p) => v.name.x - half < p.x1 && v.name.x + half > p.x0 && Math.abs(p.y - y) < H);
+        if (!hit) break;
+        y = hit.y + H;
+      }
+      v.name.y = y;
+      placed.push({ x0: v.name.x - half, x1: v.name.x + half, y });
+    }
+  }
+
+  /** The name plate: redrawn only when the name or role changes. */
+  private drawNamePlate(v: CharView, c: ReturnType<typeof castMember>): void {
+    const main = c ? (c.kind === 'subject' ? c.firstName : `${c.title ? c.title + ' ' : ''}${c.lastName}`) : '';
+    const sub = c?.kind === 'subject' ? (c.subjectNumber ?? '') : '';
+    const role = c?.kind ?? 'subject';
+    const key = `${main}|${sub}|${role}`;
+    if (key === v.nameKey) return;
+    v.nameKey = key;
+    v.nameText.setText(main.toUpperCase());
+    v.nameSub.setText(sub);
+    const g = v.nameBg;
+    g.clear();
+    if (!main) return;
+    // Role colours: subjects amber, staff green, the Head Doctor gold.
+    const tone = role === 'director' ? 0xe8c25a : role === 'staff' ? 0x8fbf6a : 0xd89a4a;
+    const padL = 9;
+    const gap = sub ? 3.5 : 0;
+    const w = Math.ceil(padL + v.nameText.width + gap + v.nameSub.width + 5);
+    const h = 10;
+    v.nameW = w;
+    const x0 = -w / 2;
+    g.fillStyle(0x000000, 0.35).fillRoundedRect(x0 + 0.6, 0.9, w, h, 3);
+    g.fillStyle(0x0d1014, 0.9).fillRoundedRect(x0, 0, w, h, 3);
+    g.fillStyle(0xffffff, 0.06).fillRoundedRect(x0 + 1, 0.6, w - 2, h / 2 - 0.6, { tl: 2.4, tr: 2.4, bl: 0, br: 0 });
+    g.lineStyle(0.6, tone, 0.75).strokeRoundedRect(x0 + 0.3, 0.3, w - 0.6, h - 0.6, 2.8);
+    g.fillStyle(tone, 1).fillCircle(x0 + 5, h / 2, 1.7);
+    g.fillStyle(0xffffff, 0.35).fillCircle(x0 + 4.5, h / 2 - 0.5, 0.6);
+    v.nameText.setPosition(x0 + padL, h / 2 + 0.2);
+    v.nameSub.setPosition(x0 + padL + v.nameText.width + gap, h / 2 + 0.3);
+  }
+
   private updateCharDecor(v: CharView): void {
     const f = v.frame;
     const c = castMember(f.id);
-    v.name.setText(c ? (c.kind === 'subject' ? `${c.firstName} ${c.subjectNumber}` : `${c.title ? c.title + ' ' : ''}${c.lastName}`) : '');
+    this.drawNamePlate(v, c);
     const statusText = f.autonomy === 'frozen' ? '❄' : f.thinking ? '…' : f.activityKind === 'sleep' && f.performing ? 'z' : f.autonomy === 'controlled' ? '◆' : f.autonomy === 'directed' ? '▶' : '';
     v.status.setText(statusText).setColor(f.autonomy === 'frozen' ? '#9fd0ff' : f.autonomy === 'controlled' ? '#e0b44a' : f.autonomy === 'directed' ? '#a8c070' : '#d8d2bc');
     v.sprite.setTint(f.autonomy === 'frozen' ? 0x9cc4ff : 0xffffff);
@@ -854,7 +947,8 @@ export class FacilityScene extends Phaser.Scene {
       const onBed = asleep && !!ahead && BEDS.has(ahead);
       const seated = !moving && !asleep && f.performing && SEATED.has(f.activityKind) && !!ahead;
       const phase = (v.id.charCodeAt(0) * 97 + v.id.charCodeAt(v.id.length - 1) * 13) % 1000;
-      const col = moving ? (Math.floor(time / 170) % 2 ? POSE.stepA : POSE.stepB) : asleep ? POSE.lie : seated ? POSE.sit : Math.floor((time + phase) / 1100) % 2 ? POSE.breathe : POSE.stand;
+      // Six-frame walk at about 9 frames a second; a slow four-frame breath when standing about.
+      const col = moving ? WALK[Math.floor((time + phase) / 110) % WALK.length] : asleep ? POSE.lie : seated ? POSE.sit : IDLE[Math.floor((time + phase) / 280) % IDLE.length];
       // Seated and sleeping people sit on the chair or bed they face.
       const reach = onBed ? 0.85 : seated ? 0.3 : 0;
       const pp = reach ? iso(v.tile.x + dir[0] * reach, v.tile.y + dir[1] * reach) : p;
@@ -865,7 +959,7 @@ export class FacilityScene extends Phaser.Scene {
       v.shadow.setPosition(x, y - 0.5).setDepth(depth - 0.2).setVisible(!onBed);
       v.sprite.setFrame(`f${row * FRAMES_PER_FACING + col}`);
       v.ring.setPosition(x, y).setDepth(9 + p.y);
-      v.name.setPosition(x, y + 3).setDepth(DEPTH.NAMES).setScale(Phaser.Math.Clamp(1.6 / zoom, 0.5, 2));
+      v.name.setPosition(x, y + 3).setDepth(DEPTH.NAMES).setScale(Phaser.Math.Clamp(1.5 / zoom, 0.45, 2));
       v.status.setPosition(x, y - 42).setDepth(DEPTH.STATUS);
       // Bubbles keep a readable size on screen whatever the zoom.
       const bs = Phaser.Math.Clamp(1.7 / zoom, 0.55, 2.4);
@@ -875,6 +969,7 @@ export class FacilityScene extends Phaser.Scene {
       v.status.setVisible(!cine);
       if (cine) v.ring.setVisible(false);
     }
+    this.spreadNamePlates(zoom);
     // Follow the selected character.
     if (!cine && st.follow && st.selection?.kind === 'character') {
       const v = this.chars.get(st.selection.id);

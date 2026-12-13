@@ -8,7 +8,7 @@
  */
 import type { CharacterAppearance, CharacterKind, Facing } from '@institute/shared';
 import { mix, shade } from './palette';
-import { CW as ISO_CW, drawIsoCharacterSheet } from '../iso/isoCharacters';
+import { CW as ISO_CW, drawIsoCharacterSheet, PEOPLE_SHEETS } from '../iso/isoCharacters';
 
 export const SPRITE_W = 16;
 export const SPRITE_H = 24;
@@ -407,17 +407,26 @@ export function drawPortrait(a: CharacterAppearance, kind: CharacterKind, scale 
   b.fillStyle = 'rgba(255,240,200,0.06)';
   for (let y = 1; y < S; y += 3) b.fillRect(0, y, S, 1);
   const sheet = drawIsoCharacterSheet(a, kind);
-  // Front stand frame: the head and collar, doubled (the figure is drawn at map detail).
+  const people = PEOPLE_SHEETS.has(sheet);
   b.imageSmoothingEnabled = false;
-  b.drawImage(sheet, ISO_CW / 2 - 10, 6, 20, 19, 0, 2, 40, 38);
-  b.fillStyle = kind === 'director' ? '#c9a23a' : kind === 'staff' ? '#5d6a3f' : '#7a2e24';
-  b.fillRect(0, S - 3, S, 3);
+  // Front stand frame: the head and collar, doubled (the figure is drawn at map detail).
+  if (!people) b.drawImage(sheet, ISO_CW / 2 - 10, 6, 20, 19, 0, 2, 40, 38);
+  const bar = kind === 'director' ? '#c9a23a' : kind === 'staff' ? '#5d6a3f' : '#7a2e24';
   const out = document.createElement('canvas');
   out.width = S * scale;
   out.height = S * scale;
   const o = out.getContext('2d')!;
   o.imageSmoothingEnabled = false;
   o.drawImage(base, 0, 0, S, S, 0, 0, out.width, out.height);
+  if (people) {
+    // World Build heads are bigger: hair, face and collar (26 x 25 art pixels), at a whole number
+    // of screen pixels per art pixel so every pixel stays square.
+    const k = Math.max(1, Math.floor((S * scale) / 26));
+    const w = 26 * k;
+    o.drawImage(sheet, ISO_CW / 2 - 13, 10, 26, 25, Math.round((out.width - w) / 2), out.height - 25 * k - Math.round(3 * scale), w, 25 * k);
+  }
+  o.fillStyle = bar;
+  o.fillRect(0, out.height - 3 * scale, out.width, 3 * scale);
   o.fillStyle = 'rgba(0,0,0,0.12)';
   for (let y = 0; y < out.height; y += 3) o.fillRect(0, y, out.width, 1);
   return out;

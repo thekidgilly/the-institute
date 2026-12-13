@@ -20,10 +20,11 @@ describe('thought bubbles and the character gallery', () => {
     expect(f.characters.filter((c) => c.experimentId === created.createdId).length).toBe(2);
   });
 
-  it('offers a doctor and twenty-five others, and every one can join the facility', () => {
-    expect(CHARACTER_PRESETS.length).toBe(26);
-    expect(CHARACTER_PRESETS[0].draft.appearance?.clothing).toBe('lab-coat');
-    expect(new Set(CHARACTER_PRESETS.map((p) => p.id)).size).toBe(26);
+  it('offers twenty-six people in the house outfit and two hazmat staff, and every one can join the facility', () => {
+    expect(CHARACTER_PRESETS.length).toBe(28);
+    expect(CHARACTER_PRESETS.filter((p) => p.draft.appearance?.clothing === 'sweats').length).toBe(26);
+    expect(CHARACTER_PRESETS.filter((p) => p.draft.appearance?.clothing === 'hazmat').length).toBe(2);
+    expect(new Set(CHARACTER_PRESETS.map((p) => p.id)).size).toBe(28);
     const { sim } = makeSim();
     for (const p of CHARACTER_PRESETS) {
       const r = sim.apply({ type: 'createCharacter', draft: p.draft, roomId: 'cafeteria' });

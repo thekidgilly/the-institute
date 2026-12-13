@@ -1,14 +1,20 @@
 /**
  * Character sprite sheets. Each frame is a 40x76 cell at the map's art density (32 px per tile,
- * shown at half size): a figure one tile wide and two tiles tall, painted by tall.ts from the
- * character's clothing kit (kitOf). The Head Doctor wears his hooded robe sheet (doctorRobe.ts).
+ * shown at half size), feet on row 73.
  *
- * Sheet: rows = facings (down, left, right, up), columns = stand, step A, step B, breathe, sit,
- * lie. "down" is the front, "right" a true profile ("left" mirrors it), "up" the back.
+ * Everyone but the Head Doctor is built from the World Build character body (people.ts: layers in
+ * the private art atlas): the house outfit of white tee, grey sweatpants and white shoes, or the
+ * orange hazmat suit. Builds without the atlas fall back to the painted figures (tall.ts). The
+ * Head Doctor wears his hooded robe sheet (doctorRobe.ts).
+ *
+ * Sheet: rows = facings (down, left, right, up); columns = stand, step A, step B, breathe, sit,
+ * lie (the classic six, which custom sprites use too), then walk 0-5 and idle 0-3. "down" is the
+ * front, "right" a true profile ("left" mirrors it), "up" the back.
  */
 import type { CharacterAppearance, CharacterKind, Facing } from '@institute/shared';
 import { robePalette, robeSheetGrid, ROBE_SHEET_H, ROBE_SHEET_W } from '../art/doctorRobe';
 import { tallFigure } from './tall';
+import { hasPeople, peopleSource, SRC } from './people';
 import { hexToRgb, shade } from '../art/palette';
 import { PixelBuffer, rgb, type RGB } from '../art/pixelBuffer';
 
@@ -20,7 +26,12 @@ export const FOOT_Y = 73;
 export const SPRITE_SCALE = 0.5;
 export const ISO_FACINGS: Facing[] = ['down', 'left', 'right', 'up'];
 export const POSE = { stand: 0, stepA: 1, stepB: 2, breathe: 3, sit: 4, lie: 5 } as const;
-export const ISO_FRAMES = 6;
+/** The walk cycle and the idle breath (six and four frames). */
+export const WALK = [6, 7, 8, 9, 10, 11];
+export const IDLE = [12, 13, 14, 15];
+export const ISO_FRAMES = 16;
+/** Sheets in the classic layout (custom sprites, the robe) have only the first six columns. */
+export const LEGACY_FRAMES = 6;
 
 const CX = 20;
 
@@ -68,6 +79,13 @@ export function kitOf(a: CharacterAppearance): Kit {
   let belt: string | null = null;
   let sleevesShort = false;
   switch (a.clothing) {
+    case 'sweats':
+      // The house outfit: white tee, grey sweatpants, white shoes.
+      top = '#ecebe6';
+      pants = '#8a8d93';
+      shoes = 'sneakers';
+      sleevesShort = true;
+      break;
     case 'lab-coat':
       coat = lightness(c) > 0.62 ? c : '#e6e2d4';
       shirt = a.shirtColor ?? '#3a3d44';
@@ -199,15 +217,17 @@ function toCell(b: PixelBuffer): Cell {
 /** Lying down: the standing figure turned on its side, scaled to fit the cell. */
 function lying(stand: Cell): Cell {
   const out = new Cell();
-  // Rotate 90° clockwise (a 66-tall figure lies 66 wide), then squeeze it to fit the cell.
-  const sx = 0.58;
+  // The figure's top row (heads differ in height).
+  let top = 0;
+  while (top < CH && ![...Array(CW).keys()].some((x) => stand.has(x, top))) top++;
+  // Rotate 90° (head on the left), then squeeze it to fit the cell.
+  const sx = Math.min(0.62, (CW - 3) / Math.max(1, FOOT_Y - top));
   for (let y = 0; y < CH; y++)
     for (let x = 0; x < CW; x++) {
       if (!stand.has(x, y)) continue;
       const i = (y * CW + x) * 4;
       const d = stand.b.data;
-      // Head (top of the cell) ends up on the left.
-      const nx = Math.round(2 + (y - (FOOT_Y - 66)) * sx);
+      const nx = Math.round(2 + (y - top) * sx);
       const ny = Math.round(FOOT_Y - 9 - (x - CX) * 0.8);
       if (nx >= 0 && nx < CW && ny >= 0 && ny < CH) out.b.set(nx, ny, [d[i], d[i + 1], d[i + 2]]);
     }
@@ -243,24 +263,108 @@ function robeSheetCanvas(color: string | undefined): HTMLCanvasElement {
   return c;
 }
 
-/** A whole sheet: 6 poses × 4 facings. */
-export function drawIsoCharacterSheet(a: CharacterAppearance, kind: CharacterKind): HTMLCanvasElement {
-  const key = JSON.stringify([a.skinTone, a.hairStyle, a.hairColor, a.face, a.facialHair, a.clothing, a.clothingColor, a.accentColor, a.accessories, a.build, a.frame, a.shirtColor, a.pantsColor, a.shoes, a.mask, kind]);
-  const hit = sheetCache.get(key);
-  if (hit) return hit;
-  if (kind === 'director') {
-    // The Head Doctor always wears his hooded robe (only its colour changes).
-    const c = robeSheetCanvas(a.clothingColor);
-    sheetCache.set(key, c);
+function newSheet(): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const c = document.createElement('canvas');
+  c.width = CW * ISO_FRAMES;
+  c.height = CH * ISO_FACINGS.length;
+  const ctx = c.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
+  return [c, ctx];
+}
+
+/**
+ * A sheet in the classic six-column layout (custom sprites, the robe), widened to the full layout:
+ * the walk cycle steps A, A, stand, B, B, stand and the idle breath stand, stand, breathe, breathe.
+ */
+export function expandLegacy(src: CanvasImageSource, w: number, h: number): HTMLCanvasElement {
+  const [c, ctx] = newSheet();
+  const cols = Math.round(w / (h / ISO_FACINGS.length) / (CW / CH)) >= ISO_FRAMES - 1 ? ISO_FRAMES : LEGACY_FRAMES;
+  if (cols === ISO_FRAMES) {
+    ctx.drawImage(src, 0, 0, w, h, 0, 0, c.width, c.height);
     return c;
   }
+  ctx.drawImage(src, 0, 0, w, h, 0, 0, CW * LEGACY_FRAMES, c.height);
+  const copy = (from: number, to: number) => ctx.drawImage(c, from * CW, 0, CW, c.height, to * CW, 0, CW, c.height);
+  [POSE.stepA, POSE.stepA, POSE.stand, POSE.stepB, POSE.stepB, POSE.stand].forEach((p, i) => copy(p, WALK[i]));
+  [POSE.stand, POSE.stand, POSE.breathe, POSE.breathe].forEach((p, i) => copy(p, IDLE[i]));
+  return c;
+}
+
+/** Sheets built from the World Build body (the portrait frames their heads differently). */
+export const PEOPLE_SHEETS = new WeakSet<HTMLCanvasElement>();
+
+/** The full sheet from a people source sheet (11 columns: idle 0-3, walk 0-5, sit; 3 views). */
+function peopleSheet(src: HTMLCanvasElement): HTMLCanvasElement {
+  const [c, ctx] = newSheet();
+  const map: Record<number, number> = { [POSE.stand]: SRC.idle[0], [POSE.stepA]: SRC.walk[1], [POSE.stepB]: SRC.walk[4], [POSE.breathe]: SRC.idle[2], [POSE.sit]: SRC.sit };
+  WALK.forEach((col, i) => (map[col] = SRC.walk[i]));
+  IDLE.forEach((col, i) => (map[col] = SRC.idle[i]));
+  const views: Record<Facing, [number, boolean]> = { down: [0, false], right: [1, false], left: [1, true], up: [2, false] };
+  ISO_FACINGS.forEach((f, row) => {
+    const [vr, mirror] = views[f];
+    for (let col = 0; col < ISO_FRAMES; col++) {
+      if (col === POSE.lie) continue;
+      const sc = map[col];
+      ctx.save();
+      if (mirror) {
+        ctx.translate(col * CW * 2 + CW, 0);
+        ctx.scale(-1, 1);
+      }
+      ctx.drawImage(src, sc * CW, vr * CH, CW, CH, col * CW, row * CH, CW, CH);
+      ctx.restore();
+    }
+  });
+  // Lying down, from the front standing frame (the back one for "up").
+  const cellOf = (vr: number) => {
+    const t = document.createElement('canvas');
+    t.width = CW;
+    t.height = CH;
+    const tx = t.getContext('2d', { willReadFrequently: true })!;
+    tx.drawImage(src, SRC.idle[0] * CW, vr * CH, CW, CH, 0, 0, CW, CH);
+    const cell = new Cell();
+    cell.b.data.set(tx.getImageData(0, 0, CW, CH).data);
+    return cell;
+  };
+  const lieFront = lying(cellOf(0));
+  const lieBack = lying(cellOf(2));
   const buf = new PixelBuffer(CW * ISO_FRAMES, CH * ISO_FACINGS.length);
-  const row = (f: Facing) => ISO_FACINGS.indexOf(f) * CH;
-  // Everyone at full map detail: 32 art pixels per tile, two tiles tall (tall.ts).
-  const K = kitOf(a);
+  blit(buf, lieFront, POSE.lie * CW, ISO_FACINGS.indexOf('down') * CH, false);
+  blit(buf, lieFront, POSE.lie * CW, ISO_FACINGS.indexOf('right') * CH, false);
+  blit(buf, lieFront, POSE.lie * CW, ISO_FACINGS.indexOf('left') * CH, true);
+  blit(buf, lieBack, POSE.lie * CW, ISO_FACINGS.indexOf('up') * CH, false);
+  const lc = document.createElement('canvas');
+  lc.width = buf.w;
+  lc.height = buf.h;
+  buf.flush(lc.getContext('2d')!);
+  ctx.drawImage(lc, POSE.lie * CW, 0, CW, c.height, POSE.lie * CW, 0, CW, c.height);
+  PEOPLE_SHEETS.add(c);
+  return c;
+}
+
+/** A whole sheet: 16 poses × 4 facings. */
+export function drawIsoCharacterSheet(a: CharacterAppearance, kind: CharacterKind): HTMLCanvasElement {
+  const key = JSON.stringify([a.skinTone, a.hairStyle, a.hairColor, a.face, a.facialHair, a.clothing, a.clothingColor, a.accentColor, a.accessories, a.build, a.frame, a.shirtColor, a.pantsColor, a.shoes, a.mask, kind, hasPeople()]);
+  const hit = sheetCache.get(key);
+  if (hit) return hit;
+  const keep = (c: HTMLCanvasElement) => {
+    sheetCache.set(key, c);
+    if (sheetCache.size > 120) sheetCache.delete(sheetCache.keys().next().value!);
+    return c;
+  };
+  if (kind === 'director') {
+    // The Head Doctor always wears his hooded robe (only its colour changes).
+    const r = robeSheetCanvas(a.clothingColor);
+    return keep(expandLegacy(r, r.width, r.height));
+  }
   const fem = bodyFrame(a) === 'feminine';
+  const people = peopleSource(a, kind, fem);
+  if (people) return keep(peopleSheet(people));
+  const buf = new PixelBuffer(CW * LEGACY_FRAMES, CH * ISO_FACINGS.length);
+  const row = (f: Facing) => ISO_FACINGS.indexOf(f) * CH;
+  // No people art in this build: the painted figures (tall.ts).
+  const K = kitOf(a);
   const fig = (view: 'front' | 'side' | 'back', pose: number) => toCell(tallFigure(a, kind, K, fem, view, pose, CW, CH, FOOT_Y));
-  for (let p = 0; p < ISO_FRAMES; p++) {
+  for (let p = 0; p < LEGACY_FRAMES; p++) {
     const front = p === POSE.lie ? lying(fig('front', POSE.stand)) : fig('front', p);
     const back = p === POSE.lie ? lying(fig('back', POSE.stand)) : fig('back', p);
     const prof = p === POSE.lie ? front : fig('side', p);
@@ -273,9 +377,7 @@ export function drawIsoCharacterSheet(a: CharacterAppearance, kind: CharacterKin
   c.width = buf.w;
   c.height = buf.h;
   buf.flush(c.getContext('2d')!);
-  sheetCache.set(key, c);
-  if (sheetCache.size > 120) sheetCache.delete(sheetCache.keys().next().value!);
-  return c;
+  return keep(expandLegacy(c, c.width, c.height));
 }
 
 /** One frame scaled up, for previews (the character creator and the gallery). */

@@ -4,24 +4,22 @@
  * editing anyone, and for customising the Head Doctor.
  */
 import {
-  ACCESSORIES,
-  BODY_BUILDS,
   CHARACTER_PRESETS,
-  CLOTHING_STYLES,
-  MASK_STYLES,
-  FOOTWEAR,
   displayName,
-  FACE_STYLES,
   FACIAL_HAIR,
-  HAIR_STYLES,
+  FEMALE_HAIR,
+  MALE_HAIR,
   PERSONALITY_TRAITS,
+  SKIN_TONES,
+  type HairStyle,
   type Character,
   type CharacterAppearance,
   type CharacterDraft,
   type CharacterKind,
 } from '@institute/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { bodyFrame, CH, CW, characterPreview, drawIsoCharacterSheet, ISO_FACINGS, POSE } from '../game/iso/isoCharacters';
+import { bodyFrame, CH, CW, characterPreview, drawIsoCharacterSheet, expandLegacy, ISO_FACINGS, POSE, WALK } from '../game/iso/isoCharacters';
+import { houseHair, skinIndex } from '../game/iso/people';
 import { makeCustomSprite, readFile } from '../game/art/customSprite';
 import { portraitDataUrl } from '../game/art/characterArt';
 import { useStore } from '../store/store';
@@ -29,20 +27,23 @@ import { ModelPicker } from './components/ModelPicker';
 import { RobeColor } from './RobeColor';
 import { SectionTitle } from './components/ui';
 
-const SKINS = ['#f2d3b8', '#e8b98f', '#d19a6c', '#b07a52', '#8a5a3a', '#6a4028', '#4a2c1c'];
-const HAIRS = ['#1c1814', '#3a2a1c', '#6a4a2a', '#9a6a3a', '#c8a060', '#e0d0a0', '#a8a8a0', '#e8e4dc', '#8a3a24'];
-const CLOTHES = ['#5b6347', '#3a4a5a', '#6a2a24', '#2e3a2e', '#8a8070', '#3a3a3e', '#a8b8c0', '#4a5a7a', '#7a6a3a'];
+const HAIRS = ['#1c1814', '#3a2a1c', '#6a4a2a', '#9a6a3a', '#c8a060', '#e0d0a0', '#a8a8a0', '#8a3a24'];
+const HAIR_LABELS: Record<'m' | 'f', Partial<Record<HairStyle, string>>> = {
+  m: { crew: 'Buzz cut', short: 'Short', 'side-part': 'Side part', messy: 'Messy', curly: 'Curly' },
+  f: { long: 'Long', bob: 'Bob', bun: 'Bun', ponytail: 'Ponytail', curly: 'Long curls' },
+};
 
 const DEFAULT_APPEARANCE: CharacterAppearance = {
-  skinTone: '#d19a6c',
+  skinTone: SKIN_TONES[1],
   hairStyle: 'short',
   hairColor: '#3a2a1c',
   face: 'neutral',
   facialHair: 'none',
-  clothing: 'jumpsuit',
-  clothingColor: '#5b6347',
+  clothing: 'sweats',
+  clothingColor: '#8a8d93',
   accentColor: '#c8a24a',
   accessories: [],
+  frame: 'masculine',
 };
 
 type Form = Required<Pick<CharacterDraft, 'kind' | 'firstName' | 'lastName' | 'age' | 'occupation' | 'background' | 'appearance' | 'personality' | 'ai' | 'autonomy' | 'clearance'>> &
@@ -108,7 +109,7 @@ export function SpritePreview({ a, kind }: { a: CharacterAppearance; kind: Chara
     img.onload = () => setCustom(img);
     img.src = a.spriteUrl;
   }, [a.spriteUrl]);
-  const sheet: CanvasImageSource = custom ?? drawn;
+  const sheet: CanvasImageSource = useMemo(() => (custom ? expandLegacy(custom, custom.width, custom.height) : drawn), [custom, drawn]);
   useEffect(() => {
     let t = 0;
     const draw = () => {
@@ -118,8 +119,8 @@ export function SpritePreview({ a, kind }: { a: CharacterAppearance; kind: Chara
       ctx.imageSmoothingEnabled = false;
       ctx.clearRect(0, 0, c.width, c.height);
       // Four facings side by side, walking; then sit and sleep.
-      const step = Math.floor(t / 4) % 2 ? POSE.stepA : POSE.stepB;
-      const scene = Math.floor(t / 24) % 3;
+      const step = WALK[t % WALK.length];
+      const scene = Math.floor(t / 36) % 3;
       ISO_FACINGS.forEach((f, i) => {
         const pose = scene === 0 ? step : scene === 1 ? (i % 2 ? POSE.breathe : POSE.stand) : i === 0 ? POSE.sit : i === 1 ? POSE.lie : POSE.stand;
         ctx.drawImage(sheet, pose * CW, ISO_FACINGS.indexOf(f) * CH, CW, CH, i * CW * 2, 0, CW * 2, CH * 2);
@@ -127,7 +128,7 @@ export function SpritePreview({ a, kind }: { a: CharacterAppearance; kind: Chara
       t++;
     };
     draw();
-    const id = setInterval(draw, 160);
+    const id = setInterval(draw, 115);
     return () => clearInterval(id);
   }, [sheet]);
   return <canvas ref={ref} width={CW * 2 * 4} height={CH * 2} className="sprite-preview" aria-label="Sprite preview" />;
@@ -152,6 +153,7 @@ export function CharacterEditor({ character, preset, onDone }: { character?: Cha
   const [spawn, setSpawn] = useState('res-a');
   const isHead = character?.kind === 'director';
   const isDoctor = isHead || f.kind === 'director';
+  const fem = bodyFrame(f.appearance) === 'feminine';
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((x) => ({ ...x, [k]: v }));
   const look = <K extends keyof CharacterAppearance>(k: K, v: CharacterAppearance[K]) => setF((x) => ({ ...x, appearance: { ...x.appearance, [k]: v } }));
   const key = JSON.stringify(f.appearance) + f.kind;
@@ -245,109 +247,71 @@ export function CharacterEditor({ character, preset, onDone }: { character?: Cha
       ) : (
         <>
       <CustomImages a={f.appearance} onChange={(patch) => setF((x) => ({ ...x, appearance: { ...x.appearance, ...patch } }))} />
-      <div className="grid2">
-        <label className="field">
-          <span>Body</span>
-          <select value={f.appearance.frame ?? bodyFrame(f.appearance)} onChange={(e) => look('frame', e.target.value as CharacterAppearance['frame'])}>
-            <option value="masculine">Masculine</option>
-            <option value="feminine">Feminine</option>
-          </select>
-        </label>
-        <label className="field">
-          <span>Build</span>
-          <select value={f.appearance.build ?? 'average'} onChange={(e) => look('build', e.target.value as CharacterAppearance['build'])}>
-            {BODY_BUILDS.map((b) => (
-              <option key={b}>{b}</option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          <span>Footwear</span>
-          <select value={f.appearance.shoes ?? ''} onChange={(e) => look('shoes', (e.target.value || undefined) as CharacterAppearance['shoes'])}>
-            <option value="">Goes with the outfit</option>
-            {FOOTWEAR.map((b) => (
-              <option key={b}>{b}</option>
-            ))}
-          </select>
-        </label>
-      </div>
       <label className="field">
-        <span>Skin</span>
-        <Swatches list={SKINS} value={f.appearance.skinTone} onPick={(c) => look('skinTone', c)} />
-      </label>
-      <div className="grid2">
-        <label className="field">
-          <span>Hair</span>
-          <select value={f.appearance.hairStyle} onChange={(e) => look('hairStyle', e.target.value as CharacterAppearance['hairStyle'])}>
-            {HAIR_STYLES.map((h) => (
-              <option key={h}>{h}</option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          <span>Face</span>
-          <select value={f.appearance.face} onChange={(e) => look('face', e.target.value as CharacterAppearance['face'])}>
-            {FACE_STYLES.map((h) => (
-              <option key={h}>{h}</option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          <span>Facial hair</span>
-          <select value={f.appearance.facialHair} onChange={(e) => look('facialHair', e.target.value as CharacterAppearance['facialHair'])}>
-            {FACIAL_HAIR.map((h) => (
-              <option key={h}>{h}</option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          <span>Mask</span>
-          <select value={f.appearance.mask ?? 'none'} onChange={(e) => look('mask', e.target.value as CharacterAppearance['mask'])}>
-            {MASK_STYLES.map((h) => (
-              <option key={h}>{h}</option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          <span>Clothing</span>
-          <select value={f.appearance.clothing} onChange={(e) => look('clothing', e.target.value as CharacterAppearance['clothing'])}>
-            {CLOTHING_STYLES.map((h) => (
-              <option key={h}>{h}</option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <label className="field">
-        <span>Hair colour</span>
-        <Swatches list={HAIRS} value={f.appearance.hairColor} onPick={(c) => look('hairColor', c)} />
-      </label>
-      <label className="field">
-        <span>Clothing colour</span>
-        <Swatches list={CLOTHES} value={f.appearance.clothingColor} onPick={(c) => look('clothingColor', c)} />
-      </label>
-      <label className="field">
-        <span>Shirt colour (under a coat or overalls)</span>
-        <Swatches list={['#3a3d44', '#e8e6e0', '#b9c9d8', '#c8b89a', '#5a2a2a', '#2a2a2a']} value={f.appearance.shirtColor ?? '#3a3d44'} onPick={(c) => look('shirtColor', c)} />
-      </label>
-      <label className="field">
-        <span>Trousers colour</span>
-        <Swatches list={['#2f3034', '#3a4a6a', '#4a4238', '#56603f', '#1e1e22', '#8a8070']} value={f.appearance.pantsColor ?? '#2f3034'} onPick={(c) => look('pantsColor', c)} />
-      </label>
-      <label className="field">
-        <span>Accent colour</span>
-        <Swatches list={['#c8a24a', '#7a2e24', '#3a6a8a', '#5a8a3a', '#e8e4d8', '#2a2a2a']} value={f.appearance.accentColor} onPick={(c) => look('accentColor', c)} />
-      </label>
-      <div className="btn-row">
-        {ACCESSORIES.map((x) => {
-          const on = f.appearance.accessories.includes(x);
-          return (
-            <button key={x} className={`btn ${on ? 'on' : ''}`} onClick={() => look('accessories', on ? f.appearance.accessories.filter((y) => y !== x) : [...f.appearance.accessories, x])}>
-              {x}
+        <span>Outfit</span>
+        <div className="btn-row">
+          {([
+            ['sweats', 'White tee and grey sweats'],
+            ['hazmat', 'Hazmat suit'],
+          ] as const).map(([v, label]) => (
+            <button key={v} className={`btn ${(f.appearance.clothing === 'hazmat' ? 'hazmat' : 'sweats') === v ? 'on' : ''}`} onClick={() => look('clothing', v)}>
+              {label}
             </button>
-          );
-        })}
-      </div>
-
+          ))}
+        </div>
+      </label>
+      {f.appearance.clothing !== 'hazmat' && (
+        <>
+          <label className="field">
+            <span>Body</span>
+            <div className="btn-row">
+              {(['masculine', 'feminine'] as const).map((b) => (
+                <button
+                  key={b}
+                  className={`btn ${fem === (b === 'feminine') ? 'on' : ''}`}
+                  onClick={() => setF((x) => ({ ...x, appearance: { ...x.appearance, frame: b, hairStyle: houseHair(x.appearance.hairStyle, b === 'feminine'), facialHair: b === 'feminine' ? 'none' : x.appearance.facialHair } }))}
+                >
+                  {b === 'masculine' ? 'Male' : 'Female'}
+                </button>
+              ))}
+            </div>
+          </label>
+          <label className="field">
+            <span>Skin</span>
+            <div className="swatches">
+              {SKIN_TONES.map((c, i) => (
+                <button key={c} className={skinIndex(f.appearance.skinTone) === i ? 'on' : ''} style={{ background: c }} onClick={() => look('skinTone', c)} aria-label={['Light', 'Medium', 'Dark'][i]} />
+              ))}
+            </div>
+          </label>
+          <label className="field">
+            <span>Hair</span>
+            <div className="btn-row">
+              {(fem ? FEMALE_HAIR : MALE_HAIR).map((h) => (
+                <button key={h} className={`btn ${houseHair(f.appearance.hairStyle, fem) === h ? 'on' : ''}`} onClick={() => look('hairStyle', h)}>
+                  {HAIR_LABELS[fem ? 'f' : 'm'][h] ?? h}
+                </button>
+              ))}
+            </div>
+          </label>
+          <label className="field">
+            <span>Hair colour</span>
+            <Swatches list={HAIRS} value={f.appearance.hairColor} onPick={(c) => look('hairColor', c)} />
+          </label>
+          {!fem && (
+            <label className="field">
+              <span>Facial hair</span>
+              <div className="btn-row">
+                {FACIAL_HAIR.map((h) => (
+                  <button key={h} className={`btn ${f.appearance.facialHair === h ? 'on' : ''}`} onClick={() => look('facialHair', h)}>
+                    {h === 'none' ? 'None' : h[0].toUpperCase() + h.slice(1)}
+                  </button>
+                ))}
+              </div>
+            </label>
+          )}
+        </>
+      )}
         </>
       )}
 
@@ -424,7 +388,7 @@ export function CharacterEditor({ character, preset, onDone }: { character?: Cha
   );
 }
 
-/** The character gallery: one doctor and twenty-five others. */
+/** The character gallery: the ready-made people (the Library's templates). */
 export function LookGallery({ onPick, withNames }: { onPick: (d: CharacterDraft, id: string) => void; withNames?: boolean }) {
   return (
     <div className="look-gallery">
