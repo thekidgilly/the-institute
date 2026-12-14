@@ -18,7 +18,8 @@ Every frame gets the facility grade (grade.py) except characters and vehicles.
   laboratory tiles), cyber/ (dylestorm pixel cyberpunk interior), scifi/ (unchinth Sci-fi Facility
   Builder Pack 1 v2.0), LabNPCs.png (the orange hazmat staff sheet), shelter/ (0-mem0ry Post Apoc
   Shelter), mansion/ (0-mem0ry Fancy Mansion furniture), basic/ (Cainos Pixel Art Top Down Basic)
-  and charpack/ (Anokolisa World Build Character Pack 0.2: the people, see characters.py)
+  charpack/ (Anokolisa World Build Character Pack 0.2: the people, see characters.py) and ruins/ (craftpix
+  Free Top-Down Ruins)
 """
 import json, os, sys
 from PIL import Image
@@ -238,6 +239,61 @@ if os.path.isdir(CB):
     for k, im in build_characters(CB):
         imgs.append((k, im))
         density[k] = 32
+
+# ---- Pack 7 (2026-12-13): craftpix Free Top-Down Ruins (ruins/) and the rest of the craftpix guild hall
+# (guild/): its furniture, curios, dragon bones, the hall's facade and sign. None of either pack's
+# characters (citizens, fighters, mages, readers, mannequins). See EXTRA_GUILD and ruin names in catalog.ts.
+RU = f'{src}/ruins/PNG/Assets_texture_shadow_dark'
+if os.path.isdir(RU):
+    for f in sorted(os.listdir(RU)):
+        if f.endswith('.png'):
+            k = 'ruin_' + f[:-4].lower().replace('-', '').replace('_ruins', '_')
+            imgs.append((k, crop(Image.open(f'{RU}/{f}').convert('RGBA'))))
+EXTRA_GUILD = {
+    'Interior_objects': {'gh_books': (1, 17, 31, 31), 'gh_ritual_circle': (57, 11, 121, 58), 'gh_dragon_skull_a': (127, 9, 161, 46),
+                         'gh_dragon_skull_b': (159, 0, 193, 37), 'gh_dragon_skeleton': (191, 1, 334, 89), 'gh_skull_a': (137, 56, 163, 83),
+                         'gh_skull_b': (179, 68, 205, 95), 'gh_cabinet': (10, 113, 59, 159), 'gh_curio_a': (74, 99, 123, 159),
+                         'gh_curio_b': (134, 99, 183, 159), 'gh_shelf_empty': (203, 99, 251, 159), 'gh_board': (2, 168, 45, 219),
+                         'gh_board_map_a': (50, 168, 93, 219), 'gh_board_map_b': (98, 168, 141, 219), 'gh_rack': (248, 175, 295, 222),
+                         'gh_armour_shelf': (312, 169, 361, 222), 'gh_rug': (6, 227, 73, 298), 'gh_bench': (91, 271, 140, 296),
+                         'gh_table_scroll': (155, 269, 204, 296), 'gh_weapon_rack': (0, 308, 49, 352), 'gh_railing': (64, 306, 113, 333),
+                         'gh_corner_bench': (121, 310, 175, 353), 'gh_banner': (177, 308, 224, 352), 'gh_vase_small': (361, 323, 376, 345),
+                         'gh_chair_a': (64, 350, 78, 374), 'gh_chair_b': (160, 356, 174, 379), 'gh_chest_a': (244, 356, 269, 378),
+                         'gh_chest_b': (275, 358, 300, 380)},
+    'Exterior': {'gh_hall': (7, 32, 153, 144), 'gh_sign': (171, 63, 245, 91), 'gh_flag': (176, 100, 191, 132)},
+}
+def largest_part(im):
+    """Only the biggest connected shape in a crop (the skeleton's box takes in two small skulls)."""
+    px = im.load()
+    W_, H_ = im.size
+    seen, best = set(), set()
+    for sy in range(H_):
+        for sx in range(W_):
+            if px[sx, sy][3] and (sx, sy) not in seen:
+                part, stack = set(), [(sx, sy)]
+                seen.add((sx, sy))
+                while stack:
+                    x_, y_ = stack.pop()
+                    part.add((x_, y_))
+                    for dx in (-1, 0, 1):
+                        for dy in (-1, 0, 1):
+                            n_ = (x_ + dx, y_ + dy)
+                            if 0 <= n_[0] < W_ and 0 <= n_[1] < H_ and n_ not in seen and px[n_][3]:
+                                seen.add(n_)
+                                stack.append(n_)
+                if len(part) > len(best):
+                    best = part
+    out = Image.new('RGBA', im.size)
+    for q in best:
+        out.putpixel(q, px[q])
+    return crop(out)
+
+if os.path.isfile(f'{src}/guild/PNG/Exterior.png'):
+    for sheet, boxes in EXTRA_GUILD.items():
+        gs = Image.open(f'{src}/guild/PNG/{sheet}.png').convert('RGBA')
+        for k, box in boxes.items():
+            part = crop(gs.crop(box))
+            imgs.append((k, largest_part(part) if k == 'gh_dragon_skeleton' else part))
 
 # Frames from packs not given this time: carried over from the current atlas.
 carried = set()

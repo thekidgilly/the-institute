@@ -2,6 +2,16 @@
 
 Newest entries at the top.
 
+## 2026-12-13 — Ruins and the rest of the guild hall in the Library
+
+- Two craftpix packs, private atlas only like every pack (`build_atlas.py`, pack 7): **Free Top-Down Ruins** (all
+  40 ruins, the dark-shadow versions to match the trees from the same series: eight stones from slate to marble,
+  five sizes each, under Outdoors) and the rest of the **guild hall** pack (curio shelves, an empty bookcase, pin
+  boards, shelving, an armour shelf, a weapon rack, benches, chairs, chests, a woven rug, a banner, dragon skulls,
+  a dragon skeleton, a ritual circle, the guild hall itself and its sign). None of either pack's characters.
+- All graded with the facility filter like the rest of the atlas; footprints sized to the art at 32 px per tile.
+
+
 ## 2026-12-13 — Layout assist: loupe, smart guides, snapping, spacing, hallways round rooms
 
 - **Library:** Packs come first, and the Library opens on them.
