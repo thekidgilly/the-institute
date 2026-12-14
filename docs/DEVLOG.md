@@ -2,6 +2,10 @@
 
 Newest entries at the top.
 
+## Android update startup recovery
+
+The updater only removes older download folders. Its delayed cleanup previously could delete a newer bundle during extraction, before it was marked ready. On Android launch, an incomplete persisted bundle with a missing HTML entry or startup script falls back to the installed APK. Recovery changes only the WebView asset path and preserves local facility data.
+
 ## Open map wall rendering
 
 Build wall strokes on open maps now use the structural wall renderer, including a visible front face along freestanding walls. Previously the renderer treated a wall without an adjacent indoor room as a garden hedge. Existing saved wall tiles pick up the fix when rendered.
