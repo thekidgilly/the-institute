@@ -2,6 +2,22 @@
 
 Newest entries at the top.
 
+## 2026-12-13 — A smaller saved game on the phone
+
+A big black map saved as about 3.5–4.8 MB, close to the roughly 5 MB a phone keeps for the app. Past that, saving
+failed without a word. Two things made it big:
+
+- Every map in the save is now packed as runs (`apps/web/src/store/packing.ts`, shared with saved maps). That
+  includes the maps the Director log keeps for undoing New map and Load map. The save lives under
+  `institute.world.v2`. The old unpacked `institute.world.v1` is read once, then removed when the game saves. If both
+  exist, v2 wins, since an older app version can only have written v1 by starting over. A cloud save adopted on this
+  device is written packed too. The cloud copy itself is unchanged, so older versions on other devices can still
+  read it.
+- The Director log kept a whole map for every New map and Load map, up to 2,000 entries. `trimMapSnapshots` (sim)
+  now keeps only the last six. Further back, undo stops: those actions and everything before them lose their undo
+  steps. Older saves are trimmed when they load.
+- A 256 x 256 map with a room now saves at about 0.2 MB. If saving still fails, a message says so once.
+
 ## 2026-12-13 — Updates that cannot leave the app stuck on the boot screen
 
 Mike's phone sat on the boot screen after 1.0.51. The cause was the updater from 1.0.43–1.0.50, still running on

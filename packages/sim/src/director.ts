@@ -67,6 +67,7 @@ export function applyDirectorCommand(sim: Simulation, cmd: DirectorCommand, log:
     };
     sim.world.directorLog.push(action);
     if (sim.world.directorLog.length > MAX_LOG) sim.world.directorLog.splice(0, sim.world.directorLog.length - MAX_LOG);
+    if (isMapSwap(cmd)) trimMapSnapshots(sim.world.directorLog);
     actionId = action.id;
     if (cmd.type !== 'setPaused' && cmd.type !== 'setSpeed' && cmd.type !== 'editFacility') {
       sim.recordIncident('director', out.summary, { participants: participantsOf(cmd), source: 'director', severity: 1 });
@@ -74,6 +75,36 @@ export function applyDirectorCommand(sim: Simulation, cmd: DirectorCommand, log:
   }
   sim.touch();
   return { ok: true, actionId, createdId: out.createdId, summary: out.summary };
+}
+
+/** New map and Load map keep whole maps in the log (the map before, for undo, and the one loaded). */
+const MAX_MAP_SNAPSHOTS = 6;
+
+function isMapSwap(c: unknown): boolean {
+  const cmd = c as { type?: string; edit?: { op?: string; facility?: unknown } } | undefined;
+  return cmd?.type === 'editFacility' && cmd.edit?.op === 'replace' && !!cmd.edit.facility;
+}
+
+/**
+ * Keep only the last few map swaps with their maps. Further back, the swap and everything before it
+ * can no longer be undone (its map is gone), so their undo steps are dropped too and undo stops there.
+ * Keeps the saved game small on phones.
+ */
+export function trimMapSnapshots(log: DirectorAction[]): void {
+  let seen = 0;
+  for (let i = log.length - 1; i >= 0; i--) {
+    if (!isMapSwap(log[i].payload) && !isMapSwap(log[i].inverse)) continue;
+    if (++seen <= MAX_MAP_SNAPSHOTS) continue;
+    for (let j = 0; j <= i; j++) {
+      const a = log[j];
+      delete a.inverse;
+      if (isMapSwap(a.payload)) {
+        const edit = (a.payload as { edit: { label?: string } }).edit;
+        a.payload = { type: 'editFacility', edit: { op: 'replace', label: edit.label } };
+      }
+    }
+    return;
+  }
 }
 
 function participantsOf(cmd: DirectorCommand): string[] {

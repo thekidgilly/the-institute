@@ -5,6 +5,7 @@
  */
 import { blankFacility, buildFacility, NEW_MAP_H, NEW_MAP_W, withExtras, type Facility } from '@institute/shared';
 import { create } from 'zustand';
+import { packFacility, unpackFacility } from './packing';
 import { useStore } from './store';
 
 export interface SavedMap {
@@ -18,46 +19,10 @@ export interface SavedMap {
 
 const KEY = 'institute.maps.v1';
 
-/* Big maps are mostly the same tile over and over, so each floor's tile arrays are stored as runs
-   ([value, count, value, count, ...]); maps saved before this load as they are. */
-type Runs = (string | number)[];
-const pack = (a: readonly (string | number)[]): Runs => {
-  const out: Runs = [];
-  for (let i = 0; i < a.length; ) {
-    let n = 1;
-    while (i + n < a.length && a[i + n] === a[i]) n++;
-    out.push(a[i], n);
-    i += n;
-  }
-  return out;
-};
-const unpack = <T extends string | number>(r: Runs): T[] => {
-  const out: T[] = [];
-  for (let i = 0; i < r.length; i += 2) for (let k = 0; k < (r[i + 1] as number); k++) out.push(r[i] as T);
-  return out;
-};
-const PACKED = ['tiles', 'areas', 'finish'] as const;
-
-function packMap(m: SavedMap): SavedMap {
-  const floors = m.facility.floors.map((fl) => {
-    const o: Record<string, unknown> = { ...fl, packed: true };
-    for (const k of PACKED) if (fl[k]) o[k] = pack(fl[k] as (string | number)[]);
-    return o;
-  });
-  return { ...m, facility: { ...m.facility, floors: floors as unknown as Facility['floors'] } };
-}
-
-function unpackMap(m: SavedMap): SavedMap {
-  const floors = m.facility.floors.map((fl) => {
-    const raw = fl as unknown as Record<string, unknown>;
-    if (!raw.packed) return fl;
-    const o: Record<string, unknown> = { ...raw };
-    delete o.packed;
-    for (const k of PACKED) if (raw[k]) o[k] = unpack(raw[k] as Runs);
-    return o as unknown as Facility['floors'][number];
-  });
-  return { ...m, facility: { ...m.facility, floors } };
-}
+// Big maps are mostly the same tile over and over: each floor's tile arrays are stored as runs
+// (see packing.ts); maps saved before this load as they are.
+const packMap = (m: SavedMap): SavedMap => ({ ...m, facility: packFacility(m.facility) });
+const unpackMap = (m: SavedMap): SavedMap => ({ ...m, facility: unpackFacility(m.facility) });
 
 function read(): SavedMap[] {
   try {

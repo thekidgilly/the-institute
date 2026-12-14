@@ -74,6 +74,7 @@ async function boot() {
   connectHost(host);
   if (host instanceof LocalHost) {
     cloud.attach({ world: () => host.sim?.world ?? null, version: () => host.sim?.version ?? 0, saveLocal: () => host.save() });
+    window.addEventListener('institute-save-failed', () => useStore.getState().toast('Could not save on this device: its storage is full. Save your map, then delete old saved maps.', 'error'));
     // Switching to another version reloads the app: save first.
     updates.setBeforeSwitch(() => {
       host.save();

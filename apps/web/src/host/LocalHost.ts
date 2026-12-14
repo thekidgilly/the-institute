@@ -1,6 +1,7 @@
 import { LocalBrain } from '@institute/ai/local';
 import { AIScheduler, KIMI, RelayAdapter, type FocusCheck, type UsageDelta } from '@institute/ai';
-import { KIMI_RELAY_URL, relayAvailable, relayHeaders } from '../cloud/cloud';
+import { KIMI_RELAY_URL, OLD_WORLD_KEY, relayAvailable, relayHeaders, SAVED_AT_KEY, WORLD_KEY } from '../cloud/cloud';
+import { packWorld, unpackWorld } from '../store/packing';
 import {
   createSeedWorld,
   searchIncidents,
@@ -15,12 +16,10 @@ import {
   type WorldState,
   type WorldView,
 } from '@institute/shared';
-import { Simulation } from '@institute/sim';
+import { Simulation, trimMapSnapshots } from '@institute/sim';
 import { ROBE_DEFAULT } from '../game/art/doctorRobe';
 import type { HostListener, SimulationHost } from './types';
 
-const STORAGE_KEY = 'institute.world.v1';
-const SAVED_AT_KEY = 'institute.world.savedAt';
 const TICK_MS = 100;
 
 /** Providers as seen in browser mode: only local behaviour can run here (no keys in a browser). */
@@ -75,10 +74,13 @@ export class LocalHost implements SimulationHost {
   private lastSave = 0;
   private pending: Incident[] = [];
   storageAvailable = true;
+  private saveFailed = false;
 
   start(listener: HostListener): void {
     this.listener = listener;
     const world = this.loadSaved() ?? createSeedWorld();
+    // Older saves can hold many whole maps for undo: keep the last few (see trimMapSnapshots).
+    trimMapSnapshots(world.directorLog);
     const local = new LocalBrain(world.settings.seed);
     this.useKimiByDefault(world);
     this.everydayClothes(world);
@@ -244,10 +246,12 @@ export class LocalHost implements SimulationHost {
 
   private loadSaved(): WorldState | null {
     try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
+      // The packed save wins: an unpacked one beside it can only be from an older version of the app
+      // that started over (it cannot read the packed save).
+      const raw = window.localStorage.getItem(WORLD_KEY) ?? window.localStorage.getItem(OLD_WORLD_KEY);
       if (!raw) return null;
       const w = JSON.parse(raw) as WorldState;
-      return w.schemaVersion === WORLD_SCHEMA_VERSION ? w : null;
+      return w.schemaVersion === WORLD_SCHEMA_VERSION ? unpackWorld(w) : null;
     } catch {
       this.storageAvailable = false;
       return null;
@@ -259,10 +263,16 @@ export class LocalHost implements SimulationHost {
     this.lastSave = performance.now();
     try {
       const w = this.sim.world;
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...w, incidents: w.incidents.slice(-500) }));
+      const json = JSON.stringify(packWorld({ ...w, incidents: w.incidents.slice(-500) }));
+      window.localStorage.removeItem(OLD_WORLD_KEY);
+      window.localStorage.setItem(WORLD_KEY, json);
       window.localStorage.setItem(SAVED_AT_KEY, String(Date.now()));
+      this.saveFailed = false;
     } catch {
       this.storageAvailable = false;
+      // Say so once (main.tsx shows it), rather than losing edits without a word.
+      if (!this.saveFailed) window.dispatchEvent(new Event('institute-save-failed'));
+      this.saveFailed = true;
     }
   };
 }

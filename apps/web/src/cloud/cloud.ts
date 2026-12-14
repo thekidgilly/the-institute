@@ -10,11 +10,15 @@
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
 import { WORLD_SCHEMA_VERSION, type WorldState } from '@institute/shared';
 import { create } from 'zustand';
+import { packWorld } from '../store/packing';
 
 const URL = (import.meta.env.VITE_SUPABASE_URL as string | undefined) ?? 'https://opmgtmdscajscfuewrbf.supabase.co';
 const KEY = (import.meta.env.VITE_SUPABASE_KEY as string | undefined) ?? 'sb_publishable_hB4WTEaAni9aSkC0QVagJA_ZFwomly7';
 
-export const WORLD_KEY = 'institute.world.v1';
+/** The game saved on this device, its maps packed (see store/packing.ts). */
+export const WORLD_KEY = 'institute.world.v2';
+/** Where versions up to 1.0.52 saved it, unpacked. Read if there is no newer save; removed on saving. */
+export const OLD_WORLD_KEY = 'institute.world.v1';
 /** When this device last saved its world locally (ms since epoch). */
 export const SAVED_AT_KEY = 'institute.world.savedAt';
 /** The cloud save this device last loaded or wrote (its updated_at), to spot other devices' saves. */
@@ -116,7 +120,8 @@ async function fetchStamp(): Promise<{ updated_at: string; device: string } | nu
 /** Put a cloud save into local storage so the engine starts from it. */
 function adopt(row: SaveRow): boolean {
   if (row.schema_version !== WORLD_SCHEMA_VERSION) return false;
-  ls.set(WORLD_KEY, JSON.stringify(row.world));
+  ls.del(OLD_WORLD_KEY);
+  ls.set(WORLD_KEY, JSON.stringify(packWorld(row.world)));
   ls.set(SAVED_AT_KEY, String(Date.parse(row.updated_at)));
   ls.set(SYNCED_KEY, row.updated_at);
   return true;
