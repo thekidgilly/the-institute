@@ -15,7 +15,7 @@ import type { ActivityKind } from '../types/character';
 import type { Facing, ID } from '../types/core';
 import { grownOpenMap, OPEN_GROUND, ROOM_TEMPLATES, roomLights } from './blank';
 import type { Rect, Vec2 } from '../types/core';
-import { GROUNDS, TILE, type Door, type FxSettings, type Facility, type FacilityFloor, type FacilityObject, type FacilityObjectType, type InteractionSpot, type Room, type RoomLighting } from '../types/facility';
+import { GROUNDS, TILE, WALL_STYLES, type Door, type FxSettings, type Facility, type FacilityFloor, type FacilityObject, type FacilityObjectType, type InteractionSpot, type Room, type RoomLighting } from '../types/facility';
 
 export interface NewObject {
   id?: ID;
@@ -38,14 +38,16 @@ export type FacilityEdit =
   | { op: 'remove'; id: ID }
   /** Put back an exact object (the undo of a remove). */
   | { op: 'restore'; object: FacilityObject }
-  | { op: 'setTile'; x: number; y: number; tile: 'wall' | 'floor' }
-  /** A whole stroke of walls (or openings) as one edit and one undo step; tiles that can't change are skipped. */
-  | { op: 'setTiles'; cells: { x: number; y: number }[]; tile: 'wall' | 'floor' }
+  | { op: 'setTile'; x: number; y: number; tile: 'wall' | 'floor'; style?: string }
+  /** A whole stroke of walls (or openings) as one edit and one undo step; tiles that can't change are skipped. `style`: the wall type. */
+  | { op: 'setTiles'; cells: { x: number; y: number; style?: string }[]; tile: 'wall' | 'floor'; style?: string }
+  /** Change the wall type of walls standing on their own ('' = standard). */
+  | { op: 'styleWalls'; cells: { x: number; y: number; style: string }[] }
   /** Lay floor finishes ('' = back to the room's own floor). */
   | { op: 'setWindow'; x: number; y: number; glazed: boolean }
   | { op: 'paintFloor'; cells: { x: number; y: number; finish: string }[] }
   /** Rename a room or change its lights. */
-  | { op: 'setRoom'; id: ID; patch: { name?: string; code?: string; lighting?: RoomLighting | null } }
+  | { op: 'setRoom'; id: ID; patch: { name?: string; code?: string; lighting?: RoomLighting | null; wall?: string | null } }
   /** One time: the grounds' painted features become editable pieces. */
   | { op: 'initGrounds'; objects: NewObject[] }
   /** Cut a door into a wall (one or two tiles), take one out (back to wall), or change its kind. */
@@ -60,7 +62,7 @@ export type FacilityEdit =
   /** Give a room new walls (outer rectangle, walls included): its contents stay put, doors and windows move with their wall. */
   | { op: 'resizeRoom'; id: ID; x: number; y: number; w: number; h: number }
   /** Draw a room or outdoor area from a template over open ground (outer rect, walls included). */
-  | { op: 'buildRoom'; template: string; x: number; y: number; w: number; h: number; name?: string; furnish?: boolean; finish?: string; manualWalls?: boolean }
+  | { op: 'buildRoom'; template: string; x: number; y: number; w: number; h: number; name?: string; furnish?: boolean; finish?: string; manualWalls?: boolean; wall?: string }
   /** Take a room down: back to the open ground around it (its furniture stays where it is). */
   | { op: 'removeRoom'; id: ID }
   /** Change a piece's settings (a special effect's timing, its label). */
@@ -69,7 +71,7 @@ export type FacilityEdit =
   /** Eraser: walls, floors and doors back to bare ground (black on a black map) as one undo step. */
   | { op: 'erase'; cells: { x: number; y: number }[] }
   /** Undo of an erase: the tiles as they were, and any rooms and doors it took away. */
-  | { op: 'unerase'; cells: { x: number; y: number; tile: number; area: string; finish: string }[]; rooms: Room[]; doors: Door[] };
+  | { op: 'unerase'; cells: { x: number; y: number; tile: number; area: string; finish: string; wall?: string }[]; rooms: Room[]; doors: Door[] };
 
 /** People standing inside this rectangle move by dx, dy (a room moved, with them in it). */
 export interface RoomShift {
@@ -454,11 +456,12 @@ export function applyFacilityEdit(facility: Facility, e: FacilityEdit): EditResu
       const tiles = [...floor.tiles];
       const areas = [...floor.areas];
       const fin = floor.finish ? [...floor.finish] : new Array<string>(W * H).fill('');
-      const before: { x: number; y: number; tile: number; area: string; finish: string }[] = [];
+      const before: { x: number; y: number; tile: number; area: string; finish: string; wall?: string }[] = [];
       for (const i of want) {
         const bare = tiles[i] === TILE.FLOOR && areas[i] === OPEN_GROUND && (fin[i] === '' || (fin[i] === 'void' && facility.ground === 'void'));
         if (bare) continue;
-        before.push({ x: i % W, y: Math.floor(i / W), tile: tiles[i], area: areas[i], finish: fin[i] ?? '' });
+        const wall = floor.walls?.[i];
+        before.push({ x: i % W, y: Math.floor(i / W), tile: tiles[i], area: areas[i], finish: fin[i] ?? '', ...(wall ? { wall } : {}) });
         tiles[i] = TILE.FLOOR;
         areas[i] = OPEN_GROUND;
         fin[i] = '';
@@ -484,18 +487,20 @@ export function applyFacilityEdit(facility: Facility, e: FacilityEdit): EditResu
       const tiles = [...floor.tiles];
       const areas = [...floor.areas];
       const fin = floor.finish ? [...floor.finish] : new Array<string>(W * floor.height).fill('');
+      const walls = floor.walls || e.cells.some((c) => c.wall) ? [...(floor.walls ?? new Array<string>(W * floor.height).fill(''))] : undefined;
       for (const c of e.cells) {
         const i = c.y * W + c.x;
         if (i < 0 || i >= tiles.length) continue;
         tiles[i] = c.tile;
         areas[i] = c.area;
         fin[i] = c.finish;
+        if (walls) walls[i] = c.wall ?? '';
       }
       const have = new Set(facility.rooms.map((r) => r.id));
       const haveDoor = new Set(facility.doors.map((d) => d.id));
       return {
         facility: {
-          ...next(facility.objects, { ...floor, tiles, areas, finish: fin }),
+          ...next(facility.objects, { ...floor, tiles, areas, finish: fin, ...(walls ? { walls } : {}) }),
           rooms: [...facility.rooms, ...e.rooms.filter((r) => !have.has(r.id))],
           doors: [...facility.doors, ...e.doors.filter((d) => !haveDoor.has(d.id))],
         },
@@ -598,10 +603,16 @@ export function applyFacilityEdit(facility: Facility, e: FacilityEdit): EditResu
       if (!code) fail('The room needs a code');
       const lighting = p.lighting === undefined ? r.lighting : (p.lighting ?? undefined);
       const nr: Room = { ...r, name, code, lighting };
+      if (p.wall !== undefined) {
+        if (p.wall && !WALL_STYLES.some((w) => w.id === p.wall)) fail('No such wall');
+        if (p.wall) nr.wall = p.wall;
+        else delete nr.wall;
+      }
+      const wallName = WALL_STYLES.find((w) => w.id === (nr.wall ?? 'panel'))?.name ?? 'Facility panel';
       return {
         facility: { ...next(facility.objects), rooms: facility.rooms.map((x) => (x.id === r.id ? nr : x)) },
-        inverse: { op: 'setRoom', id: r.id, patch: { name: r.name, code: r.code, lighting: r.lighting ?? null } },
-        summary: p.lighting !== undefined && p.name === undefined ? `Changed the lights in ${name}` : `Renamed ${r.name} to ${name}`,
+        inverse: { op: 'setRoom', id: r.id, patch: { name: r.name, code: r.code, lighting: r.lighting ?? null, ...(p.wall !== undefined ? { wall: r.wall ?? null } : {}) } },
+        summary: p.wall !== undefined && p.name === undefined && p.lighting === undefined ? `${name}: ${wallName} walls` : p.lighting !== undefined && p.name === undefined ? `Changed the lights in ${name}` : `Renamed ${r.name} to ${name}`,
         tiles: [],
       };
     }
@@ -632,12 +643,15 @@ export function applyFacilityEdit(facility: Facility, e: FacilityEdit): EditResu
     }
     case 'setTiles': {
       let f = facility;
-      const done: { x: number; y: number }[] = [];
+      const done: { x: number; y: number; style?: string }[] = [];
       let why = '';
       for (const c of e.cells) {
         try {
-          f = applyFacilityEdit(f, { op: 'setTile', x: c.x, y: c.y, tile: e.tile }).facility;
-          done.push({ x: c.x, y: c.y });
+          const style = c.style ?? e.style;
+          f = applyFacilityEdit(f, { op: 'setTile', x: c.x, y: c.y, tile: e.tile, ...(style !== undefined ? { style } : {}) }).facility;
+          // Opening a wall: remember its type, so undo builds the same wall back.
+          const was = e.tile === 'floor' ? floor.walls?.[c.y * floor.width + c.x] : undefined;
+          done.push({ x: c.x, y: c.y, ...(was ? { style: was } : {}) });
         } catch (err) {
           why ||= (err as Error).message;
         }
@@ -647,7 +661,29 @@ export function applyFacilityEdit(facility: Facility, e: FacilityEdit): EditResu
         facility: f,
         inverse: { op: 'setTiles', cells: [...done].reverse(), tile: e.tile === 'wall' ? 'floor' : 'wall' },
         summary: e.tile === 'wall' ? `Built ${done.length} wall tile${done.length === 1 ? '' : 's'}` : `Opened ${done.length} wall tile${done.length === 1 ? '' : 's'}`,
-        tiles: done,
+        tiles: done.map((c) => ({ x: c.x, y: c.y })),
+      };
+    }
+    case 'styleWalls': {
+      const W = floor.width;
+      const walls = [...(floor.walls ?? new Array<string>(W * floor.height).fill(''))];
+      const before: { x: number; y: number; style: string }[] = [];
+      for (const c of e.cells) {
+        if (!Number.isInteger(c.x) || !Number.isInteger(c.y) || c.x < 0 || c.y < 0 || c.x >= W || c.y >= floor.height) continue;
+        const i = c.y * W + c.x;
+        if (floor.tiles[i] !== TILE.WALL) continue;
+        if (c.style && !WALL_STYLES.some((w) => w.id === c.style)) fail('No such wall');
+        const style = c.style === 'panel' ? '' : c.style;
+        if ((walls[i] ?? '') === style) continue;
+        before.push({ x: c.x, y: c.y, style: walls[i] ?? '' });
+        walls[i] = style;
+      }
+      if (!before.length) fail('Those walls are that type already');
+      return {
+        facility: next(facility.objects, { ...floor, walls }),
+        inverse: { op: 'styleWalls', cells: before },
+        summary: `Changed ${before.length} wall tile${before.length === 1 ? '' : 's'}`,
+        tiles: before.map((c) => ({ x: c.x, y: c.y })),
       };
     }
     case 'setTile': {
@@ -657,6 +693,7 @@ export function applyFacilityEdit(facility: Facility, e: FacilityEdit): EditResu
       const t = floor.tiles[i];
       const tiles = [...floor.tiles];
       const areas = [...floor.areas];
+      let walls = floor.walls;
       if (e.tile === 'wall') {
         if (t !== TILE.FLOOR && t !== TILE.HALL) fail('Walls go on open floor');
         if (facility.doors.some((d) => d.tiles.some((p) => Math.abs(p.x - x) + Math.abs(p.y - y) <= 1))) fail('Too close to a door');
@@ -670,6 +707,11 @@ export function applyFacilityEdit(facility: Facility, e: FacilityEdit): EditResu
         }
         tiles[i] = TILE.WALL;
         areas[i] = '';
+        // Its wall type ('' = standard); a wall built over an old one's place never keeps the old type.
+        if (e.style || floor.walls) {
+          walls = [...(floor.walls ?? new Array<string>(floor.width * floor.height).fill(''))];
+          walls[i] = e.style && e.style !== 'panel' ? e.style : '';
+        }
       } else {
         if (t !== TILE.WALL) fail('Only walls can be opened up');
         // Join the room or corridor next to it (the most common neighbour).
@@ -695,8 +737,8 @@ export function applyFacilityEdit(facility: Facility, e: FacilityEdit): EditResu
         areas[i] = best[0];
       }
       return {
-        facility: next(facility.objects, { ...floor, tiles, areas }),
-        inverse: { op: 'setTile', x, y, tile: e.tile === 'wall' ? 'floor' : 'wall' },
+        facility: next(facility.objects, { ...floor, tiles, areas, ...(walls ? { walls } : {}) }),
+        inverse: { op: 'setTile', x, y, tile: e.tile === 'wall' ? 'floor' : 'wall', ...(e.tile === 'floor' && floor.walls?.[i] ? { style: floor.walls[i] } : {}) },
         summary: e.tile === 'wall' ? 'Built a wall' : 'Opened up a wall',
         tiles: [{ x, y }],
       };
@@ -797,6 +839,7 @@ function buildRoom(facility: Facility, e: Extract<FacilityEdit, { op: 'buildRoom
     lights: roomLights(inner, tpl.light.color, tpl.light.intensity, outdoor ? 8 : 6),
     description: tpl.blurb + '.',
     ...(outdoor ? { outdoor: true } : {}),
+    ...(e.wall && e.wall !== 'panel' && !outdoor ? { wall: e.wall } : {}),
   };
   let next: Facility = {
     ...facility,

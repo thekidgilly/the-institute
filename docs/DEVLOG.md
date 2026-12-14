@@ -2,6 +2,22 @@
 
 Newest entries at the top.
 
+## 2026-12-14 — Seven wall types, one wall tool, no wall screens
+
+- Library → Walls lists wall types instead of separate Room and Wall tools: Facility panel (the
+  standard), Walnut panelling, Red brick, Clinical tile, Padded cell, Bare concrete, Obsidian and
+  gold, each with a picture of its wall (`wallSwatch`).
+- With a wall type in hand: drag along a row for a straight wall; drag out both ways (3×3 tiles or
+  more) for a room with walls all round. The outline shows which it will be (the wall's tiles, or
+  the room with its size). A tap on a room gives it that wall type, a tap on a wall standing on its
+  own changes that whole run, a tap on open ground puts down one wall.
+- Data: `WALL_STYLES` (shared), `Room.wall`, `floor.walls[]` for walls standing on their own;
+  `setTile(s)` take a `style`, `buildRoom` takes `wall`, `setRoom` patches `wall`, new `styleWalls`
+  op; the eraser, opening a wall and their undos keep the type. Painted in `front/building.ts`
+  (`WALL_FACE`: panel, wood, brick, tile, padded, concrete kinds).
+- New rooms no longer come with the cyan screens set into their side and front walls (they read as
+  windows). Glass is only what you add from Doors & windows.
+
 ## 2026-12-14 — Pen pointer: the white tile square again
 
 - A hovering S Pen (or mouse) shows a white square on the tile it points at instead of the soft dot:

@@ -20,7 +20,7 @@ import { finishSwatch } from '../game/front/finishes';
 import { useEditor } from '../store/editor';
 import { useStore } from '../store/store';
 import { getScene } from '../game/PhaserGame';
-import { thumbOf, WALL_ICONS } from './sections/LibrarySection';
+import { thumbOf, wallPic, WALL_ICONS } from './sections/LibrarySection';
 
 const swatches = new Map<string, string>();
 const swatch = (id: string) => {
@@ -48,7 +48,7 @@ function useCurrent(): { pic: ReactNode; name: string; piece?: boolean; room?: s
   if (tool === 'place' && item) return { pic: <img src={thumbOf(item)} alt="" />, name: item.name };
   if (tool === 'place' && character) return { pic: <span className="glyph">☺</span>, name: character.name };
   if (tool === 'finish' && finish) return { pic: finish.id ? <img src={swatch(finish.id)} alt="" /> : <span className="glyph">↺</span>, name: finish.name };
-  if (tool === 'room') return { pic: WALL_ICONS.room, name: room?.name ?? 'Room' };
+  if (tool === 'room') return { pic: room?.wall ? <img src={wallPic(room.wall)} alt="" style={{ imageRendering: 'pixelated' }} /> : WALL_ICONS.room, name: room?.name ?? 'Room' };
   if (tool === 'wall') return { pic: WALL_ICONS.wall, name: 'Wall' };
   if (tool === 'erase') return { pic: WALL_ICONS.erase, name: 'Eraser' };
   if (tool === 'door' || tool === 'door-move') return { pic: <span className="glyph">🚪</span>, name: 'Door' };

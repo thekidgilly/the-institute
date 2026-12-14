@@ -3,13 +3,14 @@
  * character) and then tap the map where it should go. Pieces already on the map are edited by
  * tapping them on the map (ItemPanel); people by tapping them (the inspector).
  */
-import { FLOOR_FINISHES, type FacilityObject } from '@institute/shared';
+import { FLOOR_FINISHES, WALL_STYLES, type FacilityObject } from '@institute/shared';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { facilityCollection, GROUPS, searchCatalog, type CatalogItem } from '../../editor/catalog';
 import { lookPresets, type LookPreset } from '../../editor/looks';
 import { cellOf, characterPreview, drawIsoCharacterSheet } from '../../game/iso/isoCharacters';
 import { paintFrontObject } from '../../game/front/furniture';
 import { finishSwatch } from '../../game/front/finishes';
+import { wallSwatch } from '../../game/front/building';
 import { getScene } from '../../game/PhaserGame';
 import { useEditor } from '../../store/editor';
 import { useStore } from '../../store/store';
@@ -138,37 +139,40 @@ export const WALL_ICONS: Record<'room' | 'wall' | 'erase', ReactNode> = {
   ),
 };
 
+const wallSwatches = new Map<string, string>();
+/** A wall type's picture (a stretch of its back wall), made once. */
+export const wallPic = (id: string) => {
+  let src = wallSwatches.get(id);
+  if (!src) wallSwatches.set(id, (src = wallSwatch(id)));
+  return src;
+};
+
 /**
- * Walls: Room draws a whole room with finished walls and a default floor (tap and drag corner to
- * corner) and Wall draws a single wall line. The eraser and Fill are on the floating edit toolbar
- * (top right of the map). Doors and windows have their own tab.
+ * Walls: the wall types. With one in hand, drag along a row for a straight wall, or drag out both
+ * ways for a room with walls all round; a tap on a room gives it that wall type. The eraser and
+ * Fill are on the floating edit toolbar (top right of the map). Doors and windows have their own tab.
  */
 function Walls() {
-  const setTool = useEditor((s) => s.setTool);
   const pickRoom = useEditor((s) => s.pickRoom);
-  const tools: { id: 'room' | 'wall' | 'erase'; name: string; how: string; go: () => void }[] = [
-    { id: 'room', name: 'Room', how: 'Drag corner to corner', go: () => pickRoom({ id: 'empty', name: 'Room', w: 1, h: 1 }) },
-    { id: 'wall', name: 'Wall', how: 'Drag to draw a wall', go: () => setTool('wall') },
-  ];
   return (
     <>
-      <div className="wall-tools">
-        {tools.map((t) => (
+      <div className="lib-grid wall-grid">
+        {WALL_STYLES.map((w) => (
           <button
-            key={t.id}
-            className={`wall-tool ${t.id === 'room' ? 'main' : ''}`}
+            key={w.id}
+            className="lib-item"
+            title={w.note}
             onClick={() => {
-              t.go();
+              pickRoom({ id: 'empty', name: w.name, w: 1, h: 1, wall: w.id });
               closeLibrary();
             }}
           >
-            <span className="wall-ico">{WALL_ICONS[t.id]}</span>
-            <span className="wall-name">{t.name}</span>
-            <span className="wall-how">{t.how}</span>
+            <img src={wallPic(w.id)} alt="" style={{ imageRendering: 'pixelated' }} />
+            <span>{w.name}</span>
           </button>
         ))}
       </div>
-      <p className="small muted">Doors and windows are in Doors &amp; windows.</p>
+      <p className="small muted">Drag along a row for a wall. Drag out both ways for a room. Tap a room to give it these walls. Doors and windows are in Doors &amp; windows.</p>
     </>
   );
 }

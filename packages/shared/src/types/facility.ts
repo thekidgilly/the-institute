@@ -32,7 +32,21 @@ export interface FacilityFloor {
   areas: string[];
   /** Row-major floor finish chosen in the Library ('' or missing = the room's own floor). */
   finish?: string[];
+  /** Row-major wall type of walls standing on their own (WALL_STYLES id; '' or missing = standard). */
+  walls?: string[];
 }
+
+/** Wall types in the Library (Walls): a room's inside walls, or a wall standing on its own. */
+export const WALL_STYLES = [
+  { id: 'panel', name: 'Facility panel', note: 'The standard grey panels with a navy base and light strip' },
+  { id: 'walnut', name: 'Walnut panelling', note: 'Dark wood boards over a skirting' },
+  { id: 'brick', name: 'Red brick', note: 'Old brick with pale mortar' },
+  { id: 'tile', name: 'Clinical tile', note: 'White glazed tiles, pale green base' },
+  { id: 'padded', name: 'Padded cell', note: 'Quilted white padding' },
+  { id: 'concrete', name: 'Bare concrete', note: 'Poured grey concrete with form-tie holes' },
+  { id: 'obsidian', name: 'Obsidian and gold', note: 'Black stone panels with gold trim' },
+] as const;
+export type WallStyle = (typeof WALL_STYLES)[number]['id'];
 
 /** Floors the Director can lay from the Library (drawn as 32 px patterns). */
 export const FLOOR_FINISHES = [
@@ -132,6 +146,8 @@ export interface Room {
   outdoor?: boolean;
   /** The Director's light settings. */
   lighting?: RoomLighting;
+  /** The room's wall type (WALL_STYLES id; missing = standard). */
+  wall?: string;
 }
 
 export interface Hallway {

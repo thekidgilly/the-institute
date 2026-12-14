@@ -32,6 +32,7 @@ export function grownOpenMap<F extends Facility>(facility: F): F {
   const tiles: number[] = new Array(W * H);
   const areas: string[] = new Array(W * H);
   const finish: string[] | undefined = old.finish ? new Array(W * H).fill('') : undefined;
+  const walls: string[] | undefined = old.walls ? new Array(W * H).fill('') : undefined;
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) {
       const i = y * W + x;
@@ -43,12 +44,13 @@ export function grownOpenMap<F extends Facility>(facility: F): F {
         tiles[i] = old.tiles[j];
         areas[i] = old.areas[j];
         if (finish) finish[i] = old.finish?.[j] ?? '';
+        if (walls) walls[i] = old.walls?.[j] ?? '';
       } else {
         tiles[i] = edge ? TILE.ROCK : TILE.FLOOR;
         areas[i] = edge ? '' : OPEN_GROUND;
       }
     }
-  const floor: FacilityFloor = { ...old, width: W, height: H, tiles, areas, ...(finish ? { finish } : {}) };
+  const floor: FacilityFloor = { ...old, width: W, height: H, tiles, areas, ...(finish ? { finish } : {}), ...(walls ? { walls } : {}) };
   return {
     ...facility,
     floors: [floor, ...facility.floors.slice(1)],

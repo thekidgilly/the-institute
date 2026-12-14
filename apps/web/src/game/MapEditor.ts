@@ -352,11 +352,16 @@ export class MapEditor {
     }
     if (this.roomDrag && st.tool === 'room') {
       const moved = this.roomDrag.moved;
+      this.clearAssist();
+      const line = moved ? this.wallLine() : null;
       const rect = this.roomRect();
       this.roomDrag = null;
-      this.clearAssist();
-      // A tap is not a room: say how to draw one.
-      if (!moved) useStore.getState().toast('Drag from one corner to the other to draw a room', 'info');
+      if (!moved) {
+        // The wall tool: a tap gives a room (or a wall) this wall type, or puts one wall down.
+        if (st.room?.wall !== undefined) void this.wallTap(tx, ty);
+        // A tap is not a room: say how to draw one.
+        else useStore.getState().toast('Drag from one corner to the other to draw a room', 'info');
+      } else if (line) void this.buildWall(line);
       else if (rect) void this.buildRoom(rect);
       return true;
     }
@@ -648,15 +653,87 @@ export class MapEditor {
       tick(30);
       return;
     }
-    await this.sendRoom(rect, st.room.id, st.room.finish);
+    await this.sendRoom(rect, st.room.id, st.room.finish, st.room.wall);
+  }
+
+  /**
+   * The wall tool's drag as a straight wall: one row (or column) from the pressed tile, while the
+   * drag stays within a tile or so of that line. Dragged out both ways it is a room (null here).
+   */
+  private wallLine(): { x: number; y: number }[] | null {
+    const st = useEditor.getState();
+    const d = this.roomDrag;
+    if (!d || st.room?.wall === undefined) return null;
+    const r = this.roomRect();
+    if (!r || (r.w >= 3 && r.h >= 3)) return null;
+    const cells: { x: number; y: number }[] = [];
+    if (Math.abs(d.x1 - d.x0) >= Math.abs(d.y1 - d.y0)) for (let x = r.x; x < r.x + r.w; x++) cells.push({ x, y: d.y0 });
+    else for (let y = r.y; y < r.y + r.h; y++) cells.push({ x: d.x0, y });
+    return cells;
+  }
+
+  /** A straight wall of the chosen type (tiles already walls, or in the way, are left as they are). */
+  private async buildWall(cells: { x: number; y: number }[]): Promise<void> {
+    const st = useEditor.getState();
+    const f = this.host.facility();
+    if (!f || !st.room) return;
+    const ok = cells.filter((c) => !wallCellProblem(f, c.x, c.y));
+    if (!ok.length) {
+      useStore.getState().toast(wallCellProblem(f, cells[0].x, cells[0].y) ?? 'Nothing to build there', 'error');
+      tick(30);
+      return;
+    }
+    if (await this.send({ op: 'setTiles', cells: ok, tile: 'wall', style: st.room.wall })) tick(18);
+  }
+
+  /**
+   * A tap with a wall type in hand: on a room (its floor or walls) that room gets these walls; on a
+   * wall standing on its own, that whole run of wall does; on open ground, one wall goes down.
+   */
+  private async wallTap(tx: number, ty: number): Promise<void> {
+    const st = useEditor.getState();
+    const f = this.host.facility();
+    const style = st.room?.wall;
+    if (!f || style === undefined || !st.room) return;
+    const fl = f.floors[0];
+    if (tx < 0 || ty < 0 || tx >= fl.width || ty >= fl.height) return;
+    const name = st.room.name;
+    const room = walledRoomAt(f, tx, ty);
+    if (room) {
+      if ((room.wall ?? 'panel') === style) {
+        useStore.getState().toast(`${room.name} has ${name} walls already`, 'info');
+        return;
+      }
+      if (await this.send({ op: 'setRoom', id: room.id, patch: { wall: style === 'panel' ? null : style } })) {
+        useStore.getState().toast(`${room.name}: ${name} walls`, 'info');
+        tick(14);
+      }
+      return;
+    }
+    if (fl.tiles[ty * fl.width + tx] === TILE.WALL) {
+      const run = wallRun(f, tx, ty);
+      const cells = run.filter((c) => (fl.walls?.[c.y * fl.width + c.x] || 'panel') !== style).map((c) => ({ ...c, style }));
+      if (!cells.length) {
+        useStore.getState().toast(`That wall is ${name} already`, 'info');
+        return;
+      }
+      if (await this.send({ op: 'styleWalls', cells })) tick(14);
+      return;
+    }
+    const why = wallCellProblem(f, tx, ty);
+    if (why) {
+      useStore.getState().toast(why, 'error');
+      return;
+    }
+    if (await this.send({ op: 'setTiles', cells: [{ x: tx, y: ty }], tile: 'wall', style })) tick(12);
   }
 
   /**
    * A room from an outline: finished walls all round and the room's default floor inside (no door:
    * add one from Doors & windows). The tool stays ready, so the next drag draws the next room.
    */
-  private async sendRoom(rect: { x: number; y: number; w: number; h: number }, template = 'empty', finish?: string): Promise<boolean> {
-    const r = await useStore.getState().run({ type: 'editFacility', edit: { op: 'buildRoom', template, ...rect, manualWalls: true, furnish: false, finish } });
+  private async sendRoom(rect: { x: number; y: number; w: number; h: number }, template = 'empty', finish?: string, wall?: string): Promise<boolean> {
+    const r = await useStore.getState().run({ type: 'editFacility', edit: { op: 'buildRoom', template, ...rect, manualWalls: true, furnish: false, finish, ...(wall ? { wall } : {}) } });
     if (!r.ok) return false;
     tick(18);
     useEditor.getState().setHint('');
@@ -1033,6 +1110,33 @@ export class MapEditor {
     const st = useEditor.getState();
     const rect = this.roomRect();
     if (!rect) { this.roomLabel?.setVisible(false); return; }
+    const line = this.roomDrag?.moved ? this.wallLine() : null;
+    if (line) {
+      // A straight wall: each tile that will be built, red where it can't (an existing wall stays).
+      let n = 0;
+      let first: string | null = null;
+      for (const c of line) {
+        const why = wallCellProblem(f, c.x, c.y);
+        const isWall = f.floors[0].tiles[c.y * f.floors[0].width + c.x] === TILE.WALL;
+        if (!why) n++;
+        else if (!isWall) first ??= why;
+        const col = why && !isWall ? BAD : 0x62a8ff;
+        g.fillStyle(col, why ? 0.18 : 0.42).fillRect(c.x * T, c.y * T, T, T);
+        g.lineStyle(1, col, 0.9).strokeRect(c.x * T + 0.5, c.y * T + 0.5, T - 1, T - 1);
+      }
+      const msg = n ? '' : (first ?? 'Nothing to build there');
+      if (st.hint !== msg) st.setHint(msg);
+      const a = line[0];
+      const b = line[line.length - 1];
+      const X = Math.min(a.x, b.x) * T;
+      const Y = Math.min(a.y, b.y) * T;
+      const W = (Math.abs(b.x - a.x) + 1) * T;
+      const label = `${st.room!.name.toUpperCase()}  ${line.length}`;
+      if (!this.roomLabel) this.roomLabel = this.host.scene.add.text(0, 0, '', { fontFamily: '"IBM Plex Mono", monospace', fontSize: '12px', color: '#e8f2ff', backgroundColor: '#0a1218', padding: { x: 5, y: 3 } }).setOrigin(0.5, 1).setDepth(4160).setResolution(3);
+      const z = this.host.scene.cameras.main.zoom;
+      this.roomLabel.setText(label).setColor(n ? '#e8f2ff' : '#ffb0a8').setPosition(X + W / 2, Y - 3 / z).setScale(1 / z).setVisible(true);
+      return;
+    }
     const why = this.roomProblem(f, rect);
     const msg = why ?? '';
     if (st.hint !== msg) st.setHint(msg);
@@ -1515,6 +1619,40 @@ const LED_PAD = 14;
 /** A blue LED line hugging a sprite's outline, with a soft glow round it (drawn additively). */
 /** The tile square under the pen or finger (the editor's next tile, and the pen's hover square). */
 export const CURSOR = 0xffffff;
+
+/** Why a wall can't go on this tile (the map's own rule for a wall tile), or null. */
+function wallCellProblem(f: Facility, x: number, y: number): string | null {
+  try {
+    applyFacilityEdit(f, { op: 'setTile', x, y, tile: 'wall' });
+    return null;
+  } catch (err) {
+    return (err as Error).message;
+  }
+}
+
+/** A wall standing on its own and the walls joined to it (not a room's walls), up to a limit. */
+function wallRun(f: Facility, x: number, y: number): { x: number; y: number }[] {
+  const fl = f.floors[0];
+  const W = fl.width;
+  const inRoom = (tx: number, ty: number) => !!walledRoomAt(f, tx, ty);
+  const seen = new Set<number>([y * W + x]);
+  const out: { x: number; y: number }[] = [];
+  const todo = [{ x, y }];
+  while (todo.length && out.length < 4000) {
+    const c = todo.pop()!;
+    out.push(c);
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const nx = c.x + dx;
+      const ny = c.y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= fl.height) continue;
+      const i = ny * W + nx;
+      if (seen.has(i) || fl.tiles[i] !== TILE.WALL || inRoom(nx, ny)) continue;
+      seen.add(i);
+      todo.push({ x: nx, y: ny });
+    }
+  }
+  return out;
+}
 
 let dropTipShown = false;
 

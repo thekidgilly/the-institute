@@ -178,7 +178,7 @@ interface FaceStyle {
   lowerH?: number;
   trim?: string;
   stripe?: string;
-  kind: 'panel' | 'plaster' | 'tile' | 'padded' | 'hedge';
+  kind: 'panel' | 'plaster' | 'tile' | 'padded' | 'hedge' | 'wood' | 'brick' | 'concrete';
 }
 
 /** The building's outside wall, seen from a courtyard or yard. */
@@ -186,6 +186,21 @@ const EXTERIOR_FACE: FaceStyle = { face: '#c3c9cf', seam: '#949ca6', lower: '#5d
 
 /** One wall style for every room and for walls built on open ground (Mike: a single standard wall). */
 const STD_FACE: FaceStyle = { face: '#c8cfd6', seam: '#8e98a4', lower: '#2f405a', lowerH: 4, stripe: '#5fd6ff', kind: 'panel' };
+
+/** The Library's wall types (WALL_STYLES): a room's inside walls, or a wall standing on its own. */
+const WALL_FACE: Record<string, FaceStyle> = {
+  panel: STD_FACE,
+  walnut: { face: '#6e4a31', seam: '#3f2818', lower: '#33200f', lowerH: 3, trim: '#9a6c45', kind: 'wood' },
+  brick: { face: '#9a4a37', seam: '#cdbca6', lower: '#6f6b66', lowerH: 2, kind: 'brick' },
+  tile: { face: '#e6edef', seam: '#b9c6cb', lower: '#9cc7b6', lowerH: 5, kind: 'tile' },
+  padded: { face: '#ebe5d4', seam: '#c9c0a8', lower: '#d4ccb6', lowerH: 2, kind: 'padded' },
+  concrete: { face: '#8f9295', seam: '#6f7276', lower: '#6c6f73', lowerH: 2, kind: 'concrete' },
+  obsidian: { face: '#2b2831', seam: '#b8933c', lower: '#16141a', lowerH: 4, trim: '#d8b45a', stripe: '#e0c070', kind: 'panel' },
+};
+/** A wall type's face ('' or unknown = the standard panel). */
+export function wallFace(id: string | undefined): FaceStyle {
+  return (id && WALL_FACE[id]) || STD_FACE;
+}
 const FACE: Record<RoomTheme, FaceStyle> = {
   security: STD_FACE,
   command: STD_FACE,
@@ -446,6 +461,8 @@ interface Box {
   theme: RoomTheme;
   outdoor: boolean;
   r: { x: number; y: number; w: number; h: number };
+  /** The room's wall type (WALL_STYLES id). */
+  wall?: string;
 }
 
 /** A pixel of a back wall: hp pixels above the floor line, of a wall `total` tall. */
@@ -458,16 +475,53 @@ function backPx(st: FaceStyle, X: number, hp: number, total: number, straight: b
   }
   if (hp >= total - 2) return C(dk(st.face, 0.16));
   if (hp === total - 3) return C(dk(st.face, 0.07));
+  const up = hp - lowerH;
   if (st.kind === 'panel') {
+    if (hp === lowerH && st.trim) return C(st.trim);
     if (straight && X % 16 === 0) return C(st.seam ?? dk(st.face, 0.12));
     if (hp === lowerH + Math.floor((total - lowerH) * 0.48)) return C(st.seam ?? dk(st.face, 0.12));
     if (straight && X % 16 === 1) return C(lt(st.face, 0.08));
   } else if (st.kind === 'tile') {
-    if ((hp - lowerH) % 4 === 3) return C(dk(st.face, 0.06));
+    // Small square glazed tiles: grout every 4 pixels both ways, a soft shine on each.
+    if (up % 4 === 3 || (straight && X % 4 === 3)) return C(st.seam ?? dk(st.face, 0.08));
+    if (up % 4 === 2 && X % 4 === 0) return C(lt(st.face, 0.05));
+  } else if (st.kind === 'wood') {
+    // Upright boards 4 px wide (a groove, a lit edge, grain), with a rail across the middle.
+    if (hp === lowerH && st.trim) return C(st.trim);
+    const rail = lowerH + Math.floor((total - lowerH) * 0.5);
+    if (hp === rail) return C(st.trim ?? lt(st.face, 0.1));
+    if (hp === rail - 1) return C(dk(st.face, 0.2));
+    if (straight && X % 4 === 0) return C(st.seam ?? dk(st.face, 0.22));
+    if (straight && X % 4 === 1) return C(lt(st.face, 0.06));
+    const g = h2(X, hp >> 2, 71);
+    if (g < 0.18) return C(dk(st.face, 0.08));
+    if (g > 0.9) return C(lt(st.face, 0.05));
+  } else if (st.kind === 'brick') {
+    // Running bond: courses 4 px tall (3 brick + 1 mortar), bricks 8 px long, every other course offset.
+    const row = Math.floor(up / 4);
+    if (up % 4 === 3) return C(st.seam!);
+    const bx = X + (row % 2) * 4;
+    if (bx % 8 === 0) return C(st.seam!);
+    const v = h2(Math.floor(bx / 8), row, 72);
+    const base = v < 0.3 ? dk(st.face, 0.1) : v > 0.8 ? lt(st.face, 0.07) : st.face;
+    return C(up % 4 === 0 ? lt(base, 0.05) : base);
+  } else if (st.kind === 'concrete') {
+    // Poured in 16 px forms: a faint joint, two tie holes per form, a mottled surface.
+    if (straight && X % 16 === 0) return C(st.seam!);
+    const mid = Math.floor((total - lowerH) / 2);
+    if ((X % 16 === 4 || X % 16 === 12) && (up === mid - 3 || up === mid + 4)) return C(dk(st.face, 0.32));
+    const g = h2(X >> 1, hp >> 1, 73);
+    if (g < 0.22) return C(dk(st.face, 0.05));
+    if (g > 0.86) return C(lt(st.face, 0.04));
   } else if (st.kind === 'plaster') {
     if (hp === lowerH && st.trim) return C(st.trim);
   } else if (st.kind === 'padded') {
-    if ((X + hp * 3) % 8 === 0) return C(dk(st.face, 0.1));
+    // Quilted diamonds with a button where the seams cross.
+    const a = (((X + up) % 6) + 6) % 6;
+    const b = (((X - up) % 6) + 6) % 6;
+    if (a === 0 && b === 0) return C(dk(st.face, 0.24));
+    if (a === 0 || b === 0) return C(st.seam ?? dk(st.face, 0.1));
+    if (a === 1 || b === 1) return C(lt(st.face, 0.04));
   }
   return C(st.face);
 }
@@ -478,6 +532,11 @@ function sidePx(st: FaceStyle, Y: number, u: number): RGB {
   if (st.lower && u <= 0.34) return C(dk(st.lower, 0.2));
   if (u > 0.84) return C(dk(face, 0.12));
   if (st.kind === 'panel' && Y % 16 === 0) return C(dk(face, 0.14));
+  if (st.kind === 'brick' && (Y % 4 === 3 || (Y % 8 < 4 ? u > 0.6 && u < 0.7 : false))) return C(dk(st.seam!, 0.2));
+  if (st.kind === 'tile' && Y % 4 === 3) return C(dk(st.seam!, 0.2));
+  if (st.kind === 'wood' && Y % 4 === 0) return C(dk(face, 0.16));
+  if (st.kind === 'padded' && Y % 6 === 0) return C(dk(face, 0.08));
+  if (st.kind === 'concrete' && h2(Y >> 1, Math.round(u * 4), 74) < 0.2) return C(dk(face, 0.05));
   return C(face);
 }
 
@@ -487,7 +546,56 @@ function frontPx(st: FaceStyle, X: number, w: number, straight: boolean): RGB {
   if (st.lower && w <= 0.4) return C(dk(st.lower, 0.08));
   if (w >= 0.99) return C(dk(face, 0.12));
   if (st.kind === 'panel' && straight && X % 16 === 0) return C(dk(face, 0.12));
+  if (st.kind === 'brick' && straight && X % 8 === 0) return C(dk(st.seam!, 0.16));
+  if (st.kind === 'tile' && straight && X % 4 === 3) return C(dk(st.seam!, 0.12));
+  if (st.kind === 'wood' && straight && X % 4 === 0) return C(dk(face, 0.18));
+  if (st.kind === 'padded' && X % 6 === 0) return C(dk(face, 0.08));
   return C(face);
+}
+
+/**
+ * A wall type's picture for the Library: a stretch of back wall two tiles wide as it looks in a
+ * room (its cap on top, the face, the floor at its foot), drawn at 4 px per pixel.
+ */
+export function wallSwatch(id: string): string {
+  const st = wallFace(id);
+  const W = 2 * T;
+  const capH = 5;
+  const faceH = TH + DROP;
+  const floorH = 6;
+  const H = capH + faceH + floorH;
+  const px: RGB[] = [];
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      let c: RGB;
+      if (y === 0 || y === capH - 1) c = C(OUT);
+      else if (y < capH) c = C(y === 1 ? '#98a1ab' : '#b4bcc5');
+      else if (y < capH + faceH) {
+        const hp = capH + faceH - 1 - y;
+        c = st.kind === 'panel' && st.stripe && y === capH + 2 ? C(st.stripe) : backPx(st, x, hp, faceH, true);
+      } else if (y === capH + faceH) c = C(OUT);
+      else {
+        // Floor at the wall's foot, in the wall's shadow.
+        const k = y - capH - faceH;
+        c = C(k < 3 ? dk('#3a4a62', 0.24 - k * 0.07) : '#3a4a62');
+      }
+      px.push(c);
+    }
+  const S = 4;
+  const cv = canvas(W * S, H * S);
+  const g = cv.getContext('2d')!;
+  const img = g.createImageData(W * S, H * S);
+  for (let y = 0; y < H * S; y++)
+    for (let x = 0; x < W * S; x++) {
+      const c = px[Math.floor(y / S) * W + Math.floor(x / S)];
+      const i = (y * W * S + x) * 4;
+      img.data[i] = c[0];
+      img.data[i + 1] = c[1];
+      img.data[i + 2] = c[2];
+      img.data[i + 3] = 255;
+    }
+  g.putImageData(img, 0, 0);
+  return cv.toDataURL();
 }
 
 function glassPx(X: number, Y: number, kind: number): RGB {
@@ -649,7 +757,7 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
         const Y = ty * T + v;
         const rim = glass ? RIM_GLASS : u === 0 || v === 0 ? RIM_SEAM : RIM;
         const face = front && v >= 5;
-        buf.set(X, Y, face ? (glass ? glassPx(X, Y, 0) : backPx(FACE.security, X, T - 1 - v, T - 5, true)) : rim);
+        buf.set(X, Y, face ? (glass ? glassPx(X, Y, 0) : backPx(wallFace(floor.walls?.[ty * W + tx]), X, T - 1 - v, T - 5, true)) : rim);
       }
     }
   const solid = (tx: number, ty: number) => {
@@ -657,13 +765,13 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
     return (t === TILE.WALL || t === TILE.GLASS || t === TILE.DOOR) && buildingWall(floor, indoor, tx, ty);
   };
   const boxes: Box[] = [];
-  for (const r of facility.rooms) boxes.push({ id: r.id, theme: r.theme, outdoor: !!r.outdoor, r: r.bounds });
+  for (const r of facility.rooms) boxes.push({ id: r.id, theme: r.theme, outdoor: !!r.outdoor, r: r.bounds, wall: r.wall });
   for (const h of facility.hallways) if (!h.outdoor) for (const rc of h.rects) boxes.push({ id: h.id, theme: 'hallway', outdoor: false, r: rc });
   boxes.forEach((bx, bi) => paintBox(bx, bi + 1));
 
   function paintBox(bx: Box, id: number): void {
     const r = bx.r;
-    const st = bx.outdoor ? EXTERIOR_FACE : FACE[bx.theme];
+    const st = bx.outdoor ? EXTERIOR_FACE : bx.wall ? wallFace(bx.wall) : FACE[bx.theme];
     const x0 = r.x * T;
     const x1 = (r.x + r.w) * T;
     const y0 = r.y * T;
@@ -840,25 +948,18 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
       if (isWall(t) && !buildingAt(tx, ty)) paintHedge(s, tx, ty, walls.face(tx, ty));
     }
 
-  // Light strips along the top of sci-fi back walls, screens set into side and front walls.
+  // A strip along the top of the back wall (the light strip of the standard panel, gold trim on
+  // obsidian). No screens or windows come with a wall: glass is added from Doors & windows.
   for (const bx of boxes) {
     if (bx.outdoor) continue;
-    const st = FACE[bx.theme];
+    const st = bx.wall ? wallFace(bx.wall) : FACE[bx.theme];
     const r = bx.r;
-    const sci = st.kind === 'panel';
+    if (st.kind !== 'panel' || !st.stripe) continue;
     for (let tx = r.x; tx < r.x + r.w; tx++) {
       if (!solid(tx, r.y - 1) || tile(tx, r.y - 1) === TILE.DOOR || tile(tx, r.y - 1) === TILE.GLASS) continue;
       const h = tile(tx, r.y - 2) === TILE.ROCK ? TH + TALL_EXTRA : TH;
       // Painted into the wall itself (not the glow layer), so furniture in front of the wall covers it.
-      if (sci && st.stripe) s.r(tx * T, r.y * T - h + 2, T, 1, st.stripe);
-    }
-    if (!sci) continue;
-    for (let ty = r.y + 1; ty < r.y + r.h - 1; ty += 3) {
-      if (h2(r.x, ty, 61) < 0.5 && tile(r.x - 1, ty) === TILE.WALL) s.r(r.x * T - 3, ty * T + 2, 5, 12, OUT).r(r.x * T - 2, ty * T + 3, 3, 10, '#1f2a3a').glow(r.x * T - 2, ty * T + 4, 2, 8, '#5fd6ff');
-      if (h2(r.x + r.w, ty, 62) < 0.5 && tile(r.x + r.w, ty) === TILE.WALL) s.r((r.x + r.w) * T - 2, ty * T + 2, 5, 12, OUT).r((r.x + r.w) * T - 1, ty * T + 3, 3, 10, '#1f2a3a').glow((r.x + r.w) * T, ty * T + 4, 2, 8, '#5fd6ff');
-    }
-    for (let tx = r.x + 1; tx < r.x + r.w - 1; tx += 3) {
-      if (h2(tx, r.y + r.h, 63) < 0.45 && tile(tx, r.y + r.h) === TILE.WALL) s.r(tx * T + 1, (r.y + r.h) * T - 2, 14, 6, OUT).r(tx * T + 2, (r.y + r.h) * T - 1, 12, 4, '#1f2a3a').glow(tx * T + 3, (r.y + r.h) * T, 10, 2, h2(tx, 3) < 0.5 ? '#5fd6ff' : '#7dffb0');
+      s.r(tx * T, r.y * T - h + 2, T, 1, st.stripe);
     }
   }
 

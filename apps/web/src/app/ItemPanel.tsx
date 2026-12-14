@@ -197,7 +197,9 @@ export function PlaceBar() {
   const setFinishMode = useEditor((s) => s.setFinishMode);
   if (tool === 'select') return null;
   const what = roomTpl
-    ? 'Room · drag corner to corner'
+    ? roomTpl.wall !== undefined
+      ? `${roomTpl.name} · drag for a wall, both ways for a room`
+      : 'Room · drag corner to corner'
     : character
     ? `Tap a room to bring in ${character.name}`
     : item
