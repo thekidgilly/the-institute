@@ -898,3 +898,7 @@ html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%
   .rail button span { font-size: 10px; letter-spacing: 0.9px; font-weight: 600; color: #ffffff; }
   .rail button.on, .rail button.on span { color: var(--amber); }
 }
+.edit-dock-cur.tap { padding: 0 0 5px; background: transparent; border: 0; border-bottom: 1px solid rgba(100,236,226,0.25); cursor: pointer; color: inherit; }
+.edit-dock-cur.tap .pic { border-color: #64ece2; box-shadow: 0 0 10px rgba(100,236,226,0.35); }
+.edit-dock-cur.tap:active .pic { transform: scale(0.95); }
+.edit-dock-cur .more { font-family: var(--font-mono); font-size: 7px; letter-spacing: 0.8px; text-transform: uppercase; color: var(--amber); }

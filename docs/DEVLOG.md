@@ -2,6 +2,12 @@
 
 Newest entries at the top.
 
+## 2026-12-13 — A tapped piece goes to the edit toolbar, not a sheet
+
+- Tapping a piece on the map no longer raises its settings sheet. The strip comes out with the piece's picture at
+  the top (glowing, with "Settings" under it) and its Copy, Flip and Delete tools; tapping the picture opens the
+  full settings sheet (name, move, effects, replace) and tapping it again closes it (`useEditor.itemSheet`).
+
 ## 2026-12-13 — Rounded interface, brighter footer, more tools on the edit toolbar
 
 - **Edit toolbar:** what is in hand (the piece, floor or wall tool) shows as its real picture at the top of the

@@ -9,10 +9,13 @@
  *   With a piece selected (like Canva's item tools): Copy, Flip and Delete. Always: Undo, and
  *   Done to put down whatever is in hand.
  *
+ * Tapping a piece on the map no longer raises its settings sheet: the piece's picture appears at
+ * the top of the strip, and tapping that picture opens the full settings (name and the rest).
+ *
  * The piece, floor or wall tool in hand shows at the top of the strip, and as a small picture on
  * the tab when the strip is tucked away.
  */
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { finishSwatch } from '../game/front/finishes';
 import { useEditor } from '../store/editor';
 import { useStore } from '../store/store';
@@ -27,12 +30,18 @@ const swatch = (id: string) => {
 };
 
 /** What is in hand: the piece, floor or wall tool being used (null when just tapping pieces). */
-function useCurrent(): { pic: ReactNode; name: string } | null {
+function useCurrent(): { pic: ReactNode; name: string; piece?: boolean } | null {
   const tool = useEditor((s) => s.tool);
   const item = useEditor((s) => s.item);
   const character = useEditor((s) => s.character);
   const finish = useEditor((s) => s.finish);
   const room = useEditor((s) => s.room);
+  const selectedId = useEditor((s) => s.selectedId);
+  const sel = useStore((s) => (selectedId ? s.world?.facility.objects.find((o) => o.id === selectedId) ?? null : null));
+  if (tool === 'select' && sel) {
+    const pic = thumbOf({ id: `sel-${sel.type}-${sel.sprite ?? ''}-${sel.variant ?? ''}-${sel.w}x${sel.h}`, type: sel.type, w: sel.w, h: sel.h, variant: sel.variant, sprite: sel.sprite });
+    return { pic: <img src={pic} alt="" />, name: sel.label ?? sel.type.replace(/-/g, ' '), piece: true };
+  }
   if (tool === 'place' && item) return { pic: <img src={thumbOf(item)} alt="" />, name: item.name };
   if (tool === 'place' && character) return { pic: <span className="glyph">☺</span>, name: character.name };
   if (tool === 'finish' && finish) return { pic: finish.id ? <img src={swatch(finish.id)} alt="" /> : <span className="glyph">↺</span>, name: finish.name };
@@ -95,6 +104,10 @@ export function EditDock() {
   const drag = useRef<{ x: number; moved: boolean } | null>(null);
   const current = useCurrent();
   const selectedId = useEditor((s) => s.selectedId);
+  // Tapping a piece on the map brings the strip out, so its picture and tools are right there.
+  useEffect(() => {
+    if (selectedId) setOpenState(true);
+  }, [selectedId]);
   const selected = useStore((s) => (selectedId ? s.world?.facility.objects.find((o) => o.id === selectedId) ?? null : null));
   if (!unlocked || !active) return null;
 
@@ -159,12 +172,20 @@ export function EditDock() {
         </span>
       </button>
       <div className="edit-dock-tools" aria-hidden={!open}>
-        {current && (
-          <div className="edit-dock-cur" title={current.name}>
-            <span className="pic">{current.pic}</span>
-            <span className="nm">{current.name}</span>
-          </div>
-        )}
+        {current &&
+          (current.piece ? (
+            // A tapped piece: its picture opens its full settings (name, effects, replace and more).
+            <button className="edit-dock-cur tap" title={`${current.name}: settings`} tabIndex={open ? 0 : -1} onClick={() => ed().openItemSheet(!useEditor.getState().itemSheet)}>
+              <span className="pic">{current.pic}</span>
+              <span className="nm">{current.name}</span>
+              <span className="more">Settings</span>
+            </button>
+          ) : (
+            <div className="edit-dock-cur" title={current.name}>
+              <span className="pic">{current.pic}</span>
+              <span className="nm">{current.name}</span>
+            </div>
+          ))}
         <button className={`edit-dock-btn ${tool === 'erase' ? 'on' : ''}`} onClick={toggleEraser} title="Eraser" aria-pressed={tool === 'erase'} tabIndex={open ? 0 : -1}>
           <EraserIcon />
           <span>Erase</span>

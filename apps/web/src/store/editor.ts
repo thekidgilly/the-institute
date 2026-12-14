@@ -34,6 +34,9 @@ interface EditorState {
   /** Fill (the floating edit toolbar): with a floor picked, a tap lays it over the whole room. */
   fill: boolean;
   setFill(on: boolean): void;
+  /** The selected piece's full settings sheet is open (opened from its picture on the edit toolbar). */
+  itemSheet: boolean;
+  openItemSheet(on: boolean): void;
   /** The floor finish being laid, and whether a tap covers the whole room or one tile. */
   finish: { id: string; name: string; whole: boolean } | null;
   /** The last tile a floor was laid on (for "Apply to entire room"). */
@@ -99,13 +102,16 @@ export const useEditor = create<EditorState>((set) => ({
   setTool: (tool) => set({ ...unlock(tool !== 'select'), tool, ...(tool !== 'place' ? { item: null, character: null } : {}), ...(tool !== 'finish' ? { finish: null } : {}), ...(tool !== 'room' ? { room: null } : {}), hint: '', selectedId: null }),
   pick: (item) => set({ ...unlock(!!item), item, character: null, tool: item ? 'place' : 'select', selectedId: null, replacing: false, hint: '' }),
   pickCharacter: (character) => set({ character, item: null, tool: character ? 'place' : 'select', selectedId: null, replacing: false, hint: '' }),
-  select: (selectedId) => set({ selectedId, replacing: false, ...(selectedId ? { doorId: null } : {}) }),
+  // A tapped piece shows on the edit toolbar; its settings sheet opens from there.
+  select: (selectedId) => set((s) => ({ selectedId, replacing: false, itemSheet: selectedId !== null && selectedId === s.selectedId ? s.itemSheet : false, ...(selectedId ? { doorId: null } : {}) })),
   setReplacing: (replacing) => set({ replacing }),
   pickFinish: (finish) => set({ ...unlock(!!finish), finish, lastLaid: null, tool: finish ? 'finish' : 'select', item: null, character: null, selectedId: null, hint: '' }),
   setHint: (hint) => set({ hint }),
   cancel: () => set({ tool: 'select', item: null, character: null, finish: null, room: null, hint: '' }),
   fill: false,
   setFill: (fill) => set({ fill }),
+  itemSheet: false,
+  openItemSheet: (itemSheet) => set({ itemSheet }),
   finishMode: 'drag',
   ringWidth: 2,
   setFinishMode: (finishMode, width) => set((s) => ({ finishMode, ringWidth: width ?? s.ringWidth, hint: '' })),

@@ -80,6 +80,7 @@ export function App() {
   const frameOn = !!world && !wallOpen && !streamOpen && inStudio && (framing || recording);
 
   const itemSelected = useEditor((s) => !!s.selectedId);
+  const itemSheet = useEditor((s) => s.itemSheet);
   const doorSelected = useEditor((s) => !!s.doorId && s.tool === 'select');
   const replacing = useEditor((s) => s.replacing);
   useEditorKeys();
@@ -173,7 +174,7 @@ export function App() {
         )}
         {!wallOpen && !streamOpen && !(cine && hideUi) && <WatchHud />}
         {!wallOpen && !streamOpen && !cine && <EditDock />}
-        {!guest && (doorSelected && !selection ? <DoorPanel /> : itemSelected && !selection ? !(replacing && section === 'editor') && <ItemPanel /> : <Inspector />)}
+        {!guest && (doorSelected && !selection ? <DoorPanel /> : itemSelected && !selection ? itemSheet && !(replacing && section === 'editor') && <ItemPanel /> : <Inspector />)}
         {!guest && !wallOpen && !streamOpen && <PlaceBar />}
         <ChatBox />
         {!wallOpen && <div className="hint hide-sm">Drag to pan · scroll to zoom · click a person or room · space to pause</div>}
