@@ -854,3 +854,47 @@ html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%
 .edit-dock-btn.on { color: #64ece2; border-color: rgba(100,236,226,0.7); background: rgba(100,236,226,0.12); box-shadow: inset 0 0 10px rgba(100,236,226,0.15), 0 0 10px rgba(100,236,226,0.2); }
 .edit-dock-btn.on span { color: #64ece2; }
 @media (max-height: 500px) and (orientation: landscape) { .edit-dock { top: 44px; } }
+.edit-dock-tab { gap: 5px; padding: 4px 0; }
+.edit-dock-cur-mini { width: 14px; height: 14px; display: grid; place-items: center; overflow: hidden; border: 1px solid rgba(100,236,226,0.6); background: #05090a; }
+.edit-dock-cur-mini img, .edit-dock-cur-mini svg { width: 14px; height: 14px; object-fit: contain; image-rendering: pixelated; }
+.edit-dock-cur-mini .glyph { font-size: 10px; line-height: 1; }
+.edit-dock-cur { width: 46px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding-bottom: 5px; margin-bottom: 2px; border-bottom: 1px solid rgba(100,236,226,0.25); }
+.edit-dock-cur .pic { width: 38px; height: 38px; display: grid; place-items: center; overflow: hidden; border: 1px solid rgba(100,236,226,0.7); background: #05090a; box-shadow: 0 0 8px rgba(100,236,226,0.2); }
+.edit-dock-cur .pic img, .edit-dock-cur .pic svg { width: 34px; height: 34px; object-fit: contain; image-rendering: pixelated; }
+.edit-dock-cur .pic .glyph { font-size: 20px; }
+.edit-dock-cur .nm { max-width: 46px; font-family: var(--font-mono); font-size: 7.5px; letter-spacing: 0.5px; text-transform: uppercase; color: #64ece2; text-align: center; line-height: 1.15; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
+.edit-dock-sep { height: 1px; margin: 2px 4px; background: rgba(100,236,226,0.2); }
+.edit-dock-btn.danger { color: #ff9a8a; }
+.edit-dock-btn.danger span { color: #d98a7e; }
+
+/* Rounded corners (2026-12-13): the interface's boxes only (panels, buttons, cards, menus, toolbars). The
+   map and everything drawn on it stay square-pixelled. */
+:root { --r-xs: 5px; --r-sm: 7px; --r: 10px; --r-lg: 14px; }
+.btn, .burger, .close, .stream-btn, select, input, textarea, .switch, .clock { border-radius: var(--r-sm); }
+.chip, .badge, .tag, .chip .swatch, .loupe-label, .tap-hint { border-radius: var(--r-xs); }
+.seg { border-radius: var(--r-sm); overflow: hidden; }
+.lib-item, .lib-tab, .wall-tool, .pack-card, .tpl-card, .look-card, .thumb, .portrait, .map-row, .map-new, .map-size, .menu-opt, .row, .note, .hint, .cc-tile, .gj-card, .head-card, .exp-live-card, .mon-event, .mon-track, .robe-swatch, .editor .preview-row, .chat-box, .clip, .menu-clock, .menu-clock-icon, .view-switch { border-radius: var(--r); }
+.lib-x { border-radius: 50%; }
+.toast, .banner, .cloud-banner, .place-bar, .watch-hud, .signin-card, .modal, .menu-pop { border-radius: var(--r-lg); }
+.chat-fab { border-radius: 50%; }
+.swatches button { border-radius: var(--r-xs); }
+.look-gallery button { border-radius: var(--r); }
+.bar .track { border-radius: 99px; }
+.bar .track > * { border-radius: 99px; }
+.panel.inspector { border-radius: var(--r-lg) 0 0 var(--r-lg); overflow: hidden; }
+.panel:not(.inspector) { border-radius: 0 var(--r-lg) var(--r-lg) 0; overflow: hidden; }
+.edit-dock-tab { border-radius: var(--r) 0 0 var(--r); }
+.edit-dock-tools { border-radius: var(--r) 0 0 var(--r); }
+.edit-dock-btn, .edit-dock-cur .pic { border-radius: var(--r-sm); }
+.edit-dock-cur-mini { border-radius: 3px; }
+@media (max-width: 760px) {
+  .panel.inspector, .panel:not(.inspector) { border-radius: var(--r-lg) var(--r-lg) 0 0; }
+}
+
+/* Footer menu bar on phones: white icons and labels, a touch larger, so they read at a glance. */
+@media (max-width: 760px) {
+  .rail button { color: #f4f1e8; gap: 5px; }
+  .rail button svg { width: 24px; height: 24px; }
+  .rail button span { font-size: 10px; letter-spacing: 0.9px; font-weight: 600; color: #ffffff; }
+  .rail button.on, .rail button.on span { color: var(--amber); }
+}

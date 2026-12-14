@@ -5,11 +5,44 @@
  *
  *   Eraser  tap or drag over walls to open them, or over laid floor to take it up
  *   Fill    with a floor picked in the Library, a tap on a room lays it over the whole room
- *           (with the eraser, takes the whole room's laid floor up)
+ *
+ *   With a piece selected (like Canva's item tools): Copy, Flip and Delete. Always: Undo, and
+ *   Done to put down whatever is in hand.
+ *
+ * The piece, floor or wall tool in hand shows at the top of the strip, and as a small picture on
+ * the tab when the strip is tucked away.
  */
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
+import { finishSwatch } from '../game/front/finishes';
 import { useEditor } from '../store/editor';
 import { useStore } from '../store/store';
+import { getScene } from '../game/PhaserGame';
+import { thumbOf, WALL_ICONS } from './sections/LibrarySection';
+
+const swatches = new Map<string, string>();
+const swatch = (id: string) => {
+  let s = swatches.get(id);
+  if (!s) swatches.set(id, (s = finishSwatch(id)));
+  return s;
+};
+
+/** What is in hand: the piece, floor or wall tool being used (null when just tapping pieces). */
+function useCurrent(): { pic: ReactNode; name: string } | null {
+  const tool = useEditor((s) => s.tool);
+  const item = useEditor((s) => s.item);
+  const character = useEditor((s) => s.character);
+  const finish = useEditor((s) => s.finish);
+  const room = useEditor((s) => s.room);
+  if (tool === 'place' && item) return { pic: <img src={thumbOf(item)} alt="" />, name: item.name };
+  if (tool === 'place' && character) return { pic: <span className="glyph">☺</span>, name: character.name };
+  if (tool === 'finish' && finish) return { pic: finish.id ? <img src={swatch(finish.id)} alt="" /> : <span className="glyph">↺</span>, name: finish.name };
+  if (tool === 'room') return { pic: WALL_ICONS.room, name: room?.name ?? 'Room' };
+  if (tool === 'wall') return { pic: WALL_ICONS.wall, name: 'Wall' };
+  if (tool === 'erase') return { pic: WALL_ICONS.erase, name: 'Eraser' };
+  if (tool === 'door' || tool === 'door-move') return { pic: <span className="glyph">🚪</span>, name: 'Door' };
+  if (tool === 'window') return { pic: <span className="glyph">▭</span>, name: 'Window' };
+  return null;
+}
 
 const OPEN_KEY = 'institute.editdock.open';
 function readOpen(): boolean {
@@ -30,6 +63,17 @@ function EraserIcon() {
   );
 }
 
+const svg = (d: ReactNode) => (
+  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round" aria-hidden>
+    {d}
+  </svg>
+);
+const UndoIcon = () => svg(<><path d="M9 7L4.5 11.5 9 16" /><path d="M5 11.5h9a5 5 0 010 10h-2" /></>);
+const DuplicateIcon = () => svg(<><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2" /></>);
+const FlipIcon = () => svg(<><path d="M12 3v18" strokeDasharray="2 2.2" /><path d="M9 7L3.5 17H9z" /><path d="M15 7l5.5 10H15z" fill="currentColor" fillOpacity="0.25" /></>);
+const DeleteIcon = () => svg(<><path d="M4.5 7h15" /><path d="M9.5 7V4.8h5V7" /><path d="M6.5 7l1 12.2h9l1-12.2" /><path d="M10.3 10.5v5.5M13.7 10.5v5.5" /></>);
+const DoneIcon = () => svg(<path d="M5 12.5l4.5 4.5L19 7.5" />);
+
 function FillIcon() {
   return (
     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round" aria-hidden>
@@ -49,6 +93,9 @@ export function EditDock() {
   const finish = useEditor((s) => s.finish);
   const [open, setOpenState] = useState(readOpen);
   const drag = useRef<{ x: number; moved: boolean } | null>(null);
+  const current = useCurrent();
+  const selectedId = useEditor((s) => s.selectedId);
+  const selected = useStore((s) => (selectedId ? s.world?.facility.objects.find((o) => o.id === selectedId) ?? null : null));
   if (!unlocked || !active) return null;
 
   const setOpen = (v: boolean) => {
@@ -97,6 +144,11 @@ export function EditDock() {
         }}
         onPointerCancel={() => (drag.current = null)}
       >
+        {current && (
+          <span className="edit-dock-cur-mini" title={current.name} aria-hidden>
+            {current.pic}
+          </span>
+        )}
         <span className="grip" aria-hidden>
           <i />
           <i />
@@ -107,6 +159,12 @@ export function EditDock() {
         </span>
       </button>
       <div className="edit-dock-tools" aria-hidden={!open}>
+        {current && (
+          <div className="edit-dock-cur" title={current.name}>
+            <span className="pic">{current.pic}</span>
+            <span className="nm">{current.name}</span>
+          </div>
+        )}
         <button className={`edit-dock-btn ${tool === 'erase' ? 'on' : ''}`} onClick={toggleEraser} title="Eraser" aria-pressed={tool === 'erase'} tabIndex={open ? 0 : -1}>
           <EraserIcon />
           <span>Erase</span>
@@ -115,6 +173,52 @@ export function EditDock() {
           <FillIcon />
           <span>Fill</span>
         </button>
+        {selected && (
+          <>
+            <div className="edit-dock-sep" />
+            <button
+              className="edit-dock-btn"
+              title="Duplicate: tap the map to place the copy"
+              tabIndex={open ? 0 : -1}
+              onClick={() => ed().pick({ id: `dup-${selected.id}`, name: selected.label ?? 'Copy', category: 'Decor & plants', type: selected.type, w: selected.w, h: selected.h, variant: selected.variant, sprite: selected.sprite, licensed: selected.type === 'prop', blocking: selected.blocking })}
+            >
+              <DuplicateIcon />
+              <span>Copy</span>
+            </button>
+            <button
+              className={`edit-dock-btn ${selected.flip ? 'on' : ''}`}
+              title="Flip left to right"
+              tabIndex={open ? 0 : -1}
+              onClick={() => void useStore.getState().run({ type: 'editFacility', edit: { op: 'setObject', id: selected.id, patch: { flip: !selected.flip } } })}
+            >
+              <FlipIcon />
+              <span>Flip</span>
+            </button>
+            <button className="edit-dock-btn danger" title="Delete" tabIndex={open ? 0 : -1} onClick={() => getScene()?.mapEditor?.removeSelected()}>
+              <DeleteIcon />
+              <span>Delete</span>
+            </button>
+          </>
+        )}
+        <div className="edit-dock-sep" />
+        <button className="edit-dock-btn" title="Undo" tabIndex={open ? 0 : -1} onClick={() => void useStore.getState().run({ type: 'undo' }, 'Undone')}>
+          <UndoIcon />
+          <span>Undo</span>
+        </button>
+        {(tool !== 'select' || selected) && (
+          <button
+            className="edit-dock-btn"
+            title="Done: put down what is in hand"
+            tabIndex={open ? 0 : -1}
+            onClick={() => {
+              ed().cancel();
+              ed().select(null);
+            }}
+          >
+            <DoneIcon />
+            <span>Done</span>
+          </button>
+        )}
       </div>
     </div>
   );

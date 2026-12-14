@@ -111,7 +111,7 @@ function Flooring() {
 }
 
 /** Little drawings for the wall tools (a room outline, a single wall, the eraser). */
-const WALL_ICONS: Record<'room' | 'wall' | 'erase', ReactNode> = {
+export const WALL_ICONS: Record<'room' | 'wall' | 'erase', ReactNode> = {
   room: (
     <svg viewBox="0 0 48 48" aria-hidden>
       <rect x="7" y="9" width="34" height="30" fill="#1c2a3a" stroke="#c9ced6" strokeWidth="4" />

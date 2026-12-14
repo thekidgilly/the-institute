@@ -60,7 +60,7 @@ export type FacilityEdit =
   /** Take a room down: back to the open ground around it (its furniture stays where it is). */
   | { op: 'removeRoom'; id: ID }
   /** Change a piece's settings (a special effect's timing, its label). */
-  | { op: 'setObject'; id: ID; patch: { fx?: FxSettings | null; label?: string | null } }
+  | { op: 'setObject'; id: ID; patch: { fx?: FxSettings | null; label?: string | null; flip?: boolean | null } }
   | { op: 'setAmbient'; ambient: 'day' | 'dusk' | 'night' | null }
   /** Eraser: walls, floors and doors back to bare ground (black on a black map) as one undo step. */
   | { op: 'erase'; cells: { x: number; y: number }[] }
@@ -488,9 +488,13 @@ export function applyFacilityEdit(facility: Facility, e: FacilityEdit): EditResu
         if (e.patch.label) next.label = e.patch.label.slice(0, 40);
         else delete next.label;
       }
+      if (e.patch.flip !== undefined) {
+        if (e.patch.flip) next.flip = true;
+        else delete next.flip;
+      }
       return {
         facility: { ...facility, objects: facility.objects.map((x) => (x.id === o.id ? next : x)), rev: (facility.rev ?? 0) + 1, edited: true },
-        inverse: { op: 'setObject', id: o.id, patch: { fx: o.fx ?? null, label: o.label ?? null } },
+        inverse: { op: 'setObject', id: o.id, patch: { fx: o.fx ?? null, label: o.label ?? null, flip: o.flip ?? null } },
         summary: `Changed ${o.label ?? label(o.type)}`,
         object: next,
         tiles: [],

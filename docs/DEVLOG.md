@@ -2,6 +2,16 @@
 
 Newest entries at the top.
 
+## 2026-12-13 — Rounded interface, brighter footer, more tools on the edit toolbar
+
+- **Edit toolbar:** what is in hand (the piece, floor or wall tool) shows as its real picture at the top of the
+  strip and small on the tab when tucked away. Like Canva's item tools, a selected piece gets **Copy** (tap the
+  map to place the copy), **Flip** (left to right; `setObject` patch `flip`, undoable) and **Delete**; **Undo**
+  is always there and **Done** puts down whatever is in hand.
+- **Rounded corners** on the interface's boxes only (buttons, chips, inputs, cards, Library tiles, panels and
+  sheets, menus, toasts, the place bar, the edit toolbar); the map and everything drawn on it stay square.
+- **Footer menu bar** on phones: white icons and labels, icons 24 px and labels 10 px (the open section stays amber).
+
 ## 2026-12-13 — Floating edit toolbar with Eraser and Fill; pinch never edits; crimson carpet gone
 
 - **Edit toolbar** (`app/EditDock.tsx`): while the map editor is unlocked, a thin strip snaps to the map's top-right
