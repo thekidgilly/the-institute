@@ -168,7 +168,9 @@ export const useStore = create<State & Actions>((set, get) => ({
   },
   toast(text, tone = 'info') {
     const id = ++toastId;
-    set({ toasts: [...get().toasts.slice(-3), { id, text, tone }] });
+    // The same message again (a repeated tap) refreshes the one showing instead of stacking copies.
+    const others = get().toasts.filter((t) => t.text !== text);
+    set({ toasts: [...others.slice(-3), { id, text, tone }] });
     setTimeout(() => get().dismissToast(id), tone === 'error' ? 6000 : 3500);
   },
   dismissToast(id) {

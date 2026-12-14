@@ -29,8 +29,8 @@ import { useEditor } from '../store/editor';
 import { liveCamera, presetTime, useCamera } from '../store/camera';
 import { useStudio } from '../store/studio';
 import { FACE_H, proj as iso, ROOF_H, SPAN_PX, T, tileBounds, unproj as fromIso } from './front/front';
-import { DOOR_TOP, paintBuildingFront } from './front/building';
-import { refine32 } from './front/refine32';
+import { DOOR_TOP, paintBuildingFront, paintBuildingRoof, type BuildingArt } from './front/building';
+import { refinePixels } from './front/refine32';
 import { guestCharacterId } from '../share/store';
 import { FLAT_TYPES, objectKey, paintFrontDoor, paintFrontObject } from './front/furniture';
 import { outlineSheet } from './front/paint';
@@ -167,6 +167,11 @@ export class FacilityScene extends Phaser.Scene {
   private epoch = -1;
   private facilityRev = -1;
   private siteCache: ReturnType<typeof paintSiteLayers> | null = null;
+  /** The building layer in fixed blocks of the map (buildingBlocks), kept while their pixels stay the same. */
+  private blocks = new Map<string, { sig: string; img: Phaser.GameObjects.Image; key: string }>();
+  private blockSerial = 0;
+  /** The open map's grass, kept between repaints (it only changes with the map's size). */
+  private grass: { key: string; img: Phaser.GameObjects.TileSprite } | null = null;
   private siteKey = '';
   private groundsAsked = false;
   private chars = new Map<string, CharView>();
@@ -280,9 +285,10 @@ export class FacilityScene extends Phaser.Scene {
         this.facilityRev = world.facility.rev ?? 0;
       } else {
         // A new world, or walls changed: repaint (the grounds are reused).
-        if (epoch !== this.epoch) this.siteCache = null;
+        const fresh = !this.facility || epoch !== this.epoch;
+        if (fresh) this.siteCache = null;
         this.epoch = epoch;
-        this.buildStatic(world.facility);
+        this.buildStatic(world.facility, fresh);
       }
       this.shellSig = shell;
     }
@@ -535,20 +541,124 @@ export class FacilityScene extends Phaser.Scene {
     for (const i of this.objViews.get(id)?.imgs ?? []) i.setVisible(!hidden);
   }
 
-  private buildStatic(facility: Facility): void {
+  /**
+   * Floors and walls at 32 px per tile, shown at half size, in fixed blocks of the map (16 tiles
+   * square). A repaint sharpens and uploads only the blocks whose pixels changed, so laying a few
+   * tiles or drawing a room redoes a block or two instead of the whole building. Each pixel's
+   * sharpening looks only at its four neighbours (refine32), so a block cut with a one-pixel
+   * margin joins its neighbours without a seam.
+   */
+  private buildingBlocks(base: HTMLCanvasElement, cb: { x: number; y: number; w: number; h: number }, fresh: boolean): void {
+    if (fresh) {
+      for (const v of this.blocks.values()) {
+        v.img.destroy();
+        this.textures.remove(v.key);
+      }
+      this.blocks.clear();
+    }
+    const BP = 16 * T;
+    const W = base.width;
+    const H = base.height;
+    const got = W && H ? base.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, W, H).data : null;
+    const data = got && got.length >= W * H * 4 ? got : new Uint8ClampedArray(W * H * 4);
+    const u32 = new Uint32Array(data.buffer, data.byteOffset, W * H);
+    const seen = new Set<string>();
+    for (let by = Math.floor(cb.y / BP); by * BP < cb.y + H; by++)
+      for (let bx = Math.floor(cb.x / BP); bx * BP < cb.x + W; bx++) {
+        // The block's own pixels in the painted picture, and a one-pixel margin where there is one.
+        const x0 = Math.max(0, bx * BP - cb.x);
+        const y0 = Math.max(0, by * BP - cb.y);
+        const x1 = Math.min(W, (bx + 1) * BP - cb.x);
+        const y1 = Math.min(H, (by + 1) * BP - cb.y);
+        if (x1 <= x0 || y1 <= y0) continue;
+        const hx0 = Math.max(0, x0 - 1);
+        const hy0 = Math.max(0, y0 - 1);
+        const hx1 = Math.min(W, x1 + 1);
+        const hy1 = Math.min(H, y1 + 1);
+        let h = 0x811c9dc5 | 0;
+        let any = 0;
+        for (let y = hy0; y < hy1; y++)
+          for (let i = y * W + hx0, e = y * W + hx1; i < e; i++) {
+            const v = u32[i];
+            any |= v;
+            h = Math.imul(h ^ v, 16777619);
+          }
+        if (!any) continue; // nothing built here
+        const k = `${bx},${by}`;
+        const sig = `${cb.x + x0},${cb.y + y0},${x1 - x0}x${y1 - y0},${hx0 - x0},${hy0 - y0},${hx1 - x1},${hy1 - y1}:${h}`;
+        seen.add(k);
+        const had = this.blocks.get(k);
+        if (had?.sig === sig) continue;
+        // Sharpen the block with its margin, then keep the block's own part.
+        const hw = hx1 - hx0;
+        const hh = hy1 - hy0;
+        const part = new Uint8ClampedArray(hw * hh * 4);
+        for (let y = 0; y < hh; y++) part.set(data.subarray(((hy0 + y) * W + hx0) * 4, ((hy0 + y) * W + hx1) * 4), y * hw * 4);
+        const big = document.createElement('canvas');
+        big.width = hw * 2;
+        big.height = hh * 2;
+        refinePixels(part, hw, hh, cb.x + hx0, cb.y + hy0, big);
+        const c = document.createElement('canvas');
+        c.width = (x1 - x0) * 2;
+        c.height = (y1 - y0) * 2;
+        c.getContext('2d')!.drawImage(big, (x0 - hx0) * 2, (y0 - hy0) * 2, c.width, c.height, 0, 0, c.width, c.height);
+        const key = `${ASSET_KEYS.building}-b${++this.blockSerial}`;
+        this.textures.addCanvas(key, c);
+        const img = this.add.image(cb.x + x0, cb.y + y0, key).setOrigin(0, 0).setScale(0.5).setDepth(DEPTH.BUILDING);
+        if (had) {
+          had.img.destroy();
+          this.textures.remove(had.key);
+        }
+        this.blocks.set(k, { sig, img, key });
+      }
+    for (const [k, v] of this.blocks)
+      if (!seen.has(k)) {
+        v.img.destroy();
+        this.textures.remove(v.key);
+        this.blocks.delete(k);
+      }
+  }
+
+  private roofTimer?: Phaser.Time.TimerEvent;
+
+  /** Show the far-view exterior (roof, facades, their lights) painted for this building box. */
+  private setRoof(r: Pick<BuildingArt, 'roof' | 'roofNight' | 'roofGlow'>, cb: { x: number; y: number }): void {
+    this.roofTimer?.remove();
+    for (const i of [...this.roof, ...this.roofNight, ...this.roofGlow]) i.destroy();
+    const roofGlow = this.add.image(cb.x, cb.y - ROOF_H, this.addTexture(`${ASSET_KEYS.exterior}-glow`, r.roofGlow)).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
+    const roof = this.add.image(cb.x, cb.y - ROOF_H, this.addTexture(ASSET_KEYS.exterior, r.roof)).setOrigin(0, 0).setDepth(DEPTH.ROOF).setAlpha(0);
+    const roofNight = this.add.image(cb.x, cb.y - ROOF_H, this.addTexture(ASSET_KEYS.exteriorNight, r.roofNight)).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
+    this.roof = [roof];
+    this.roofNight = [roofNight];
+    this.roofGlow = [roofGlow];
+  }
+
+  /** Paint the exterior once editing pauses (not while a finger is still drawing). */
+  private roofLater(): void {
+    this.roofTimer?.remove();
+    this.roofTimer = this.time.delayedCall(700, () => {
+      if (this.editing && this.input.activePointer.isDown) return this.roofLater();
+      const f = this.facility;
+      if (!f) return;
+      const floor = f.floors[0];
+      const open = f.site === 'open';
+      const cb = open ? contentBox(floor) : { x: 0, y: 0, w: floor.width * T, h: floor.height * T };
+      this.setRoof(paintBuildingRoof(f, floor, open ? cb : undefined), cb);
+    });
+  }
+
+  private buildStatic(facility: Facility, fresh = true): void {
     for (const o of this.staticLayer) o.destroy();
     this.staticLayer = [];
     for (const d of this.doors.values()) d.img.destroy(), d.light.destroy();
     this.doors.clear();
-    for (const id of [...this.chars.keys()]) this.removeChar(id);
+    // People stay put through a repaint of the same world (no blink after every edit).
+    if (fresh) for (const id of [...this.chars.keys()]) this.removeChar(id);
     for (const g of [...this.glow, ...this.emergencyGlow]) g.destroy();
     this.glow = [];
     this.emergencyGlow = [];
     this.motes = [];
     this.plates = [];
-    this.roof = [];
-    this.roofNight = [];
-    this.roofGlow = [];
     this.hole.applied = false;
 
     this.facility = facility;
@@ -561,6 +671,7 @@ export class FacilityScene extends Phaser.Scene {
     // A different map (or its grounds becoming pieces) needs its surroundings painted again.
     const siteKey = `${facility.site ?? 'campus'}:${floor.width}x${floor.height}:${facility.groundsInit ?? 0}:${facility.ground ?? ''}`;
     if (this.siteCache && siteKey !== this.siteKey) this.siteCache = null;
+    const newWorld = fresh || (!!this.siteKey && siteKey !== this.siteKey);
     // A different map (a new or loaded one): frame it afresh.
     if (this.siteKey && siteKey !== this.siteKey) this.fitted = false;
     this.siteKey = siteKey;
@@ -582,8 +693,14 @@ export class FacilityScene extends Phaser.Scene {
       const gy = fld.y * T;
       const gw = fld.w * T;
       const gh = fld.h * T;
-      const grass = this.add.tileSprite(gx, gy, gw, gh, this.addTexture('grass32', grassTile32())).setOrigin(0, 0).setTileScale(0.5).setDepth(DEPTH.SITE);
-      this.staticLayer.push(grass as unknown as Phaser.GameObjects.Image);
+      const grassKey = `${gx},${gy},${gw},${gh}`;
+      if (this.grass?.key !== grassKey) {
+        this.grass?.img.destroy();
+        if (!this.textures.exists('grass32')) this.textures.addCanvas('grass32', grassTile32());
+        this.grass = { key: grassKey, img: this.add.tileSprite(gx, gy, gw, gh, 'grass32').setOrigin(0, 0).setTileScale(0.5).setDepth(DEPTH.SITE) };
+      }
+      const grass = this.grass.img;
+      grass.clearMask().setVisible(true);
       this.siteRect = { x: gx, y: gy, w: gw, h: gh };
       // A map with empty (black) ground: grass only where it is laid; black everywhere else.
       const fl = facility.floors[0];
@@ -613,6 +730,8 @@ export class FacilityScene extends Phaser.Scene {
         this.staticLayer.push(g as unknown as Phaser.GameObjects.Image);
       }
     } else {
+      this.grass?.img.destroy();
+      this.grass = null;
       this.chunked(site.base, sx, sy, 'front-site', (img) => img.setDepth(DEPTH.SITE));
       this.chunked(site.night, sx, sy, 'front-site-night', (img) => img.setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0).setData('night', true));
       this.siteRect = { x: sx, y: sy, w: site.base.width, h: site.base.height };
@@ -622,25 +741,22 @@ export class FacilityScene extends Phaser.Scene {
     // Open maps are big and mostly grass: paint only the part with something built on it.
     const open = facility.site === 'open';
     const cb = open ? contentBox(floor) : { x: 0, y: 0, w: floor.width * T, h: floor.height * T };
-    const b = paintBuildingFront(facility, floor, open ? cb : undefined);
+    // After an edit the far-view exterior is painted a moment later (refreshRoof): it only shows
+    // zoomed far out, and leaving it out keeps the edit itself quick.
+    const b = paintBuildingFront(facility, floor, open ? cb : undefined, { roof: newWorld || !this.roof.length });
     const outdoorRooms = new Set(facility.rooms.filter((r) => r.outdoor).map((r) => r.id));
     this.outdoorAreas = new Set([...outdoorRooms, ...facility.hallways.filter((h) => h.outdoor).map((h) => h.id)]);
 
-    // Furniture: its own layer, so moving a piece never repaints the building.
-    this.clearObjects();
+    // Furniture: its own layer, so moving a piece never repaints the building (and a repaint only
+    // redraws the pieces that changed; a new world starts them afresh).
+    if (newWorld) this.clearObjects();
     this.buildObjects(facility);
-    // Floors and walls at 32 px per tile (shown at half size), in chunks phones can hold.
-    this.chunked(refine32(b.base), cb.x, cb.y, ASSET_KEYS.building, (img) => img.setDepth(DEPTH.BUILDING), 0.5);
+    // Floors and walls at 32 px per tile (shown at half size), in blocks: only changed ones are redone.
+    this.buildingBlocks(b.base, cb, newWorld);
     this.cutawayEm = this.add.image(cb.x, cb.y, this.addTexture(ASSET_KEYS.buildingEmissive, b.emissive)).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.9);
     this.staticLayer.push(this.cutawayEm);
-    const roofGlow = this.add.image(cb.x, cb.y - ROOF_H, this.addTexture(`${ASSET_KEYS.exterior}-glow`, b.roofGlow)).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
-    this.roofGlow.push(roofGlow);
-    this.staticLayer.push(roofGlow);
-    const roof = this.add.image(cb.x, cb.y - ROOF_H, this.addTexture(ASSET_KEYS.exterior, b.roof)).setOrigin(0, 0).setDepth(DEPTH.ROOF).setAlpha(0);
-    const roofNight = this.add.image(cb.x, cb.y - ROOF_H, this.addTexture(ASSET_KEYS.exteriorNight, b.roofNight)).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
-    this.roof.push(roof);
-    this.roofNight.push(roofNight);
-    this.staticLayer.push(roof, roofNight);
+    if (newWorld || !this.roof.length) this.setRoof(b, cb);
+    else this.roofLater();
     this.buildingRect = facility.site === 'open' ? cb : b.rect;
     this.openMap = facility.site === 'open';
     this.setupHole();
@@ -1053,12 +1169,34 @@ export class FacilityScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- per-frame update
 
+  private viewCache = { at: 0, top: 0, bottom: 0 };
+  /** The part of the map not covered by the bars laid over it (canvas pixels, checked a few times a second). */
+  private visibleMap(): { top: number; bottom: number } {
+    const now = performance.now();
+    const c = this.viewCache;
+    if (now - c.at < 250) return c;
+    c.at = now;
+    const canvas = this.game.canvas.getBoundingClientRect();
+    const k = this.scale.height / Math.max(1, canvas.height);
+    c.top = 0;
+    c.bottom = this.cameras.main.height;
+    for (const el of document.querySelectorAll('.place-bar, .sheet')) {
+      const r = (el as HTMLElement).getBoundingClientRect();
+      // A bar over the lower part of the map (not a full-height panel).
+      if (!r.height || r.top <= canvas.top + canvas.height / 3 || r.top >= canvas.bottom) continue;
+      c.bottom = Math.min(c.bottom, (r.top - canvas.top) * k);
+    }
+    return c;
+  }
+
   override update(time: number): void {
     // Dragging a piece to the edge of the screen glides the map along with it.
     const ptr = this.input.activePointer;
     if (this.editing && ptr.isDown && this.mapEditor) {
       const cam = this.cameras.main;
-      const e = this.mapEditor.edgeScroll(ptr.x, ptr.y, cam.width, cam.height);
+      // The edges of the map you can see: the bars over the bottom of the map count as its edge.
+      const view = this.visibleMap();
+      const e = this.mapEditor.edgeScroll(ptr.x, ptr.y, cam.width, view.bottom, view.top);
       if (e.dx || e.dy) {
         cam.scrollX += e.dx / cam.zoom;
         cam.scrollY += e.dy / cam.zoom;

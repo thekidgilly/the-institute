@@ -24,29 +24,41 @@ describe('layout assist', () => {
     expect(roomAtTile(f, 10, 12)).toBe(roomRects(f)[0].id); // a wall counts as its room
   });
 
-  it('snaps a new room onto a neighbour wall within a tile (shared wall), with a guide', () => {
+  it('snaps a new room onto a neighbour wall when the finger is on its border (shared wall), with a guide', () => {
     const f = map();
-    // Dragging from below room A towards its bottom wall, the finger one tile short of it.
-    const s = snapRoom(f, { x0: 12, y0: 30, x1: 18, y1: 18 });
+    // Dragging from below room A towards its bottom wall (17), the finger on the border of tile 18.
+    const s = snapRoom(f, { x0: 12, y0: 30, x1: 18, y1: 18 }, { at: { x: 18, y: 17.55 } });
     expect(s.rect.y1).toBe(17); // onto A's bottom wall
     expect(s.snapped).toBe(true);
     expect(s.guides.some((g) => g.axis === 'y' && g.at === 17.5)).toBe(true);
+    // The finger in the middle of the tile next to the wall: that tile, not the wall.
+    expect(snapRoom(f, { x0: 12, y0: 30, x1: 18, y1: 18 }, { at: { x: 18, y: 18 } }).rect.y1).toBe(18);
+    // Pressing a corner: the tile pressed, unless the finger is on the border next to a wall.
+    expect(snapRoom(f, { x0: 20, y0: 25, x1: 20, y1: 25 }, { anchorOnly: true, at: { x: 20, y: 25 } }).rect.x0).toBe(20);
+    expect(snapRoom(f, { x0: 20, y0: 25, x1: 20, y1: 25 }, { anchorOnly: true, at: { x: 19.55, y: 25 } }).rect.x0).toBe(19);
   });
 
   it('lines walls up and offers the gap already used between rooms', () => {
     const f = map();
-    // A room to the right of B: its left edge free, the finger a tile off a 6-tile gap... (x1 moves left)
-    const s = snapRoom(f, { x0: 50, y0: 10, x1: 41, y1: 17 });
+    // A room to the right of B: its left edge moving, the finger near a 6-tile gap after B's wall at 33.
+    const s = snapRoom(f, { x0: 50, y0: 10, x1: 41, y1: 17 }, { at: { x: 40.45, y: 17 } });
     expect(s.rect.y1).toBe(17);
-    expect(s.rect.x1).toBe(40); // 6 tiles of space after B's wall at 33, like A to B
+    expect(s.rect.x1).toBe(40); // like A to B
     expect(s.gaps.find((g) => g.axis === 'x')).toMatchObject({ tiles: 6, equal: true });
+    // A finger in the middle of the next tile gets a 7-tile gap: every gap can be made.
+    expect(snapRoom(f, { x0: 50, y0: 10, x1: 41, y1: 17 }, { at: { x: 41, y: 17 } }).rect.x1).toBe(41);
   });
 
-  it('snaps floor edges flush outside a wall for a hallway', () => {
+  it('snaps floor edges flush outside a wall for a hallway, and lays the tile pressed', () => {
     const f = map();
-    const s = snapFloor(f, { x0: 12, y0: 19, x1: 21, y1: 20 });
+    const s = snapFloor(f, { x0: 12, y0: 19, x1: 21, y1: 20 }, { at: { x: 20.52, y: 20 } });
     expect(s.rect.x1).toBe(20); // just outside A's right wall (19)
     expect(s.guides.length).toBeGreaterThan(0);
+    // A finger in the middle of the tile beyond the flush row lays that tile (the recording of 2026-12-14).
+    expect(snapFloor(f, { x0: 12, y0: 19, x1: 21, y1: 20 }, { at: { x: 21, y: 20 } }).rect.x1).toBe(21);
+    // The pressed tile never moves, even right next to a flush row.
+    const a = snapFloor(f, { x0: 21, y0: 20, x1: 21, y1: 20 }, { anchorOnly: true, at: { x: 20.6, y: 20 } }).rect;
+    expect([a.x0, a.y0]).toEqual([21, 20]);
   });
 
   it('pulls a piece against its room wall, or onto the room middle', () => {

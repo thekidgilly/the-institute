@@ -49,6 +49,8 @@ export class MapEditor {
   /** The drawn position of the dragged piece, eased toward the finger. */
   private shown = { x: 0, y: 0 };
   private painting = false;
+  /** A piece or person in hand: the finger aims it (the ghost follows) and lifting puts it down. */
+  private aiming = false;
   /** Fill (edit toolbar): the tile pressed, filled when the finger lifts. */
   private fillTap: { tx: number; ty: number } | null = null;
   private painted = new Set<string>();
@@ -80,6 +82,11 @@ export class MapEditor {
   private selImg?: Phaser.GameObjects.Image;
   private selFor = '';
   private selAt = 0;
+  /**
+   * What the finger just laid, kept drawn until the map shows it (so the old floor never flashes
+   * back for a moment between lifting the finger and the map catching up).
+   */
+  private settling: { cells: { x: number; y: number }[]; finish: string; rev: number; t: number } | null = null;
 
   constructor(private host: EditorHost) {
     this.box = host.scene.add.graphics().setDepth(4150);
@@ -137,11 +144,6 @@ export class MapEditor {
     return best;
   }
 
-  private placeAt(tx: number, ty: number, w: number, h: number) {
-    // The pointer holds the piece by the middle of its front edge.
-    return { x: tx - Math.floor((w - 1) / 2), y: ty - (h - 1) };
-  }
-
   private send(edit: FacilityEdit, quietOk = true): Promise<boolean> {
     return useStore
       .getState()
@@ -165,9 +167,10 @@ export class MapEditor {
       return true;
     }
     if (st.tool === 'room' && st.room) {
-      // The pressed corner snaps to a wall corner or wall line within a tile.
+      // The pressed corner is the tile pressed; it settles onto a wall line only when the finger is
+      // on the border right next to one (assist.ts MAGNET).
       const f = this.host.facility();
-      const a = f ? snapRoom(f, { x0: tx, y0: ty, x1: tx, y1: ty }, { anchorOnly: true }).rect : { x0: tx, y0: ty };
+      const a = f ? snapRoom(f, { x0: tx, y0: ty, x1: tx, y1: ty }, { anchorOnly: true, at: fingerAt(wx, wy) }).rect : { x0: tx, y0: ty };
       this.roomDrag = { x0: a.x0, y0: a.y0, x1: a.x0, y1: a.y0, moved: false, rx: tx, ry: ty };
       return true;
     }
@@ -188,9 +191,15 @@ export class MapEditor {
         this.aroundAt(tx, ty);
         return true;
       }
-      const a = snapFloor(f, { x0: tx, y0: ty, x1: tx, y1: ty }, { anchorOnly: true }).rect;
-      this.rect = { x0: a.x0, y0: a.y0, x1: a.x0, y1: a.y0 };
+      // The floor starts on the tile pressed: the tile outlined under the finger is the tile laid.
+      this.rect = { x0: tx, y0: ty, x1: tx, y1: ty };
       this.stroke = this.rectCells();
+      return true;
+    }
+    if (st.tool === 'place' && (st.item || st.character)) {
+      // Aim: the ghost goes under the finger; it is put down where the finger lifts (one finger
+      // never pans while something is in hand; two fingers still pan and zoom).
+      this.aiming = true;
       return true;
     }
     if (st.tool === 'select' && st.unlocked && st.selectedId && !this.pending) {
@@ -213,6 +222,7 @@ export class MapEditor {
     this.last = { x: tx, y: ty };
     this.finger = { x: wx, y: wy };
     const st = useEditor.getState();
+    if (this.aiming) return true;
     if (this.painting && this.fillTap) return true;
     if (this.painting && st.tool === 'finish' && st.finishMode === 'around') {
       this.aroundAt(tx, ty);
@@ -226,7 +236,7 @@ export class MapEditor {
       const d = this.roomDrag;
       const f = this.host.facility();
       // The finger's corner snaps to walls (lined up or shared) and to equal gaps.
-      const s = f ? snapRoom(f, { x0: d.x0, y0: d.y0, x1: tx, y1: ty }) : null;
+      const s = f ? snapRoom(f, { x0: d.x0, y0: d.y0, x1: tx, y1: ty }, { at: fingerAt(wx, wy) }) : null;
       const nx = s ? s.rect.x1 : tx;
       const ny = s ? s.rect.y1 : ty;
       if (!d.moved && Math.abs(tx - d.rx) + Math.abs(ty - d.ry) >= 2) {
@@ -269,12 +279,12 @@ export class MapEditor {
   }
 
   /** The dragged piece's screen-edge scroll: how far the camera should drift this frame. */
-  edgeScroll(px: number, py: number, w: number, h: number): { dx: number; dy: number } {
-    const busy = this.dragging?.moved || this.roomDrag?.moved || this.painting;
+  edgeScroll(px: number, py: number, w: number, h: number, top = 0): { dx: number; dy: number } {
+    const busy = this.dragging?.moved || this.roomDrag?.moved || this.painting || this.aiming;
     const m = Math.max(44, Math.min(72, Math.min(w, h) * 0.12));
-    const direction = (v: number, max: number) => v < m ? -1 : v > max - m ? 1 : 0;
-    const x = busy ? direction(px, w) : 0;
-    const y = busy ? direction(py, h) : 0;
+    const direction = (v: number, min: number, max: number) => (v < min + m ? -1 : v > max - m ? 1 : 0);
+    const x = busy ? direction(px, 0, w) : 0;
+    const y = busy ? direction(py, top, h) : 0;
     const step = 0.22 * Math.min(this.host.scene.game.loop.delta, 50) / (Math.hypot(x, y) || 1);
     return { dx: x * step, dy: y * step };
   }
@@ -285,6 +295,7 @@ export class MapEditor {
     const st = useEditor.getState();
     const tx = Math.floor(wx / T);
     const ty = Math.floor(wy / T);
+    this.aiming = false;
     if (this.painting && this.fillTap) {
       const a = this.fillTap;
       this.fillTap = null;
@@ -307,10 +318,13 @@ export class MapEditor {
       return true;
     }
     if (this.roomDrag && st.tool === 'room') {
+      const moved = this.roomDrag.moved;
       const rect = this.roomRect();
       this.roomDrag = null;
       this.clearAssist();
-      if (rect) void this.buildRoom(rect);
+      // A tap is not a room: say how to draw one.
+      if (!moved) useStore.getState().toast('Drag from one corner to the other to draw a room', 'info');
+      else if (rect) void this.buildRoom(rect);
       return true;
     }
     if (this.dragging) {
@@ -342,7 +356,7 @@ export class MapEditor {
     }
     if (st.tool === 'place' && st.item) {
       const it = st.item;
-      const p = this.snappedPlace(tx, ty, it.w, it.h);
+      const p = this.snappedPlace(wx, wy, it.w, it.h);
       void this.send({ op: 'add', object: { type: it.type, x: p.x, y: p.y, w: it.w, h: it.h, variant: it.variant, sprite: it.sprite, label: it.licensed || it.type === 'fx' || it.type === 'grounds' ? it.name : undefined, ...(it.blocking !== undefined ? { blocking: it.blocking } : {}) } }).then((ok) => {
         if (ok) useEditor.getState().cancel();
       });
@@ -420,7 +434,8 @@ export class MapEditor {
     if (!st.room || !f) return;
     const why = this.roomProblem(f, rect);
     if (why) {
-      st.setHint(why);
+      // The outline was red while drawing; on letting go, say why nothing was built.
+      useStore.getState().toast(why, 'error');
       tick(30);
       return;
     }
@@ -518,7 +533,8 @@ export class MapEditor {
       ty = Math.max(0, Math.min(fl.height - 1, ty));
       // Floors snap flush to walls; a wall outline (it becomes a room) snaps like a room.
       const f = this.host.facility();
-      const s = !f ? null : st.tool === 'finish' ? snapFloor(f, { ...this.rect, x1: tx, y1: ty }) : st.tool === 'wall' ? snapRoom(f, { ...this.rect, x1: tx, y1: ty }) : null;
+      const at = fingerAt(wx, wy);
+      const s = !f ? null : st.tool === 'finish' ? snapFloor(f, { ...this.rect, x1: tx, y1: ty }, { at }) : st.tool === 'wall' ? snapRoom(f, { ...this.rect, x1: tx, y1: ty }, { at }) : null;
       if (s) {
         tx = Math.max(0, Math.min(fl.width - 1, s.rect.x1));
         ty = Math.max(0, Math.min(fl.height - 1, s.rect.y1));
@@ -585,7 +601,18 @@ export class MapEditor {
     const cells = this.stroke;
     this.stroke = [];
     if (!cells.length) return;
-    if (st.tool === 'finish' && st.finish) void this.send({ op: 'paintFloor', cells: cells.map((c) => ({ ...c, finish: st.finish!.id })) });
+    if (st.tool === 'finish' && st.finish) {
+      // Only the tiles that change: laying a floor over itself does nothing (and says so once).
+      const id = st.finish.id;
+      const f = this.host.facility();
+      const todo = f ? cells.filter((c) => floorChanges(f, c.x, c.y, id)) : cells;
+      if (!todo.length) {
+        useStore.getState().toast(`${st.finish.name} is already there`, 'info');
+        return;
+      }
+      this.settle(todo.map((c) => ({ ...c, finish: id })));
+      void this.send({ op: 'paintFloor', cells: todo.map((c) => ({ ...c, finish: id })) });
+    }
     else if (st.tool === 'wall' && this.rect) {
       // A wall outline (hold, then drag) becomes a finished room, like the Room tool; too small or
       // in the way of something, it stays a plain wall outline.
@@ -603,6 +630,11 @@ export class MapEditor {
       if (ok) void this.sendRoom(rect);
       else void this.send({ op: 'setTiles', cells, tile: 'wall' });
     } else if (st.tool === 'erase') {
+      const f = this.host.facility();
+      if (f && !cells.some((c) => erasable(f, c.x, c.y))) {
+        useStore.getState().toast('Nothing to erase there', 'info');
+        return;
+      }
       void this.send({ op: 'erase', cells }).then((ok) => ok && tick(12));
     } else if (st.tool === 'wall' || st.tool === 'floor') void this.send({ op: 'setTiles', cells, tile: st.tool });
   }
@@ -620,6 +652,7 @@ export class MapEditor {
     this.fillTap = null;
     this.ringRoom = null;
     this.roomDrag = null;
+    this.aiming = false;
     this.clearAssist();
     if (this.dragging) {
       this.host.setHidden(this.dragging.id, false);
@@ -641,8 +674,13 @@ export class MapEditor {
     }
     useEditor.setState({ lastLaid: { x: tx, y: ty } });
     const cells: { x: number; y: number; finish: string }[] = [];
-    for (let y = 0; y < fl.height; y++) for (let x = 0; x < fl.width; x++) if (fl.areas[y * fl.width + x] === area) cells.push({ x, y, finish: st.finish.id });
-    if (cells.length) void this.send({ op: 'paintFloor', cells }).then((ok) => ok && tick(12));
+    for (let y = 0; y < fl.height; y++) for (let x = 0; x < fl.width; x++) if (fl.areas[y * fl.width + x] === area && floorChanges(f, x, y, st.finish.id)) cells.push({ x, y, finish: st.finish.id });
+    if (!cells.length) {
+      useStore.getState().toast(`${st.finish.name} is already there`, 'info');
+      return;
+    }
+    this.settle(cells);
+    void this.send({ op: 'paintFloor', cells }).then((ok) => ok && tick(12));
   }
 
   /** "Apply to entire room": the chosen floor over the whole room of the last tile laid. */
@@ -667,9 +705,22 @@ export class MapEditor {
     if (this.stroke.length % 3 === 1) tick(3);
   }
 
+  /** Keep the laid tiles drawn until the map's next version shows them. */
+  private settle(cells: { x: number; y: number; finish: string }[]): void {
+    const f = this.host.facility();
+    if (!f || !cells.length) return;
+    this.settling = { cells, finish: cells[0].finish, rev: f.rev ?? 0, t: performance.now() };
+  }
+
   /** The stroke so far, drawn over the map: the floor's own colours, or the wall to be. */
   private drawStroke(g: Phaser.GameObjects.Graphics): void {
     this.checkHold();
+    const s = this.settling;
+    if (s) {
+      const f = this.host.facility();
+      if (!f || (f.rev ?? 0) !== s.rev || performance.now() - s.t > 1500) this.settling = null;
+      else for (const c of s.cells) g.fillStyle(tileColour(s.finish, c.x, c.y), 0.9).fillRect(c.x * T, c.y * T, T, T);
+    }
     if (this.rect) {
       const r = this.rect;
       const x0 = Math.min(r.x0, r.x1);
@@ -696,14 +747,11 @@ export class MapEditor {
     const st = useEditor.getState();
     const pulse = 0.82 + 0.12 * Math.sin(this.host.scene.time.now / 160);
     if (st.tool === 'finish' && st.finish) {
-      const col = finishColour(st.finish.id);
-      g.fillStyle(col, pulse);
-      if (this.rect) {
-        const { x0, x1, y0, y1 } = this.rect;
-        g.fillRect(Math.min(x0,x1)*T, Math.min(y0,y1)*T, (Math.abs(x1-x0)+1)*T, (Math.abs(y1-y0)+1)*T);
-      } else {
-        // The hallway round a room (or a freehand stroke): each tile, edged so the path reads.
-        for (const c of this.stroke) g.fillRect(c.x * T, c.y * T, T, T);
+      // Each tile in the floor's own colour there (a checkerboard shows its squares).
+      const id = st.finish.id;
+      for (const c of this.stroke) g.fillStyle(tileColour(id, c.x, c.y), pulse).fillRect(c.x * T, c.y * T, T, T);
+      if (!this.rect) {
+        // The hallway round a room (or a freehand stroke): edged so the path reads.
         g.lineStyle(1, 0x7ef0ff, 0.35 * pulse);
         for (const c of this.stroke) g.strokeRect(c.x * T + 0.5, c.y * T + 0.5, T - 1, T - 1);
       }
@@ -847,11 +895,16 @@ export class MapEditor {
     if (id) tick(8);
   }
 
-  /** Where a piece goes for a tap here: the tile under the finger, lined up when within a tile. */
-  private snappedPlace(tx: number, ty: number, w: number, h: number): { x: number; y: number; guides: Guide[]; snapped: boolean } {
-    const p = this.placeAt(tx, ty, w, h);
+  /**
+   * Where a piece goes for the finger here (world pixels): held by the middle of its front edge on
+   * the tile under the finger, pulled into line only when the finger is on a tile's border next to
+   * a line (the same gentle pull as dragging a piece).
+   */
+  private snappedPlace(wx: number, wy: number, w: number, h: number): { x: number; y: number; guides: Guide[]; snapped: boolean } {
+    const at = fingerAt(wx, wy);
+    const p = { x: at.x - Math.floor((w - 1) / 2), y: at.y - (h - 1) };
     const f = this.host.facility();
-    return f ? snapPiece(f, { ...p, w, h }) : { ...p, guides: [], snapped: false };
+    return f ? snapPiece(f, { ...p, w, h }) : { x: Math.round(p.x), y: Math.round(p.y), guides: [], snapped: false };
   }
 
   private showAssist(guides: Guide[], gaps: Gap[], snapped: boolean, key: string): void {
@@ -971,7 +1024,7 @@ export class MapEditor {
     let ghost: { type: FacilityObjectType; x: number; y: number; w: number; h: number; variant?: number; sprite?: string; id?: string } | null = null;
     let ignore: string | undefined;
     if (st.tool === 'place' && st.item) {
-      const p = this.snappedPlace(this.last.x, this.last.y, st.item.w, st.item.h);
+      const p = this.snappedPlace(this.finger.x, this.finger.y, st.item.w, st.item.h);
       ghost = { ...st.item, x: p.x, y: p.y };
       if (this.last.x >= 0) this.showAssist(p.guides, [], p.snapped, `${p.x},${p.y}`);
     } else if (this.dragging?.moved || this.pending) {
@@ -1096,22 +1149,26 @@ export class MapEditor {
   }
 }
 
-/** Light haptic tick on phones that support it. */
-/** A stroke preview colour for a floor finish: its swatch's average colour. */
+/**
+ * A floor's colour on one tile, for the preview while laying it: the average of its own pixels
+ * there, so patterns read (a checkerboard shows its black and white squares).
+ */
 const finishCols = new Map<string, number>();
-function finishColour(id: string): number {
+function tileColour(id: string, tx: number, ty: number): number {
   if (id === 'void') return 0x020304;
   if (!id) return 0x8a96a4;
-  let c = finishCols.get(id);
+  // Patterns repeat within a few tiles; the colour of each place in an 8-tile repeat is kept.
+  const key = `${id}:${tx & 7},${ty & 7}`;
+  let c = finishCols.get(key);
   if (c === undefined) {
     c = 0x8a96a4;
     let r = 0;
     let gg = 0;
     let bb = 0;
     let n = 0;
-    for (let y = 0; y < 32; y++)
-      for (let x = 0; x < 32; x++) {
-        const px = finishPx(id, x, y);
+    for (let y = 0; y < 16; y++)
+      for (let x = 0; x < 16; x++) {
+        const px = finishPx(id, (tx & 7) * 16 + x, (ty & 7) * 16 + y);
         if (!px) continue;
         r += px[0];
         gg += px[1];
@@ -1119,9 +1176,36 @@ function finishColour(id: string): number {
         n++;
       }
     if (n) c = (Math.round(r / n) << 16) | (Math.round(gg / n) << 8) | Math.round(bb / n);
-    finishCols.set(id, c);
+    finishCols.set(key, c);
   }
   return c;
+}
+
+/** Light haptic tick on phones that support it. */
+
+/** The finger in tiles, a tile's middle being a whole number (for the layout assist's gentle pull). */
+function fingerAt(wx: number, wy: number): { x: number; y: number } {
+  return { x: wx / T - 0.5, y: wy / T - 0.5 };
+}
+
+/** Whether the eraser would take anything from this tile (the simulation's own rule for erase). */
+function erasable(f: Facility, x: number, y: number): boolean {
+  const fl = f.floors[0];
+  if (x < 0 || y < 0 || x >= fl.width || y >= fl.height) return false;
+  const i = y * fl.width + x;
+  const fin = fl.finish?.[i] ?? '';
+  return !(fl.tiles[i] === TILE.FLOOR && fl.areas[i] === OPEN_GROUND && (fin === '' || (fin === 'void' && f.ground === 'void')));
+}
+
+/** Whether laying this finish on this tile changes anything (the simulation's own rule for paintFloor). */
+function floorChanges(f: Facility, x: number, y: number, finish: string): boolean {
+  const fl = f.floors[0];
+  if (x < 0 || y < 0 || x >= fl.width || y >= fl.height) return false;
+  const i = y * fl.width + x;
+  const t = fl.tiles[i];
+  if (t !== TILE.FLOOR && t !== TILE.HALL) return false;
+  if (finish === 'void' && fl.areas[i] !== OPEN_GROUND) return false;
+  return (fl.finish?.[i] ?? '') !== finish;
 }
 
 function tick(ms: number): void {

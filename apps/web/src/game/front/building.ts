@@ -516,7 +516,7 @@ export interface BuildingArt {
  * clip: paint only this part of the picture (world pixels), for big open maps that are mostly
  * grass. The canvases then cover just the clip; the caller places them at (clip.x, clip.y).
  */
-export function paintBuildingFront(facility: Facility, floor: FacilityFloor, clip?: { x: number; y: number; w: number; h: number }): BuildingArt {
+export function paintBuildingFront(facility: Facility, floor: FacilityFloor, clip?: { x: number; y: number; w: number; h: number }, opts: { roof?: boolean } = {}): BuildingArt {
   const W = floor.width;
   const H = floor.height;
   const PW = W * T;
@@ -869,7 +869,8 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
     drawFixture(s, f, th === 'observation' || th === 'simulation-lab');
   }
 
-  const roof = paintRoof(facility, floor, indoor, themes, clip);
+  // The exterior for far views; left out when the scene paints it later (paintBuildingRoof).
+  const roof = opts.roof === false ? { roof: canvas(1, 1), roofNight: canvas(1, 1), roofGlow: canvas(1, 1) } : paintRoof(facility, floor, indoor, themes, clip);
   return {
     base: s.c,
     emissive: s.emissive ?? canvas(cw, ch),
@@ -897,6 +898,11 @@ function paintHedge(s: Spr, tx: number, ty: number, face: boolean): void {
 }
 
 // ---------------------------------------------------------------- exterior
+
+/** Just the exterior (roof, facades and their lights) for far views, as paintBuildingFront paints it. */
+export function paintBuildingRoof(facility: Facility, floor: FacilityFloor, clip?: { x: number; y: number; w: number; h: number }): Pick<BuildingArt, 'roof' | 'roofNight' | 'roofGlow'> {
+  return paintRoof(facility, floor, indoorAreaSet(facility), themeOfArea(facility), clip);
+}
 
 function paintRoof(facility: Facility, floor: FacilityFloor, indoor: Set<string>, themes: Map<string, RoomTheme>, clip?: { x: number; y: number; w: number; h: number }): Pick<BuildingArt, 'roof' | 'roofNight' | 'roofGlow'> {
   const W = floor.width;

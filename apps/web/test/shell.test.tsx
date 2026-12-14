@@ -131,7 +131,10 @@ describe('director interface (browser mode)', () => {
   });
 
   it('runs director commands from the interface', async () => {
-    const r = await host.command({ type: 'triggerEvent', kind: 'alarm', roomId: 'cafeteria' });
+    let r = { ok: false };
+    await act(async () => {
+      r = await host.command({ type: 'triggerEvent', kind: 'alarm', roomId: 'cafeteria' });
+    });
     expect(r.ok).toBe(true);
     await act(async () => {
       await new Promise((res) => setTimeout(res, 700));

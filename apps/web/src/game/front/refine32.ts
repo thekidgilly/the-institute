@@ -33,6 +33,17 @@ export function refine32(src: HTMLCanvasElement): HTMLCanvasElement {
   const out = document.createElement('canvas');
   out.width = W * 2;
   out.height = H * 2;
+  refinePixels(s, W, H, 0, 0, out);
+  return out;
+}
+
+/**
+ * Part of a bigger picture (the building cut into blocks): `s` holds W x H pixels whose top-left is
+ * at (ox, oy) in the whole picture, drawn into `out` (2W x 2H). The grain follows the whole picture's
+ * pixels, and every pixel looks only at its four neighbours, so blocks cut with a one-pixel margin
+ * join up seamlessly.
+ */
+export function refinePixels(s: Uint8ClampedArray, W: number, H: number, ox: number, oy: number, out: HTMLCanvasElement): void {
   const g = out.getContext('2d')!;
   const img = g.createImageData(W * 2, H * 2);
   const d = img.data;
@@ -77,7 +88,7 @@ export function refine32(src: HTMLCanvasElement): HTMLCanvasElement {
         let b = s[q + 2];
         // Grain on flat areas only (pixels that match their neighbours), so lines stay crisp.
         if (q === p && same(s, p, A) && same(s, p, B) && same(s, p, C) && same(s, p, D)) {
-          const n = hash(X, Y);
+          const n = hash(X + ox * 2, Y + oy * 2);
           const f = n < 0.1 ? 0.95 : n > 0.93 ? 1.045 : 1;
           if (f !== 1) {
             r = r * f;
@@ -92,5 +103,4 @@ export function refine32(src: HTMLCanvasElement): HTMLCanvasElement {
       }
     }
   g.putImageData(img, 0, 0);
-  return out;
 }

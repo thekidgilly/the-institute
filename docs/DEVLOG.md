@@ -2,6 +2,33 @@
 
 Newest entries at the top.
 
+## 2026-12-14 — Map builder audit: every tile tappable, edits instant, clearer feedback
+
+- Fix (from a recording): tapping the row above a laid floor row laid nothing and stacked "That floor is
+  already laid there" messages. A press snapped to the nearest "flush against a wall" line within a whole
+  tile, so the tile next to such a row could never be started on. Now the pressed tile is the tile laid,
+  and the moving corner (floors, rooms, wall outlines) and the pressed room corner snap only when the
+  finger is on the border right next to a line (`assist.ts` MAGNET, the finger's position between tiles),
+  the same rule as dragging pieces. Equal room spacing snaps the same way, so every gap can be made.
+- Edits are instant: a floor stroke, room, wall or erase used to repaint the whole building (200–400 ms
+  after the finger lifted, more as the map grows) and wait for the next tick. Now (FacilityScene):
+  the building layer is kept in fixed 16×16-tile blocks and only blocks whose pixels changed are
+  sharpened and uploaded again (pixel-identical to a full repaint, checked); furniture and people are
+  kept through a repaint (no blink); the grass layer is kept; the far-view roof is painted a moment
+  after editing pauses; and a map edit or undo shows at once instead of on the next tick (LocalHost).
+  Measured on a phone-size screen: 6–30 ms from finger up to the map changing (was 130–340 ms).
+- With a piece or person in hand, press and drag aims it (the ghost and loupe follow the finger) and
+  lifting puts it down; before, a drag panned the map and placed nothing. Two fingers still pan and zoom.
+  Placing uses the same gentle snap as dragging a piece.
+- Dragging toward the bottom of the map now scrolls it: the bar over the bottom of the map counts as
+  the map's edge.
+- Feedback: a tap with the Room tool says to drag corner to corner; letting go of a room that cannot go
+  there says why; laying a floor over itself, filling a room that already has it, or erasing bare
+  ground says so once, calmly, instead of an error; the same message never stacks (it is refreshed).
+- The floor preview while dragging shows the floor's own colours tile by tile (a checkerboard shows its
+  squares). Fill turns off when another tool is picked. The bottom bar no longer repeats Undo (it is on
+  the edit toolbar), so it fits on one line with the floor modes.
+
 ## 2026-12-13 — Guild Hall, Ruins and Ruined Temple as Library packs
 
 - The ruins and guild pieces added earlier were catalog entries, which the Library no longer lists (it shows

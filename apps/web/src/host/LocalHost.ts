@@ -219,8 +219,17 @@ export class LocalHost implements SimulationHost {
 
   async command(cmd: DirectorCommand): Promise<CommandResult> {
     const r = this.sim.apply(cmd);
-    this.sentVersion = -1;
-    this.lastView = 0;
+    // A map edit (or undoing one) shows the moment the finger lifts, not at the next tick; other
+    // commands, which can come in bursts, are shown with the next tick as before.
+    const now = cmd.type === 'editFacility' || cmd.type === 'undo';
+    if (now && this.sim.version !== this.sentVersion && this.listener) {
+      this.sentVersion = this.sim.version;
+      this.lastView = performance.now();
+      this.listener.view(this.view());
+    } else {
+      this.sentVersion = -1;
+      this.lastView = 0;
+    }
     return r;
   }
 

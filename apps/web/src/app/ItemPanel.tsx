@@ -190,7 +190,6 @@ export function PlaceBar() {
   const item = useEditor((s) => s.item);
   const character = useEditor((s) => s.character);
   const hint = useEditor((s) => s.hint);
-  const run = useStore((s) => s.run);
   const finish = useEditor((s) => s.finish);
   const roomTpl = useEditor((s) => s.room);
   const finishMode = useEditor((s) => s.finishMode);
@@ -237,11 +236,7 @@ export function PlaceBar() {
           ))}
         </span>
       )}
-      {painting && (
-        <button className="btn" onClick={() => void run({ type: 'undo' }, 'Undone')}>
-          Undo
-        </button>
-      )}
+      {/* Undo is on the edit toolbar (top right of the map). */}
       <button className="btn" onClick={() => useEditor.getState().cancel()}>
         {painting ? 'Done' : 'Cancel'}
       </button>

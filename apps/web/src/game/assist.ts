@@ -58,6 +58,20 @@ export function roomRects(f: Facility, skip?: string): (TileRect & { id: string;
     .map((r) => ({ id: r.id, name: r.name, x0: r.bounds.x - 1, y0: r.bounds.y - 1, x1: r.bounds.x + r.bounds.w, y1: r.bounds.y + r.bounds.h }));
 }
 
+/**
+ * How close (in tiles) the finger must be to a line for it to pull. The finger's position is
+ * fractional (a tile's middle is a whole number), so on a tile grid the tile next to a line is
+ * 1 away and is never pulled onto it: every tile can be landed on, and the snap only settles a
+ * finger that is already on the border between two tiles.
+ */
+export const MAGNET = 0.6;
+
+/** A finger position in tiles, a tile's middle being a whole number (world pixels / tile size - 0.5). */
+export interface Finger {
+  x: number;
+  y: number;
+}
+
 /** The nearest candidate within reach, the exact one first; ties go to `prefer` when given. */
 function nearest(v: number, candidates: number[], reach = 1, prefer?: (c: number) => boolean): number | null {
   let best: number | null = null;
@@ -92,7 +106,7 @@ function existingGaps(rooms: TileRect[]): Set<number> {
  * A room being drawn from an anchor corner to the finger. The moving edges snap to other rooms'
  * walls (aligned or shared), or to an equal gap; the anchor snaps when it is pressed (`anchor`).
  */
-export function snapRoom(f: Facility, drag: TileRect, opts: { anchorOnly?: boolean } = {}): Snapped {
+export function snapRoom(f: Facility, drag: TileRect, opts: { anchorOnly?: boolean; at?: Finger } = {}): Snapped {
   const rooms = roomRects(f);
   const xs = rooms.flatMap((r) => [r.x0, r.x1]);
   const ys = rooms.flatMap((r) => [r.y0, r.y1]);
@@ -102,14 +116,17 @@ export function snapRoom(f: Facility, drag: TileRect, opts: { anchorOnly?: boole
   // The finger's corner (x1, y1) moves; the anchor (x0, y0) snaps once, when pressed.
   const keys: ['x0' | 'x1', 'y0' | 'y1'][] = opts.anchorOnly ? [['x0', 'y0']] : [['x1', 'y1']];
   const free = { x: true, y: true };
+  // Where the finger is between tiles (the moving corner, or the anchor when it is pressed).
+  const [kx0, ky0] = keys[0];
+  const at = opts.at ?? { x: drag[kx0], y: drag[ky0] };
   for (const [kx, ky] of keys) {
-    const sx = nearest(r[kx], xs);
+    const sx = nearest(at.x, xs, MAGNET);
     if (sx !== null) {
       snapped ||= sx !== drag[kx] || xs.includes(drag[kx]);
       r[kx] = sx;
       free.x = false;
     }
-    const sy = nearest(r[ky], ys);
+    const sy = nearest(at.y, ys, MAGNET);
     if (sy !== null) {
       snapped ||= sy !== drag[ky] || ys.includes(drag[ky]);
       r[ky] = sy;
@@ -122,20 +139,23 @@ export function snapRoom(f: Facility, drag: TileRect, opts: { anchorOnly?: boole
   if (!opts.anchorOnly && gapsUsed.size) {
     const towardRight = r.x1 >= r.x0;
     const towardDown = r.y1 >= r.y0;
+    // The gap as the finger has it (between tiles), so only a finger near an equal gap is pulled.
+    const pull = (g: number, exact: number) => {
+      const want = nearest(g, [...gapsUsed], MAGNET);
+      return want !== null && want !== exact && exact > 0 ? want : null;
+    };
     if (free.x) {
       for (const o of rooms) {
         if (!overlaps(n.y0, n.y1, o.y0, o.y1)) continue;
         if (towardRight && o.x0 > n.x1) {
-          const g = o.x0 - n.x1 - 1;
-          const want = nearest(g, [...gapsUsed]);
-          if (want !== null && want !== g && g > 0) {
+          const want = pull(o.x0 - at.x - 1, o.x0 - n.x1 - 1);
+          if (want !== null) {
             r.x1 = o.x0 - want - 1;
             snapped = true;
           }
         } else if (!towardRight && o.x1 < n.x0) {
-          const g = n.x0 - o.x1 - 1;
-          const want = nearest(g, [...gapsUsed]);
-          if (want !== null && want !== g && g > 0) {
+          const want = pull(at.x - o.x1 - 1, n.x0 - o.x1 - 1);
+          if (want !== null) {
             r.x1 = o.x1 + want + 1;
             snapped = true;
           }
@@ -146,16 +166,14 @@ export function snapRoom(f: Facility, drag: TileRect, opts: { anchorOnly?: boole
       for (const o of rooms) {
         if (!overlaps(n.x0, n.x1, o.x0, o.x1)) continue;
         if (towardDown && o.y0 > n.y1) {
-          const g = o.y0 - n.y1 - 1;
-          const want = nearest(g, [...gapsUsed]);
-          if (want !== null && want !== g && g > 0) {
+          const want = pull(o.y0 - at.y - 1, o.y0 - n.y1 - 1);
+          if (want !== null) {
             r.y1 = o.y0 - want - 1;
             snapped = true;
           }
         } else if (!towardDown && o.y1 < n.y0) {
-          const g = n.y0 - o.y1 - 1;
-          const want = nearest(g, [...gapsUsed]);
-          if (want !== null && want !== g && g > 0) {
+          const want = pull(at.y - o.y1 - 1, n.y0 - o.y1 - 1);
+          if (want !== null) {
             r.y1 = o.y1 + want + 1;
             snapped = true;
           }
@@ -206,9 +224,10 @@ export function roomGaps(n: TileRect, rooms: TileRect[], used = existingGaps(roo
 
 /**
  * A floor rectangle: its edges snap flush to the outside of room walls (a hallway along a room),
- * or to the inside (a room's whole floor). The finger's corner moves; the anchor snaps when pressed.
+ * or to the inside (a room's whole floor). The finger's corner moves. The pressed tile is where the
+ * floor starts (it is never moved: the tile shown under the finger is the tile laid).
  */
-export function snapFloor(f: Facility, drag: TileRect, opts: { anchorOnly?: boolean } = {}): Snapped {
+export function snapFloor(f: Facility, drag: TileRect, opts: { anchorOnly?: boolean; at?: Finger } = {}): Snapped {
   const rooms = roomRects(f);
   const guides: Guide[] = [];
   let snapped = false;
@@ -225,13 +244,15 @@ export function snapFloor(f: Facility, drag: TileRect, opts: { anchorOnly?: bool
     outside.add(o.x0 - 1).add(o.x1 + 1);
     outsideY.add(o.y0 - 1).add(o.y1 + 1);
   }
-  for (const [kx, ky] of keys) {
-    const sx = nearest(r[kx], xs, 1, (c) => outside.has(c));
+  const [kx0, ky0] = keys[0];
+  const at = opts.at ?? { x: drag[kx0], y: drag[ky0] };
+  for (const [kx, ky] of opts.anchorOnly ? [] : keys) {
+    const sx = nearest(at.x, xs, MAGNET, (c) => outside.has(c));
     if (sx !== null) {
       snapped ||= sx !== drag[kx] || xs.includes(drag[kx]);
       r[kx] = sx;
     }
-    const sy = nearest(r[ky], ys, 1, (c) => outsideY.has(c));
+    const sy = nearest(at.y, ys, MAGNET, (c) => outsideY.has(c));
     if (sy !== null) {
       snapped ||= sy !== drag[ky] || ys.includes(drag[ky]);
       r[ky] = sy;
@@ -263,7 +284,6 @@ export function snapPiece(f: Facility, piece: { x: number; y: number; w: number;
   // The finger's position may be between tiles (a drag): the piece goes to the nearest tile, and is
   // pulled onto a line only when the finger is close to it (MAGNET tiles), so every tile, including
   // the one right next to a piece or a wall, can still be reached.
-  const MAGNET = 0.6;
   const rx = Math.round(piece.x);
   const ry = Math.round(piece.y);
   const solid = f.objects.filter((o) => o.id !== ignore && !isFlatObject(o));
