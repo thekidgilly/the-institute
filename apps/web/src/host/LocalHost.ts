@@ -3,12 +3,14 @@ import { AIScheduler, KIMI, RelayAdapter, type FocusCheck, type UsageDelta } fro
 import { KIMI_RELAY_URL, OLD_WORLD_KEY, relayAvailable, relayHeaders, SAVED_AT_KEY, WORLD_KEY } from '../cloud/cloud';
 import { packWorld, unpackWorld } from '../store/packing';
 import {
-  createSeedWorld,
+  blankFacility,
+  createBlankWorld,
+  NEW_MAP_H,
+  NEW_MAP_W,
   searchIncidents,
   SPEED_MULTIPLIER,
   WORLD_SCHEMA_VERSION,
   type AIProvider,
-  type CharacterAppearance,
   type CommandResult,
   type DirectorCommand,
   type Incident,
@@ -17,7 +19,6 @@ import {
   type WorldView,
 } from '@institute/shared';
 import { Simulation, trimMapSnapshots } from '@institute/sim';
-import { ROBE_DEFAULT } from '../game/art/doctorRobe';
 import type { HostListener, SimulationHost } from './types';
 
 const TICK_MS = 100;
@@ -78,13 +79,13 @@ export class LocalHost implements SimulationHost {
 
   start(listener: HostListener): void {
     this.listener = listener;
-    const world = this.loadSaved() ?? createSeedWorld();
+    // A first start opens on one big black map with nobody on it.
+    const world = this.loadSaved() ?? createBlankWorld();
     // Older saves can hold many whole maps for undo: keep the last few (see trimMapSnapshots).
     trimMapSnapshots(world.directorLog);
+    this.cleanSlate(world);
     const local = new LocalBrain(world.settings.seed);
     this.useKimiByDefault(world);
-    this.everydayClothes(world);
-    this.doctorRobe(world);
     this.scheduler = new AIScheduler({
       adapters: { kimi: new RelayAdapter('kimi', KIMI_RELAY_URL, relayHeaders) },
       fallback: local,
@@ -101,6 +102,7 @@ export class LocalHost implements SimulationHost {
       brain,
       fallback: local,
       maxIncidents: 1500,
+      startWorld: createBlankWorld,
       onEvent: (e) => {
         if (e.type === 'incident') this.pending.push(e.incident);
         else if (e.type === 'speech') this.listener?.speech(e.characterId, e.text, e.source);
@@ -164,51 +166,29 @@ export class LocalHost implements SimulationHost {
   }
 
   /**
-   * Once per device: everyone moves into everyday clothes (the new mini sprites) and the Head
-   * Doctor into his hooded robe. Later changes in the character screen stick.
+   * Once per device (December 2026): the old cast and the Head Doctor leave for good (new character
+   * art is coming), with their memories and relationships, and a game still on the original built-in
+   * facility moves to a blank black map. Maps you made yourself stay as they are.
    */
-  /**
-   * The Head Doctor has one look, the hooded robe; only its colour changes. Every load keeps him in
-   * it (no other outfits, masks or uploaded sprites), and once per device his robe starts blue.
-   */
-  private doctorRobe(world: WorldState): void {
-    const KEY = 'institute.looks.doctor-robe.v1';
-    let first = false;
-    try {
-      first = !localStorage.getItem(KEY);
-      if (first) localStorage.setItem(KEY, '1');
-    } catch {
-      /* storage unavailable */
-    }
-    for (const c of world.characters) {
-      if (c.kind !== 'director') continue;
-      const { spriteUrl: _s, portraitUrl: _p, ...rest } = c.appearance;
-      void _s;
-      void _p;
-      c.appearance = { ...rest, clothing: 'robe', mask: 'none', clothingColor: first ? ROBE_DEFAULT : c.appearance.clothingColor };
-    }
-  }
-
-  private everydayClothes(world: WorldState): void {
-    const KEY = 'institute.looks.everyday.v2';
+  private cleanSlate(world: WorldState): void {
+    const KEY = 'institute.cleanSlate.v1';
     try {
       if (localStorage.getItem(KEY)) return;
-      const everyday: CharacterAppearance['clothing'][] = ['jacket', 'hoodie', 'casual', 'sweater'];
-      const colours = ['#4a4438', '#6a3a4a', '#3a5a6a', '#7a8a6a', '#4a5a6a', '#2a2e34'];
-      const uniform = new Set(['jumpsuit', 'gown', 'scrubs', 'security', 'uniform', 'lab-coat', 'overalls']);
-      // The Doctor's staff wear the orange hazmat suits, and the new staff join the facility.
-      for (const seed of createSeedWorld().characters) if (seed.kind === 'staff' && !world.characters.some((c) => c.id === seed.id)) world.characters.push(seed);
-      world.characters.forEach((c, i) => {
-        if (c.kind === 'staff') {
-          c.appearance = { ...c.appearance, clothing: 'hazmat', clothingColor: '#e8862a' };
-          return;
-        }
-        if (c.kind === 'director') {
-          c.appearance = { ...c.appearance, clothing: 'robe', clothingColor: ROBE_DEFAULT, mask: 'none', accessories: c.appearance.accessories.filter((x) => x !== 'glasses' && x !== 'badge') };
-        } else if (uniform.has(c.appearance.clothing)) {
-          c.appearance = { ...c.appearance, clothing: everyday[i % everyday.length], clothingColor: colours[i % colours.length] };
-        }
-      });
+      world.characters = [];
+      world.memories = [];
+      world.relationships = [];
+      world.activeEvents = [];
+      // Experiments were cast with them: stop any that are running and clear their casts.
+      world.experiments = world.experiments.map((e) => ({
+        ...e,
+        participants: [],
+        restore: undefined,
+        status: e.status === 'running' || e.status === 'paused' ? 'aborted' : e.status,
+      }));
+      if (world.facility.site !== 'open') {
+        world.facility = blankFacility(NEW_MAP_W, NEW_MAP_H, 'void');
+        world.directorLog = [];
+      }
       localStorage.setItem(KEY, '1');
     } catch {
       /* storage unavailable: try again next start */

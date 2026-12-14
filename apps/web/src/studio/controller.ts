@@ -8,7 +8,7 @@
  * on top, and that output canvas is what MediaRecorder encodes. The Head Doctor's streaming
  * camera is the exception: it is painted straight into the output canvas at full size.
  */
-import { areaAt, formatSimTime, HEAD_DOCTOR_ID, newId, siteOf } from '@institute/shared';
+import { areaAt, formatSimTime, newId, siteOf } from '@institute/shared';
 import { buildPresets, type CameraPreset } from '../game/camera/shots';
 import { getScene } from '../game/PhaserGame';
 import { useCamera } from '../store/camera';

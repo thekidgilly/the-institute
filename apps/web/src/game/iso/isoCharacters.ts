@@ -2,20 +2,17 @@
  * Character sprite sheets. Each frame is a 40x76 cell at the map's art density (32 px per tile,
  * shown at half size), feet on row 73.
  *
- * Everyone but the Head Doctor is built from the World Build character body (people.ts: layers in
- * the private art atlas): the house outfit of white tee, grey sweatpants and white shoes, or the
- * orange hazmat suit. Builds without the atlas fall back to the painted figures (tall.ts). The
- * Head Doctor wears his hooded robe sheet (doctorRobe.ts).
+ * Characters are built from the World Build character body (people.ts: layers in the private art
+ * atlas). Builds without the atlas fall back to the painted figures (tall.ts). This is the place new
+ * character art plugs in.
  *
  * Sheet: rows = facings (down, left, right, up); columns = stand, step A, step B, breathe, sit,
  * lie (the classic six, which custom sprites use too), then walk 0-5 and idle 0-3. "down" is the
  * front, "right" a true profile ("left" mirrors it), "up" the back.
  */
 import type { CharacterAppearance, CharacterKind, Facing } from '@institute/shared';
-import { robePalette, robeSheetGrid, ROBE_SHEET_H, ROBE_SHEET_W } from '../art/doctorRobe';
 import { tallFigure } from './tall';
 import { hasPeople, peopleSource, SRC } from './people';
-import { sprite } from '../licensed';
 import { hexToRgb, shade } from '../art/palette';
 import { PixelBuffer, rgb, type RGB } from '../art/pixelBuffer';
 
@@ -31,7 +28,7 @@ export const POSE = { stand: 0, stepA: 1, stepB: 2, breathe: 3, sit: 4, lie: 5 }
 export const WALK = [6, 7, 8, 9, 10, 11];
 export const IDLE = [12, 13, 14, 15];
 export const ISO_FRAMES = 16;
-/** Sheets in the classic layout (custom sprites, the robe) have only the first six columns. */
+/** Sheets in the classic layout (custom sprites) have only the first six columns. */
 export const LEGACY_FRAMES = 6;
 
 const CX = 20;
@@ -170,7 +167,7 @@ export function kitOf(a: CharacterAppearance): Kit {
       coat = null;
       break;
     case 'robe':
-      // The Head Doctor's ceremonial robe: long, hooded, gold trim.
+      // A long hooded robe.
       coat = c;
       top = c;
       pants = a.pantsColor ?? dark(c, -0.3);
@@ -247,23 +244,6 @@ function blit(dst: PixelBuffer, src: Cell, dx: number, dy: number, mirror: boole
 
 const sheetCache = new Map<string, HTMLCanvasElement>();
 
-/** The Head Doctor's robe sheet, recoloured to his robe colour. */
-function robeSheetCanvas(color: string | undefined): HTMLCanvasElement {
-  const pal = robePalette(color);
-  const grid = robeSheetGrid();
-  const buf = new PixelBuffer(ROBE_SHEET_W, ROBE_SHEET_H);
-  for (let y = 0; y < grid.length; y++)
-    for (let x = 0; x < grid[y].length; x++) {
-      const k = grid[y][x];
-      if (k !== '.') buf.set(x, y, pal[k]);
-    }
-  const c = document.createElement('canvas');
-  c.width = buf.w;
-  c.height = buf.h;
-  buf.flush(c.getContext('2d')!);
-  return c;
-}
-
 function newSheet(): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas');
   c.width = CW * ISO_FRAMES;
@@ -274,7 +254,7 @@ function newSheet(): [HTMLCanvasElement, CanvasRenderingContext2D] {
 }
 
 /**
- * A sheet in the classic six-column layout (custom sprites, the robe), widened to the full layout:
+ * A sheet in the classic six-column layout (custom sprites), widened to the full layout:
  * the walk cycle steps A, A, stand, B, B, stand and the idle breath stand, stand, breathe, breathe.
  */
 export function expandLegacy(src: CanvasImageSource, w: number, h: number): HTMLCanvasElement {
@@ -352,14 +332,6 @@ export function drawIsoCharacterSheet(a: CharacterAppearance, kind: CharacterKin
     if (sheetCache.size > 120) sheetCache.delete(sheetCache.keys().next().value!);
     return c;
   };
-  if (kind === 'director') {
-    // The Head Doctor: lab coat, 3D glasses, on his hoverboard (chr_doctor in the art atlas).
-    const doc = sprite('chr_doctor');
-    if (doc) return keep(peopleSheet(doc));
-    // Builds without the art: the hooded robe (only its colour changes).
-    const r = robeSheetCanvas(a.clothingColor);
-    return keep(expandLegacy(r, r.width, r.height));
-  }
   const fem = bodyFrame(a) === 'feminine';
   const people = peopleSource(a, kind, fem);
   if (people) return keep(peopleSheet(people));

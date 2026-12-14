@@ -5,7 +5,7 @@
  *   chr_body_<m|f>_<skin>   the body in the house outfit: white tee, grey sweatpants, white shoes
  *   chr_fh_<style>          facial hair (men), in marker greys
  *   chr_hair_<style>        hair and eyebrows, in marker greys
- *   chr_hazmat              the Head Doctor's orange hazmat staff
+ *   chr_hazmat              an orange hazmat suit
  *
  * The marker greys (60, 110, 170, 230) are swapped for the character's hair colour here.
  * Source sheets: rows = front, profile (facing right), back; columns = idle 0-3, walk 0-5, sit.

@@ -23,6 +23,8 @@ Experimental Lab Equipment Set A adds 18 individually placeable props under Tech
   fresh folder, verify every file against `bundle.json`, are kept only after `started()` and repair themselves if
   files are missing. `latest.json` has `url` (a small core zip for apps up to 1.0.51) and `full`. Never clear
   update folders while a download is being written. That is what left the app stuck on the boot screen after 1.0.51.
+- The app starts on a blank black map (`createBlankWorld`); there are no built-in maps or characters. New
+  character art will plug into `apps/web/src/game/iso/isoCharacters.ts` / `people.ts`.
 - The game is saved on the device packed (`institute.world.v2`, see `apps/web/src/store/packing.ts`). The Director
   log keeps whole maps for undo only for the last six map swaps (`trimMapSnapshots`). Keep the save well under the
   phone's roughly 5 MB limit.

@@ -7,7 +7,7 @@ import type { CatalogItem } from '../editor/catalog';
  */
 import Phaser from 'phaser';
 import { finishPx } from './front/finishes';
-import { applyFacilityEdit, isFlatObject, placementProblem, TILE, type Facility, type FacilityEdit, type FacilityObject, type FacilityObjectType } from '@institute/shared';
+import { applyFacilityEdit, isFlatObject, isVoidTile, placementProblem, TILE, type Facility, type FacilityEdit, type FacilityObject, type FacilityObjectType } from '@institute/shared';
 import { useEditor } from '../store/editor';
 import { useStore } from '../store/store';
 import { T } from './front/front';
@@ -142,7 +142,7 @@ export class MapEditor {
     const st = useEditor.getState();
     const tx = Math.floor(wx / T);
     const ty = Math.floor(wy / T);
-    if (st.tool === 'wall' || st.tool === 'floor') {
+    if (st.tool === 'wall' || st.tool === 'floor' || st.tool === 'erase') {
       this.startStroke(tx, ty, wx, wy);
       this.paint(tx, ty, st.tool);
       return true;
@@ -179,7 +179,7 @@ export class MapEditor {
     const ty = Math.floor(wy / T);
     this.last = { x: tx, y: ty };
     const st = useEditor.getState();
-    if (this.painting && (st.tool === 'wall' || st.tool === 'floor' || st.tool === 'finish')) {
+    if (this.painting && (st.tool === 'wall' || st.tool === 'floor' || st.tool === 'finish' || st.tool === 'erase')) {
       this.strokeMove(tx, ty, wx, wy);
       return true;
     }
@@ -355,20 +355,19 @@ export class MapEditor {
       tick(30);
       return;
     }
-    const before = new Set(f.rooms.map((r) => r.id));
-    const r = await useStore.getState().run({ type: 'editFacility', edit: { op: 'buildRoom', template: st.room.id, ...rect, manualWalls: true, furnish: false, finish: st.room.finish } });
-    if (!r.ok) return;
+    await this.sendRoom(rect, st.room.id, st.room.finish);
+  }
+
+  /**
+   * A room from an outline: finished walls all round and the room's default floor inside (no door:
+   * add one from Doors & windows). The tool stays ready, so the next drag draws the next room.
+   */
+  private async sendRoom(rect: { x: number; y: number; w: number; h: number }, template = 'empty', finish?: string): Promise<boolean> {
+    const r = await useStore.getState().run({ type: 'editFacility', edit: { op: 'buildRoom', template, ...rect, manualWalls: true, furnish: false, finish } });
+    if (!r.ok) return false;
     tick(18);
-    useEditor.getState().cancel();
-    // Open the new room's sheet once the map shows it.
-    const open = (tries: number) => {
-      const room = useStore.getState().world?.facility.rooms.find((x) => !before.has(x.id));
-      if (room) {
-        useStore.getState().select({ kind: 'room', id: room.id });
-        (this.host.scene as unknown as { focusRoom?: (id: string) => void }).focusRoom?.(room.id);
-      } else if (tries > 0) setTimeout(() => open(tries - 1), 120);
-    };
-    open(15);
+    useEditor.getState().setHint('');
+    return true;
   }
 
   /** Add a door where the wall was tapped; when moving one, then take the old one out. */
@@ -469,7 +468,7 @@ export class MapEditor {
       const x = Math.round(from.x + ((tx - from.x) * i) / n);
       const y = Math.round(from.y + ((ty - from.y) * i) / n);
       if (st.tool === 'finish') this.lay(x, y);
-      else if (st.tool === 'wall' || st.tool === 'floor') this.paint(x, y, st.tool);
+      else if (st.tool === 'wall' || st.tool === 'floor' || st.tool === 'erase') this.paint(x, y, st.tool);
     }
     this.strokeAt = { x: tx, y: ty };
   }
@@ -510,7 +509,25 @@ export class MapEditor {
     this.stroke = [];
     if (!cells.length) return;
     if (st.tool === 'finish' && st.finish) void this.send({ op: 'paintFloor', cells: cells.map((c) => ({ ...c, finish: st.finish!.id })) });
-    else if (st.tool === 'wall' || st.tool === 'floor') void this.send({ op: 'setTiles', cells, tile: st.tool });
+    else if (st.tool === 'wall' && this.rect) {
+      // A wall outline (hold, then drag) becomes a finished room, like the Room tool; too small or
+      // in the way of something, it stays a plain wall outline.
+      const r = this.rect;
+      const rect = { x: Math.min(r.x0, r.x1), y: Math.min(r.y0, r.y1), w: Math.abs(r.x1 - r.x0) + 1, h: Math.abs(r.y1 - r.y0) + 1 };
+      const f = this.host.facility();
+      let ok = !!f && rect.w >= 3 && rect.h >= 3;
+      if (ok) {
+        try {
+          applyFacilityEdit(f!, { op: 'buildRoom', template: 'empty', ...rect, manualWalls: true, furnish: false });
+        } catch {
+          ok = false;
+        }
+      }
+      if (ok) void this.sendRoom(rect);
+      else void this.send({ op: 'setTiles', cells, tile: 'wall' });
+    } else if (st.tool === 'erase') {
+      void this.send({ op: 'erase', cells }).then((ok) => ok && tick(12));
+    } else if (st.tool === 'wall' || st.tool === 'floor') void this.send({ op: 'setTiles', cells, tile: st.tool });
   }
 
   /** "Apply to entire room": the chosen floor over the whole room of the last tile laid. */
@@ -526,7 +543,7 @@ export class MapEditor {
     void this.send({ op: 'paintFloor', cells }, false);
   }
 
-  private paint(tx: number, ty: number, tool: 'wall' | 'floor'): void {
+  private paint(tx: number, ty: number, tool: 'wall' | 'floor' | 'erase'): void {
     const k = `${tx},${ty}`;
     if (this.painted.has(k)) return;
     this.painted.add(k);
@@ -580,6 +597,12 @@ export class MapEditor {
     } else if (st.tool === 'floor') {
       g.fillStyle(0x7ef0ff, 0.28 * pulse);
       for (const c of this.stroke) g.fillRect(c.x * T, c.y * T, T, T);
+    } else if (st.tool === 'erase') {
+      // What the eraser will take: blacked out, edged in red.
+      g.fillStyle(0x050607, 0.86);
+      for (const c of this.stroke) g.fillRect(c.x * T, c.y * T, T, T);
+      g.lineStyle(1, 0xff6a5a, 0.55 * pulse);
+      for (const c of this.stroke) g.strokeRect(c.x * T + 0.5, c.y * T + 0.5, T - 1, T - 1);
     }
   }
 
@@ -738,13 +761,13 @@ export class MapEditor {
     this.drawStroke(g);
     if (st.tool === 'room' && st.room) this.drawRoomGhost(f, g);
     else this.roomLabel?.setVisible(false);
-    if (st.tool === 'wall' || st.tool === 'floor') {
+    if (st.tool === 'wall' || st.tool === 'floor' || st.tool === 'erase') {
       const fl = f.floors[0];
       const t = this.last;
       if (t.x >= 0 && t.y >= 0 && t.x < fl.width && t.y < fl.height) {
         const code = fl.tiles[t.y * fl.width + t.x];
-        const can = st.tool === 'wall' ? code === TILE.FLOOR || code === TILE.HALL : code === TILE.WALL;
-        g.lineStyle(1, can ? OK : 0x8a8a94, 1).strokeRect(t.x * T + 0.5, t.y * T + 0.5, T - 1, T - 1);
+        const can = st.tool === 'erase' ? !isVoidTile(f, fl, t.y * fl.width + t.x) : st.tool === 'wall' ? code === TILE.FLOOR || code === TILE.HALL : code === TILE.WALL;
+        g.lineStyle(1, can ? (st.tool === 'erase' ? 0xff6a5a : OK) : 0x8a8a94, 1).strokeRect(t.x * T + 0.5, t.y * T + 0.5, T - 1, T - 1);
       }
     }
   }

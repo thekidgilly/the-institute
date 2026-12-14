@@ -4,7 +4,7 @@
  */
 import { LocalBrain } from '@institute/ai';
 import {
-  createSeedWorld,
+  createBlankWorld,
   SPEED_MULTIPLIER,
   type AIProvider,
   type CommandResult,
@@ -48,11 +48,11 @@ export class SimHost {
     try {
       world = repo.load();
     } catch (err) {
-      log(`Could not load saved world (${(err as Error).message}); starting from the demonstration state.`);
+      log(`Could not load saved world (${(err as Error).message}); starting on a blank map.`);
     }
     if (!world) {
-      world = createSeedWorld();
-      log('No saved world found: created the demonstration facility.');
+      world = createBlankWorld();
+      log('No saved world found: started on a blank map.');
     } else log(`Loaded saved world (${world.characters.length} characters, ${world.incidents.length} incidents).`);
     const local = new LocalBrain(world.settings.seed);
     const usage = (u: UsageDelta) => this.recordUsage(u);
@@ -62,6 +62,7 @@ export class SimHost {
       brain: this.scheduler ?? local,
       onEvent: (e) => this.onSimEvent(e),
       maxIncidents: 3000,
+      startWorld: createBlankWorld,
     });
     this.save(true);
   }

@@ -5,7 +5,6 @@
 import {
   AUTONOMY_MODES,
   clamp,
-  createSeedWorld,
   deepClone,
   displayName,
   FLOOR_ID,
@@ -149,9 +148,9 @@ function handle(sim: Simulation, cmd: DirectorCommand): Outcome {
     }
     case 'resetSimulation': {
       if (cmd.confirm !== true) fail('Reset needs confirmation');
-      sim.load(createSeedWorld(w.settings.seed));
+      sim.load(sim.freshWorld());
       sim.emit({ type: 'reset' });
-      return { summary: 'Simulation reset to the demonstration state' };
+      return { summary: 'Started over' };
     }
     case 'setFacilityFrozen': {
       if (cmd.frozen === w.settings.facilityFrozen) return { summary: cmd.frozen ? 'Facility already frozen' : 'Facility not frozen', quiet: true };

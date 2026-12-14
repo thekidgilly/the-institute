@@ -195,7 +195,7 @@ export function PlaceBar() {
   const roomTpl = useEditor((s) => s.room);
   if (tool === 'select') return null;
   const what = roomTpl
-    ? 'Drag corner to corner to outline the walls'
+    ? 'Room · drag corner to corner'
     : character
     ? `Tap a room to bring in ${character.name}`
     : item
@@ -208,9 +208,12 @@ export function PlaceBar() {
           : tool === 'door-move'
             ? 'Tap a wall to move the door'
             : tool === 'wall'
-          ? 'Walls · hold and drag for an outline'
-          : 'Open walls';
-  const painting = tool === 'wall' || tool === 'floor' || tool === 'finish';
+          ? 'Wall · drag to draw'
+          : tool === 'erase'
+            ? 'Eraser · tap or drag over walls and floors'
+            : 'Remove wall · drag over walls';
+  // Drawing tools stay ready for the next stroke or room: Undo, and Done to finish.
+  const painting = tool === 'wall' || tool === 'floor' || tool === 'finish' || tool === 'erase' || !!roomTpl;
   return (
     <div className="place-bar">
       <span className="grow">

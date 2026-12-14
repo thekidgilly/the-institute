@@ -3,7 +3,7 @@
  * link get the map live (world when it changes, positions several times a second), walk their own
  * character, and chat. The link works until "Stop sharing".
  */
-import { CHARACTER_PRESETS, newId, type WorldView } from '@institute/shared';
+import { newId, type WorldView } from '@institute/shared';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { frameBus, useStore } from '../store/store';
 import { addChat, useShare, type Guest } from './store';
@@ -111,7 +111,6 @@ async function join(c: RealtimeChannel, p: { gid: string; name: string; preset: 
     send(c, 'joined', { to: gid, charId: have.charId });
     return;
   }
-  const preset = CHARACTER_PRESETS.find((x) => x.id === p.preset) ?? CHARACTER_PRESETS[0];
   const st = useStore.getState();
   const rooms = st.world?.facility.rooms ?? [];
   const room = rooms.find((r) => !r.outdoor) ?? rooms[0];
@@ -120,7 +119,8 @@ async function join(c: RealtimeChannel, p: { gid: string; name: string; preset: 
     type: 'createCharacter',
     id: charId,
     roomId: room?.id,
-    draft: { ...preset.draft, kind: 'subject', firstName: name, lastName: 'Guest', title: undefined, occupation: 'Guest', autonomy: 'controlled' },
+    // No looks to choose from until the new character art arrives: the default figure.
+    draft: { kind: 'subject', firstName: name, lastName: 'Guest', occupation: 'Guest', autonomy: 'controlled' },
   });
   if (!r.ok) {
     send(c, 'joined', { to: gid, error: r.error ?? 'Could not add your character' });

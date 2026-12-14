@@ -45,6 +45,11 @@ describe('facility scene', () => {
     const { FacilityScene } = await import('../src/game/FacilityScene');
     const { LocalHost } = await import('../src/host/LocalHost');
     const { connectHost, useStore } = await import('../src/store/store');
+    // The demonstration world (a fresh app starts on a blank map with nobody on it).
+    const { createSeedWorld } = await import('@institute/shared');
+    const { packWorld } = await import('../src/store/packing');
+    localStorage.setItem('institute.world.v2', JSON.stringify(packWorld(createSeedWorld())));
+    localStorage.setItem('institute.cleanSlate.v1', '1');
     connectHost(new LocalHost());
     await new Promise((r) => setTimeout(r, 200));
     expect(useStore.getState().world).toBeTruthy();

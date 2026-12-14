@@ -1,10 +1,9 @@
 /**
- * Meeting rooms: the guest's join screen (a one-time guest: a name and a ready-made look), and the
- * room's community chat (host and guests). Only the host can talk on the microphone.
+ * Meeting rooms: the guest's join screen (a one-time guest: just a name for now; character looks
+ * return with the new character art), and the room's community chat (host and guests). Only the
+ * host can talk on the microphone.
  */
-import { CHARACTER_PRESETS } from '@institute/shared';
 import { useEffect, useRef, useState } from 'react';
-import { characterPreview } from '../game/iso/isoCharacters';
 import { guestChat } from '../share/GuestHost';
 import { hostChat, toggleMic } from '../share/host';
 import { useShare } from '../share/store';
@@ -14,8 +13,7 @@ import { BRAND } from '../brand/assets';
 
 export function GuestJoin({ onJoin }: { onJoin: (name: string, preset: string) => void }) {
   const [name, setName] = useState('');
-  const [preset, setPreset] = useState(CHARACTER_PRESETS[0]?.id ?? '');
-  const ok = name.trim().length > 0 && !!preset;
+  const ok = name.trim().length > 0;
   return (
     <div className="guest-join">
       <div className="gj-card">
@@ -26,16 +24,7 @@ export function GuestJoin({ onJoin }: { onJoin: (name: string, preset: string) =
           <span>Your name</span>
           <input className="text" value={name} maxLength={24} placeholder="What should people call you?" onChange={(e) => setName(e.target.value)} />
         </label>
-        <div className="small muted">Pick your character</div>
-        <div className="look-gallery gj-gallery">
-          {CHARACTER_PRESETS.map((p) => (
-            <button key={p.id} className={preset === p.id ? 'on' : ''} onClick={() => setPreset(p.id)} title={p.label}>
-              <img src={characterPreview(p.draft.appearance!, p.draft.kind ?? 'subject', 'down', 0, 2)} alt="" />
-              <span className="name">{p.label}</span>
-            </button>
-          ))}
-        </div>
-        <button className="btn primary gj-go" disabled={!ok} onClick={() => onJoin(name.trim(), preset)}>
+        <button className="btn primary gj-go" disabled={!ok} onClick={() => onJoin(name.trim(), '')}>
           Join the room
         </button>
       </div>

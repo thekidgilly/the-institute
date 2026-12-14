@@ -60,4 +60,41 @@ describe('saved game on this device', () => {
     expect(h.sim.world.facility.floors[0].width).toBe(NEW_MAP_W);
     h.stop();
   });
+
+  it('starts a fresh app on one big black map with nobody and nothing on it', () => {
+    localStorage.clear();
+    const h = new LocalHost();
+    h.start(quiet);
+    const f = h.sim.world.facility;
+    expect([f.site, f.ground, f.floors[0].width, f.floors[0].height]).toEqual(['open', 'void', NEW_MAP_W, NEW_MAP_H]);
+    expect(f.objects).toHaveLength(0);
+    expect(h.sim.world.characters).toHaveLength(0);
+    // Starting over gives the same blank map, never the old built-in facility.
+    expect(h.sim.apply({ type: 'resetSimulation', confirm: true }).ok).toBe(true);
+    expect(h.sim.world.facility.site).toBe('open');
+    expect(h.sim.world.characters).toHaveLength(0);
+    h.stop();
+  });
+
+  it('clears the old cast and the Head Doctor once, and moves a game on the built-in facility to a black map', () => {
+    localStorage.clear();
+    localStorage.setItem('institute.world.v2', JSON.stringify(packWorld(createSeedWorld())));
+    const h = new LocalHost();
+    h.start(quiet);
+    expect(h.sim.world.characters).toHaveLength(0);
+    expect(h.sim.world.memories).toHaveLength(0);
+    expect(h.sim.world.facility.site).toBe('open');
+    expect(localStorage.getItem('institute.cleanSlate.v1')).toBe('1');
+    h.stop();
+    // A map of your own stays; only the people go.
+    localStorage.clear();
+    const mine = bigMapWorld();
+    const rooms = mine.facility.rooms.map((r) => r.name);
+    localStorage.setItem('institute.world.v2', JSON.stringify(packWorld({ ...mine, characters: createSeedWorld().characters })));
+    const k = new LocalHost();
+    k.start(quiet);
+    expect(k.sim.world.characters).toHaveLength(0);
+    expect(k.sim.world.facility.rooms.map((r) => r.name)).toEqual(rooms);
+    k.stop();
+  });
 });

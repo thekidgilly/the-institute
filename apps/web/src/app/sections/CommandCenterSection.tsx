@@ -1,28 +1,25 @@
 /**
- * Command Center: the Head Doctor's god-mode menu. One place to watch (cameras), read the record
- * (log), recolour and direct the Doctor himself, and pull the facility's levers (time, freeze, AI,
- * assemblies, alarms and other events). The Overview tab sums it all up at a glance.
+ * Command Center: the Director's god-mode menu. One place to watch (cameras), read the record
+ * (log) and pull the facility's levers (time, freeze, AI, assemblies, alarms and other events).
+ * The Overview tab sums it all up at a glance.
  */
 import { displayName, formatSimTime, type Character, type Emotion } from '@institute/shared';
 import { focusMap } from '../../game/PhaserGame';
 import { useCommand, type CommandTab } from '../../store/command';
 import { useStore } from '../../store/store';
 import { Portrait, SectionTitle } from '../components/ui';
-import { RobeColor } from '../RobeColor';
-import { openEditor } from './CharactersSection';
 import { FacilityControls } from './DirectorSection';
 import { LogSection } from './LogSection';
 import { StudioSection } from './StudioSection';
 
 const TABS: { id: CommandTab; label: string }[] = [
   { id: 'overview', label: 'Overview' },
-  { id: 'doctor', label: 'The Doctor' },
   { id: 'cameras', label: 'Cameras' },
   { id: 'log', label: 'Log' },
   { id: 'controls', label: 'Controls' },
 ];
 
-/** Moods worth the Doctor's attention. */
+/** Moods worth the Director's attention. */
 const TROUBLED: Emotion[] = ['afraid', 'anxious', 'irritated', 'suspicious', 'lonely'];
 
 export function CommandCenterSection() {
@@ -38,7 +35,6 @@ export function CommandCenterSection() {
         ))}
       </div>
       {tab === 'overview' && <Overview />}
-      {tab === 'doctor' && <Doctor />}
       {tab === 'cameras' && <StudioSection />}
       {tab === 'log' && <LogSection />}
       {tab === 'controls' && <FacilityControls />}
@@ -64,7 +60,6 @@ function Overview() {
   const today = Math.floor(world.clock.simMinutes / 1440);
   const todays = incidents.filter((i) => Math.floor(i.simTime / 1440) === today);
   const troubled = people.filter((c) => c.kind !== 'director' && TROUBLED.includes(c.emotion.mood)).slice(0, 5);
-  const head = people.find((c) => c.kind === 'director');
   return (
     <>
       <div className="cc-tiles">
@@ -159,54 +154,7 @@ function Overview() {
         <button className="btn" onClick={() => setTab('cameras')}>
           Watch the cameras
         </button>
-        {head && (
-          <button className="btn" onClick={() => setTab('doctor')}>
-            The Doctor
-          </button>
-        )}
       </div>
-    </>
-  );
-}
-
-function Doctor() {
-  const world = useStore((s) => s.world);
-  const run = useStore((s) => s.run);
-  if (!world) return null;
-  const head = world.characters.find((c) => c.kind === 'director' && c.status === 'active');
-  if (!head) return <p className="muted">The Head Doctor is not in the facility.</p>;
-  const a = head.appearance;
-  const dress = (look: Partial<typeof a>, label: string) => run({ type: 'updateCharacter', id: head.id, patch: { appearance: { ...a, ...look } } }, label);
-  const controlled = head.autonomy === 'controlled';
-  return (
-    <>
-      <div className="head-card">
-        <Portrait c={head} large />
-        <div className="grow">
-          <div className="small mono muted">HEAD DOCTOR · {head.subjectNumber}</div>
-          <b>{displayName(head)}</b>
-          <div className="small muted bio">{head.activity?.label ?? 'Deciding what to do'}</div>
-          <div className="btn-row">
-            <button className="btn" onClick={() => goTo(head)}>
-              Find him
-            </button>
-            <button className="btn" onClick={() => openEditor(head.id)}>
-              Name &amp; bio
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <SectionTitle>Robe colour</SectionTitle>
-      <RobeColor value={a.clothingColor} onPick={(color) => void dress({ clothingColor: color }, 'The Doctor changes the colour of his robe')} />
-
-      <SectionTitle>Direct him</SectionTitle>
-      <div className="btn-row">
-        <button className={`btn ${controlled ? 'on' : ''}`} onClick={() => run({ type: 'setAutonomy', id: head.id, mode: controlled ? 'autonomous' : 'controlled' })}>
-          {controlled ? 'Let him act on his own' : 'Take control of him'}
-        </button>
-      </div>
-      <p className="small muted">{controlled ? 'He waits for your orders: tap a room or a person on the map to send him there.' : 'He runs the facility on his own until you take control.'}</p>
     </>
   );
 }

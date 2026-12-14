@@ -794,3 +794,24 @@ html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%
 .switch span { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #c9ced6; transition: transform 0.15s, background 0.15s; }
 .switch.on { background: #3a7a5a; border-color: #5fd6a0; }
 .switch.on span { transform: translateX(16px); background: #fff; }
+
+/* Library → Packs: a card per asset pack; tapping one opens its pieces. */
+.pack-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.pack-card { display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 8px; text-align: left; background: #101410; border: 1px solid var(--line-2); color: var(--text); cursor: pointer; min-width: 0; }
+.pack-card:hover, .pack-card:focus-visible { border-color: var(--amber-2); }
+.pack-art { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; aspect-ratio: 16 / 11; background: #0a0d0a; padding: 4px; margin-bottom: 4px; }
+.pack-art img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; min-width: 0; min-height: 0; }
+.pack-name { font-size: 12.5px; font-weight: 600; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.pack-count { font-size: 11px; color: var(--muted); font-family: var(--font-mono); }
+.pack-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; padding: 6px 0; position: sticky; top: 0; z-index: 2; background: var(--panel, #121510); }
+.pack-head b { font-size: 13px; }
+
+/* Library → Walls: three tool cards (Room, Wall, Remove wall). */
+.wall-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
+.wall-tool { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 10px 6px 9px; background: #101410; border: 1px solid var(--line-2); color: var(--text); cursor: pointer; min-width: 0; }
+.wall-tool.main { border-color: #4a6a7a; box-shadow: inset 0 0 0 1px rgba(126, 240, 255, 0.12); }
+.wall-tool:hover, .wall-tool:focus-visible { border-color: var(--amber-2); }
+.wall-ico svg { width: 48px; height: 48px; display: block; }
+.wall-name { font-size: 13px; font-weight: 600; }
+.wall-how { font-size: 10.5px; color: var(--muted); text-align: center; line-height: 1.25; }
+.lib-item .lib-ico svg { width: 64px; height: 64px; display: block; }

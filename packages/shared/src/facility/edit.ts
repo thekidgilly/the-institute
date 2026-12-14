@@ -61,7 +61,11 @@ export type FacilityEdit =
   | { op: 'removeRoom'; id: ID }
   /** Change a piece's settings (a special effect's timing, its label). */
   | { op: 'setObject'; id: ID; patch: { fx?: FxSettings | null; label?: string | null } }
-  | { op: 'setAmbient'; ambient: 'day' | 'dusk' | 'night' | null };
+  | { op: 'setAmbient'; ambient: 'day' | 'dusk' | 'night' | null }
+  /** Eraser: walls, floors and doors back to bare ground (black on a black map) as one undo step. */
+  | { op: 'erase'; cells: { x: number; y: number }[] }
+  /** Undo of an erase: the tiles as they were, and any rooms and doors it took away. */
+  | { op: 'unerase'; cells: { x: number; y: number; tile: number; area: string; finish: string }[]; rooms: Room[]; doors: Door[] };
 
 export interface EditResult {
   facility: Facility;
@@ -380,6 +384,68 @@ export function applyFacilityEdit(facility: Facility, e: FacilityEdit): EditResu
       return buildRoom(facility, e, fail);
     case 'removeRoom':
       return removeRoom(facility, e.id, fail);
+    case 'erase': {
+      if (facility.site !== 'open') fail('The eraser works on maps you build');
+      const W = floor.width;
+      const H = floor.height;
+      const want = new Set<number>();
+      for (const c of e.cells) if (Number.isInteger(c.x) && Number.isInteger(c.y) && c.x >= 0 && c.y >= 0 && c.x < W && c.y < H) want.add(c.y * W + c.x);
+      // A door goes as a whole.
+      const doorsOut = facility.doors.filter((d) => d.tiles.some((t) => want.has(t.y * W + t.x)));
+      for (const d of doorsOut) for (const t of d.tiles) want.add(t.y * W + t.x);
+      const tiles = [...floor.tiles];
+      const areas = [...floor.areas];
+      const fin = floor.finish ? [...floor.finish] : new Array<string>(W * H).fill('');
+      const before: { x: number; y: number; tile: number; area: string; finish: string }[] = [];
+      for (const i of want) {
+        const bare = tiles[i] === TILE.FLOOR && areas[i] === OPEN_GROUND && (fin[i] === '' || (fin[i] === 'void' && facility.ground === 'void'));
+        if (bare) continue;
+        before.push({ x: i % W, y: Math.floor(i / W), tile: tiles[i], area: areas[i], finish: fin[i] ?? '' });
+        tiles[i] = TILE.FLOOR;
+        areas[i] = OPEN_GROUND;
+        fin[i] = '';
+      }
+      if (!before.length) fail('Nothing to erase there');
+      // Rooms with nothing left of them go too.
+      const left = new Set(areas);
+      const roomsOut = facility.rooms.filter((r) => r.id !== OPEN_GROUND && !r.outdoor && !left.has(r.id) && before.some((b) => b.area === r.id));
+      const gone = new Set(roomsOut.map((r) => r.id));
+      return {
+        facility: {
+          ...next(facility.objects, { ...floor, tiles, areas, finish: fin }),
+          rooms: facility.rooms.filter((r) => !gone.has(r.id)),
+          doors: facility.doors.filter((d) => !doorsOut.includes(d)),
+        },
+        inverse: { op: 'unerase', cells: before, rooms: roomsOut, doors: doorsOut },
+        summary: `Erased ${before.length} tile${before.length === 1 ? '' : 's'}`,
+        tiles: before.map((b) => ({ x: b.x, y: b.y })),
+      };
+    }
+    case 'unerase': {
+      const W = floor.width;
+      const tiles = [...floor.tiles];
+      const areas = [...floor.areas];
+      const fin = floor.finish ? [...floor.finish] : new Array<string>(W * floor.height).fill('');
+      for (const c of e.cells) {
+        const i = c.y * W + c.x;
+        if (i < 0 || i >= tiles.length) continue;
+        tiles[i] = c.tile;
+        areas[i] = c.area;
+        fin[i] = c.finish;
+      }
+      const have = new Set(facility.rooms.map((r) => r.id));
+      const haveDoor = new Set(facility.doors.map((d) => d.id));
+      return {
+        facility: {
+          ...next(facility.objects, { ...floor, tiles, areas, finish: fin }),
+          rooms: [...facility.rooms, ...e.rooms.filter((r) => !have.has(r.id))],
+          doors: [...facility.doors, ...e.doors.filter((d) => !haveDoor.has(d.id))],
+        },
+        inverse: { op: 'erase', cells: e.cells.map((c) => ({ x: c.x, y: c.y })) },
+        summary: 'Put back what was erased',
+        tiles: [],
+      };
+    }
     case 'setObject': {
       const o = facility.objects.find((x) => x.id === e.id) ?? fail('No such piece');
       const next = { ...o };
@@ -615,7 +681,8 @@ function buildRoom(facility: Facility, e: Extract<FacilityEdit, { op: 'buildRoom
       if (edge && floor.tiles[i] === TILE.DOOR) continue; // keep a neighbour's door
       tiles[i] = edge ? TILE.WALL : TILE.FLOOR;
       areas[i] = edge ? '' : id;
-      fin[i] = e.manualWalls ? fin[i] : edge ? '' : (e.finish ?? tpl.finish ?? '');
+      // Inside: the chosen floor, or the room's default floor (change it later from Flooring).
+      fin[i] = edge ? '' : (e.finish ?? tpl.finish ?? '');
     }
   // Neighbours' doors in the new walls now lead into this room instead of outside.
   const doors = facility.doors.map((d) =>

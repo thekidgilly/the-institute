@@ -2,6 +2,28 @@
 
 Newest entries at the top.
 
+## 2026-12-13 — Blank start, no built-in maps or characters, pack cards, room outlines and an eraser
+
+- **Fresh start:** a new install, and Start over, opens on one big black 256 x 256 map with nobody and nothing on
+  it (`createBlankWorld` in shared, the sim's `startWorld` option, used by LocalHost and the server). The app no
+  longer loads the built-in facility anywhere. `createSeedWorld` stays only as the simulation's test world. The
+  original-facility loader and the unused map builder are gone.
+- **Characters removed for the new art:** the 28 ready-made characters (`CHARACTER_PRESETS`), the Library's
+  Characters tab, the look gallery, the Head Doctor (his robe art, robe colour picker, the Command Center's Doctor
+  tab and his special sprite) are gone. Once per device (`institute.cleanSlate.v1`), the saved game loses its cast,
+  memories and relationships, running experiments stop, and a game still on the built-in facility moves to a black
+  map. Maps you made stay. Meeting-room guests join with just a name and the default figure. The generic body
+  renderer (`isoCharacters.ts`, `people.ts`) is kept as the place the new character art plugs in.
+- **Packs:** the Packs tab is a grid of cards, one per pack: four of its pieces, its name and how many assets.
+  Tapping a card opens its pieces with a sticky "← All packs" header.
+- **Walls:** the Walls tab has three tools. Room: tap and drag corner to corner for finished walls and the default
+  floor; it stays armed for the next room, with Undo and Done. Wall draws a single wall line. Eraser is described
+  below. A wall outline (hold, then drag) also becomes a finished room. Manual rooms now get the default floor
+  instead of keeping what was under them; change it from Flooring.
+- **Eraser** (Walls and Flooring tabs): tap or drag (hold and drag for a rectangle) to take walls, floors and doors
+  back to black, as one undo step per stroke. A room with nothing left of it is removed. New edits:
+  `erase` and `unerase`.
+
 ## 2026-12-13 — A smaller saved game on the phone
 
 A big black map saved as about 3.5–4.8 MB, close to the roughly 5 MB a phone keeps for the app. Past that, saving

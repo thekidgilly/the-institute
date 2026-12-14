@@ -10,7 +10,7 @@ import { create } from 'zustand';
 import type { CatalogItem } from '../editor/catalog';
 
 /** select: tap pieces. place: the next tap adds `item` or `character`. wall/floor: paint walls. */
-export type EditorTool = 'select' | 'place' | 'wall' | 'floor' | 'finish' | 'door' | 'door-move' | 'room' | 'window';
+export type EditorTool = 'select' | 'place' | 'wall' | 'floor' | 'finish' | 'door' | 'door-move' | 'room' | 'window' | 'erase';
 
 interface EditorState {
   /** Off only while the cinematic camera or a full-screen view owns the map. */

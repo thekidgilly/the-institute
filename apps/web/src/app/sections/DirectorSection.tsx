@@ -13,7 +13,7 @@ export function FacilityControls() {
   const s = world.settings;
   const callAssembly = async () => {
     const people = world.characters.filter((c) => c.status === 'active' && c.autonomy !== 'frozen');
-    await run({ type: 'triggerEvent', kind: 'announcement', message: 'All students to the Lecture Hall. The Head Doctor will address you.' });
+    await run({ type: 'triggerEvent', kind: 'announcement', message: 'Everyone to the Lecture Hall for an assembly.' });
     // The Director goes first so the lectern is free; everyone else takes a seat.
     const order = [...people.filter((c) => c.kind === 'director'), ...people.filter((c) => c.kind !== 'director')];
     let seated = 0;
@@ -121,15 +121,15 @@ export function DirectorLog() {
           className="btn danger"
           onClick={() =>
             confirmAction({
-              title: 'Reset simulation',
-              body: 'This replaces the whole facility with the starting demonstration: all characters, memories, relationships and incidents are discarded. This cannot be undone.',
-              confirmLabel: 'Reset everything',
+              title: 'Start over',
+              body: 'This replaces everything with a blank black map: the map, all characters, memories, relationships and incidents are discarded. This cannot be undone.',
+              confirmLabel: 'Start over',
               danger: true,
-              onConfirm: () => void run({ type: 'resetSimulation', confirm: true }, 'Simulation reset'),
+              onConfirm: () => void run({ type: 'resetSimulation', confirm: true }, 'Started over'),
             })
           }
         >
-          Reset simulation
+          Start over
         </button>
       </div>
       {world.directorLog.length === 0 && <p className="muted">No Director actions yet.</p>}

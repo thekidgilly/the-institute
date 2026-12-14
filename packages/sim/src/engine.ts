@@ -81,6 +81,8 @@ export interface SimulationOptions {
   now?: () => string;
   maxIncidents?: number;
   onEvent?: (e: SimEvent) => void;
+  /** The world a reset starts over from (default: the demonstration world). */
+  startWorld?: (seed: number) => WorldState;
 }
 
 interface Runtime {
@@ -241,9 +243,14 @@ export class Simulation {
   }
 
   reset(): void {
-    const seed = this.world.settings.seed;
-    this.load(createSeedWorld(seed));
+    this.load(this.freshWorld());
     this.emit({ type: 'reset' });
+  }
+
+  /** A new starting world, as this simulation was set up to start over. */
+  freshWorld(): WorldState {
+    const seed = this.world.settings.seed;
+    return (this.opts.startWorld ?? createSeedWorld)(seed);
   }
 
   private spawnRuntime(c: Character): Runtime {

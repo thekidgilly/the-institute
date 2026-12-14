@@ -1,19 +1,16 @@
 /**
- * Library: everything that can be added to the map, in one simple catalog. Tap a piece (or a
- * person) and then tap the map where it should go. Pieces already on the map are edited by tapping
- * them on the map (ItemPanel); people by tapping them (the inspector).
+ * Library: everything that can be added to the map, in one simple catalog. Tap a piece and then
+ * tap the map where it should go. Pieces already on the map are edited by tapping them on the map
+ * (ItemPanel). Characters are not here for now: new character art is on the way.
  */
-import { CHARACTER_PRESETS, FLOOR_FINISHES, displayName, type FacilityObject } from '@institute/shared';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { FLOOR_FINISHES, type FacilityObject } from '@institute/shared';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { facilityCollection, GROUPS, searchCatalog, type CatalogItem } from '../../editor/catalog';
 import { paintFrontObject } from '../../game/front/furniture';
 import { finishSwatch } from '../../game/front/finishes';
 import { getScene } from '../../game/PhaserGame';
 import { useEditor } from '../../store/editor';
 import { useStore } from '../../store/store';
-import { Portrait } from '../components/ui';
-import { LookGallery } from '../CharacterEditor';
-import { openEditor } from './CharactersSection';
 
 const thumbs = new Map<string, string>();
 
@@ -68,54 +65,6 @@ export function useEditorKeys(): void {
   }, []);
 }
 
-function Characters() {
-  const world = useStore((s) => s.world);
-  const run = useStore((s) => s.run);
-  const pickCharacter = useEditor((s) => s.pickCharacter);
-  const archived = world?.characters.filter((c) => c.status === 'archived') ?? [];
-  return (
-    <>
-      <p className="small muted">Tap someone, then tap a room on the map to bring them in.</p>
-      <LookGallery
-        withNames
-        onPick={(d) => {
-          pickCharacter({ draft: d, name: `${d.firstName} ${d.lastName}` });
-          closeLibrary();
-        }}
-      />
-      <div className="btn-row" style={{ marginTop: 8 }}>
-        <button className="btn" onClick={() => openEditor('new')}>
-          + Design your own
-        </button>
-      </div>
-      {archived.length > 0 && (
-        <>
-          <p className="small muted" style={{ marginTop: 10 }}>
-            Archived ({archived.length})
-          </p>
-          <div className="list">
-            {archived.map((c) => (
-              <div key={c.id} className="row">
-                <Portrait c={c} />
-                <span className="grow">
-                  <div className="name">{displayName(c)}</div>
-                  <div className="sub">{c.occupation}</div>
-                </span>
-                <button className="btn" onClick={() => void run({ type: 'restoreCharacter', id: c.id }, `${displayName(c)} restored`)}>
-                  Bring back
-                </button>
-              </div>
-            ))}
-          </div>
-        </>
-      )}
-      <p className="small muted" style={{ marginTop: 8 }}>
-        {CHARACTER_PRESETS.length} characters. To change someone already in the facility, tap them on the map.
-      </p>
-    </>
-  );
-}
-
 const swatches = new Map<string, string>();
 const swatch = (id: string) => {
   let src = swatches.get(id);
@@ -128,6 +77,17 @@ function Flooring() {
   return (
     <>
       <div className="lib-grid">
+          <button
+            className="lib-item"
+            title="Tap or drag to erase floors and walls back to black"
+            onClick={() => {
+              useEditor.getState().setTool('erase');
+              closeLibrary();
+            }}
+          >
+            <span className="lib-ico">{WALL_ICONS.erase}</span>
+            <span>Eraser</span>
+          </button>
         {FLOOR_FINISHES.map((f) => (
           <button
             key={f.id}
@@ -143,17 +103,6 @@ function Flooring() {
           </button>
         ))}
 
-          <button
-            className="lib-item"
-            title="Open ground only: no grass, just black. People can't walk there."
-            onClick={() => {
-              pickFinish({ id: 'void', name: 'Empty (black)', whole: false });
-              closeLibrary();
-            }}
-          >
-            <span style={{ display: 'block', width: 40, height: 40, background: '#020304', border: '1px solid rgba(255,255,255,0.18)', borderRadius: 4, margin: '0 auto' }} />
-            <span>Empty (black)</span>
-          </button>
 
           <button
             className="lib-item"
@@ -170,34 +119,68 @@ function Flooring() {
   );
 }
 
+/** Little drawings for the wall tools (a room outline, a single wall, the eraser). */
+const WALL_ICONS: Record<'room' | 'wall' | 'erase', ReactNode> = {
+  room: (
+    <svg viewBox="0 0 48 48" aria-hidden>
+      <rect x="7" y="9" width="34" height="30" fill="#1c2a3a" stroke="#c9ced6" strokeWidth="4" />
+      <rect x="9" y="11" width="30" height="5" fill="#e6dfcb" />
+      <path d="M36 34 l6 6" stroke="#7ef0ff" strokeWidth="3" strokeLinecap="round" />
+      <circle cx="9" cy="11" r="3" fill="#7ef0ff" />
+    </svg>
+  ),
+  wall: (
+    <svg viewBox="0 0 48 48" aria-hidden>
+      <rect x="6" y="18" width="36" height="6" fill="#c9ced6" />
+      <rect x="6" y="24" width="36" height="7" fill="#e6dfcb" />
+      <rect x="6" y="31" width="36" height="2" fill="#2a3a52" />
+    </svg>
+  ),
+  erase: (
+    <svg viewBox="0 0 48 48" aria-hidden>
+      <rect x="6" y="30" width="36" height="8" fill="#050607" stroke="#3a3f46" strokeWidth="1" />
+      <g transform="rotate(-35 26 22)">
+        <rect x="12" y="15" width="28" height="13" rx="2" fill="#f0e6e0" />
+        <rect x="12" y="15" width="11" height="13" rx="2" fill="#ff7a6a" />
+      </g>
+    </svg>
+  ),
+};
+
+/**
+ * Walls: Room draws a whole room with finished walls and a default floor (tap and drag corner to
+ * corner), Wall draws a single wall line, Eraser takes walls and floors back to black. Doors and
+ * windows have their own tab.
+ */
 function Walls() {
   const setTool = useEditor((s) => s.setTool);
-  return <>
-      <button className="btn" onClick={() => {
-        useEditor.getState().pickRoom({id: 'empty', name: 'Wall outline', w: 1, h: 1});
-        closeLibrary();
-      }}>Draw room outline</button>
-      <div className="lib-grid">
-        {(
-          [
-            ['wall', '▦', 'Build wall'],
-            ['floor', '▢', 'Open a wall'],
-          ] as const
-        ).map(([tool, icon, label]) => (
+  const pickRoom = useEditor((s) => s.pickRoom);
+  const tools: { id: 'room' | 'wall' | 'erase'; name: string; how: string; go: () => void }[] = [
+    { id: 'room', name: 'Room', how: 'Drag corner to corner', go: () => pickRoom({ id: 'empty', name: 'Room', w: 1, h: 1 }) },
+    { id: 'wall', name: 'Wall', how: 'Drag to draw a wall', go: () => setTool('wall') },
+    { id: 'erase', name: 'Eraser', how: 'Tap or drag to erase', go: () => setTool('erase') },
+  ];
+  return (
+    <>
+      <div className="wall-tools">
+        {tools.map((t) => (
           <button
-            key={tool}
-            className="lib-item"
+            key={t.id}
+            className={`wall-tool ${t.id === 'room' ? 'main' : ''}`}
             onClick={() => {
-              setTool(tool);
+              t.go();
               closeLibrary();
             }}
           >
-            <span style={{ fontSize: 26 }}>{icon}</span>
-            <span>{label}</span>
+            <span className="wall-ico">{WALL_ICONS[t.id]}</span>
+            <span className="wall-name">{t.name}</span>
+            <span className="wall-how">{t.how}</span>
           </button>
         ))}
       </div>
-    </>;
+      <p className="small muted">Doors and windows are in Doors &amp; windows.</p>
+    </>
+  );
 }
 
 function Openings({tile, windows}: {tile: (it: CatalogItem) => ReactNode; windows: CatalogItem[]}) {
@@ -241,7 +224,6 @@ const TOP: { id: string; icon: string }[] = [
   { id: 'Flooring', icon: '⌗' },
   { id: 'Doors & windows', icon: '▥' },
   ...GROUPS.map((g) => ({ id: g.id, icon: g.icon })),
-  { id: 'Characters', icon: '☺' },
   { id: 'Packs', icon: '▤' },
 ];
 
@@ -253,11 +235,54 @@ function PieceGrid({ items, tile }: { items: CatalogItem[]; tile: (it: CatalogIt
   </>;
 }
 
+/** Pieces that show what a pack is (furniture and props first; tiles and terrain last). */
+const PLAIN = new Set(['Terrain', 'Water', 'Building modules', 'Signs & icons', 'Fences & memorials']);
+function packPreview(list: CatalogItem[]): CatalogItem[] {
+  const props = list.filter((i) => !PLAIN.has(i.category) && i.w * i.h > 1);
+  const pool = props.length >= 4 ? props : list;
+  const n = Math.min(4, pool.length);
+  return Array.from({ length: n }, (_, k) => pool[Math.floor((k * pool.length) / n)]);
+}
+
+/** The Packs tab: one card per asset pack (a few of its pieces, its name, how many assets); tap to open it. */
+function PackCards({ items, packs, onOpen }: { items: CatalogItem[]; packs: string[]; onOpen: (pack: string) => void }) {
+  if (!packs.length) return <p className="muted small">No packs in this build.</p>;
+  return (
+    <div className="pack-grid">
+      {packs.map((name) => {
+        const list = items.filter((i) => i.tags === name);
+        return (
+          <button key={name} className="pack-card" onClick={() => onOpen(name)}>
+            <span className="pack-art" aria-hidden>
+              {packPreview(list).map((it) => (
+                <img key={it.id} src={thumbOf(it)} alt="" />
+              ))}
+            </span>
+            <span className="pack-name">{name}</span>
+            <span className="pack-count">
+              {list.length.toLocaleString()} asset{list.length === 1 ? '' : 's'}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function LibrarySection() {
   const replacing = useEditor((s) => s.replacing);
   const selectedId = useEditor((s) => s.selectedId);
   const pick = useEditor((s) => s.pick);
-  const [pack, setPack] = useState('Coastal Furniture');
+  const [pack, setPack] = useState<string | null>(null);
+  // Opening a pack starts at the top of its pieces, wherever the list of packs was scrolled to.
+  const packHead = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const head = packHead.current;
+    if (!head) return;
+    let box: HTMLElement | null = head.parentElement;
+    while (box && !(box.scrollHeight > box.clientHeight && /(auto|scroll)/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+    if (box) box.scrollTop += head.parentElement!.getBoundingClientRect().top - box.getBoundingClientRect().top;
+  }, [pack]);
   const [q, setQ] = useState('');
   const [tab, setTab] = useState<string>(replacing ? 'Furniture' : 'Walls');
   // Pieces removed from the library (Manage → ✕); they can be put back at the bottom.
@@ -332,11 +357,20 @@ export function LibrarySection() {
           {results.length === 0 && <p className="muted small">Nothing matches.</p>}
         </div>
       ) : tab === 'Packs' ? (
-        <div><select aria-label="Asset pack" value={pack} onChange={e => setPack(e.target.value)}>
-          {packs.map(name => <option key={name} value={name}>{name} ({items.filter(i => i.tags === name).length})</option>)}
-        </select><PieceGrid key={pack} items={items.filter(i => i.tags === pack)} tile={tile} /></div>
-      ) : tab === 'Characters' ? (
-        <Characters />
+        pack && packs.includes(pack) ? (
+          <div>
+            <div className="pack-head" ref={packHead}>
+              <button className="btn" onClick={() => setPack(null)}>
+                ← All packs
+              </button>
+              <b>{pack}</b>
+              <span className="muted small">{items.filter((i) => i.tags === pack).length} assets</span>
+            </div>
+            <PieceGrid key={pack} items={items.filter((i) => i.tags === pack)} tile={tile} />
+          </div>
+        ) : (
+          <PackCards items={items} packs={packs} onOpen={setPack} />
+        )
       ) : tab === 'Walls' ? <Walls /> : tab === 'Flooring' ? <Flooring /> : tab === 'Doors & windows' ? (
         <Openings tile={tile} windows={items.filter((i) => i.category === 'Doors & windows')} />
       ) : group ? (

@@ -91,7 +91,7 @@ function CharacterInspector({ id, onClose }: { id: string; onClose: () => void }
         <>
           <div className="btn-row" style={{ margin: '8px 0' }}>
             <button className="btn" onClick={() => openEditor(c.id)}>
-              {c.kind === 'director' ? 'Customise the Head Doctor' : 'Edit character'}
+              Edit character
             </button>
           </div>
           <SectionTitle>Autonomy</SectionTitle>

@@ -1,10 +1,9 @@
 /**
  * Character creator and editor, with a live sprite preview (turning through every facing, then
- * walking, sitting and sleeping) and the security-file portrait. Used for new characters, for
- * editing anyone, and for customising the Head Doctor.
+ * walking, sitting and sleeping) and the security-file portrait. Used for editing anyone in the
+ * facility.
  */
 import {
-  CHARACTER_PRESETS,
   displayName,
   FACIAL_HAIR,
   FEMALE_HAIR,
@@ -18,13 +17,12 @@ import {
   type CharacterKind,
 } from '@institute/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { bodyFrame, CH, CW, characterPreview, drawIsoCharacterSheet, expandLegacy, ISO_FACINGS, POSE, WALK } from '../game/iso/isoCharacters';
+import { bodyFrame, CH, CW, drawIsoCharacterSheet, expandLegacy, ISO_FACINGS, POSE, WALK } from '../game/iso/isoCharacters';
 import { houseHair, skinIndex } from '../game/iso/people';
 import { makeCustomSprite, readFile } from '../game/art/customSprite';
 import { portraitDataUrl } from '../game/art/characterArt';
 import { useStore } from '../store/store';
 import { ModelPicker } from './components/ModelPicker';
-import { RobeColor } from './RobeColor';
 import { SectionTitle } from './components/ui';
 
 const HAIRS = ['#1c1814', '#3a2a1c', '#6a4a2a', '#9a6a3a', '#c8a060', '#e0d0a0', '#a8a8a0', '#8a3a24'];
@@ -149,10 +147,8 @@ export function CharacterEditor({ character, preset, onDone }: { character?: Cha
   const world = useStore((s) => s.world)!;
   const run = useStore((s) => s.run);
   const [f, setF] = useState<Form>(() => fromCharacter(character, preset));
-  const [picking, setPicking] = useState(false);
   const [spawn, setSpawn] = useState('res-a');
   const isHead = character?.kind === 'director';
-  const isDoctor = isHead || f.kind === 'director';
   const fem = bodyFrame(f.appearance) === 'feminine';
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((x) => ({ ...x, [k]: v }));
   const look = <K extends keyof CharacterAppearance>(k: K, v: CharacterAppearance[K]) => setF((x) => ({ ...x, appearance: { ...x.appearance, [k]: v } }));
@@ -175,19 +171,6 @@ export function CharacterEditor({ character, preset, onDone }: { character?: Cha
         <SpritePreview a={f.appearance} kind={f.kind} />
       </div>
 
-      <div className="btn-row" style={{ marginTop: 8 }}>
-        <button className="btn" onClick={() => setPicking((p) => !p)}>
-          {picking ? 'Close the gallery' : 'Pick a look from the gallery'}
-        </button>
-      </div>
-      {picking && (
-        <LookGallery
-          onPick={(d) => {
-            setF((x) => ({ ...x, appearance: { ...x.appearance, ...d.appearance!, accessories: [...(d.appearance?.accessories ?? [])], spriteUrl: undefined, portraitUrl: undefined } }));
-            setPicking(false);
-          }}
-        />
-      )}
 
       <SectionTitle>Identity</SectionTitle>
       {!isHead && (
@@ -239,11 +222,6 @@ export function CharacterEditor({ character, preset, onDone }: { character?: Cha
       </label>
 
       <SectionTitle>Appearance</SectionTitle>
-      {isDoctor ? (
-        <>
-          <RobeColor value={f.appearance.clothingColor} onPick={(c) => look('clothingColor', c)} />
-        </>
-      ) : (
         <>
       <CustomImages a={f.appearance} onChange={(patch) => setF((x) => ({ ...x, appearance: { ...x.appearance, ...patch } }))} />
       <label className="field">
@@ -312,7 +290,6 @@ export function CharacterEditor({ character, preset, onDone }: { character?: Cha
         </>
       )}
         </>
-      )}
 
       <SectionTitle>Personality</SectionTitle>
       <div className="sliders">
@@ -377,27 +354,12 @@ export function CharacterEditor({ character, preset, onDone }: { character?: Cha
       </div>
       <div className="btn-row" style={{ marginTop: 12 }}>
         <button className="btn primary" disabled={!f.firstName.trim() || !f.lastName.trim()} onClick={() => void save()}>
-          {character ? `Save ${isHead ? 'the Head Doctor' : displayName(character)}` : 'Create and place in the facility'}
+          {character ? `Save ${displayName(character)}` : 'Create and place in the facility'}
         </button>
         <button className="btn" onClick={() => onDone()}>
           Cancel
         </button>
       </div>
-    </div>
-  );
-}
-
-/** The character gallery: the ready-made people (the Library's templates). */
-export function LookGallery({ onPick, withNames }: { onPick: (d: CharacterDraft, id: string) => void; withNames?: boolean }) {
-  return (
-    <div className="look-gallery">
-      {CHARACTER_PRESETS.map((p) => (
-        <button key={p.id} onClick={() => onPick(p.draft, p.id)} title={p.label}>
-          <img src={characterPreview(p.draft.appearance!, p.draft.kind ?? 'subject', 'down', 0, 2)} alt="" />
-          <span className="name">{withNames ? `${p.draft.title ? p.draft.title + ' ' : ''}${p.draft.firstName} ${p.draft.lastName}` : p.label}</span>
-          {withNames && <span className="sub">{p.draft.occupation}</span>}
-        </button>
-      ))}
     </div>
   );
 }

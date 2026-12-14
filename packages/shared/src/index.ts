@@ -15,7 +15,6 @@ export * from './commands';
 export * from './protocol';
 export * from './util';
 export * from './archive';
-export * from './seed/presets';
 export * from './facility/edit';
 export * from './facility/extras';
 export * from './facility/blank';

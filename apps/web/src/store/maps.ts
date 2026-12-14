@@ -3,7 +3,7 @@
  * this device. People, memories and experiments are not part of a map and carry over when one
  * is loaded. Loading swaps the map in through a Director command, so it can be undone.
  */
-import { blankFacility, buildFacility, NEW_MAP_H, NEW_MAP_W, withExtras, type Facility } from '@institute/shared';
+import { blankFacility, NEW_MAP_H, NEW_MAP_W, type Facility } from '@institute/shared';
 import { create } from 'zustand';
 import { packFacility, unpackFacility } from './packing';
 import { useStore } from './store';
@@ -109,4 +109,3 @@ export async function newBlankMap(): Promise<boolean> {
   await Promise.all(people.map((c) => st.run({ type: 'archiveCharacter', id: c.id })));
   return loadMap(blankFacility(NEW_MAP_W, NEW_MAP_H, 'void'), 'a new map');
 }
-export const originalFacility = () => loadMap(withExtras(buildFacility()), 'the original facility');

@@ -33,6 +33,11 @@ console.error = (...a: unknown[]) => {
   origError(...a);
 };
 
+// The demonstration world, so there are people and rooms to drive (a fresh app starts blank).
+const { createSeedWorld } = await import('@institute/shared');
+const { packWorld } = await import('../src/store/packing');
+localStorage.setItem('institute.world.v2', JSON.stringify(packWorld(createSeedWorld())));
+localStorage.setItem('institute.cleanSlate.v1', '1');
 const host = new LocalHost();
 const el = document.createElement('div');
 document.body.appendChild(el);
@@ -69,40 +74,37 @@ describe('director interface (browser mode)', () => {
       }
       click(b);
     }
-    // The building tools come first; all character presets remain available.
+    // The building tools come first: Walls (Room, Wall, Eraser), then Flooring. No characters
+    // tab (new character art is on the way); Packs are cards that open their pieces.
     click(nav[3]);
-    const tab = (name: string) => [...el.querySelectorAll('button[role="tab"]')].find(b => b.querySelector('span:last-child')?.textContent === name)!;
-    expect(tab('Walls').getAttribute('aria-selected')).toBe('true');
+    const tab = (name: string) => [...el.querySelectorAll('button[role="tab"]')].find((b) => b.querySelector('span:last-child')?.textContent === name);
+    expect(tab('Walls')!.getAttribute('aria-selected')).toBe('true');
+    expect([...el.querySelectorAll('.wall-tool .wall-name')].map((n) => n.textContent)).toEqual(['Room', 'Wall', 'Eraser']);
+    click(el.querySelector('.wall-tool')!);
+    expect(useEditor.getState().room?.id).toBe('empty');
+    expect(el.querySelector('.place-bar')?.textContent).toContain('drag corner to corner');
+    act(() => useEditor.getState().cancel());
+    click(nav[3]);
     click(tab('Flooring'));
-    click(el.querySelector('.lib-grid .lib-item')!);
+    // The Eraser comes first, then the floors.
+    click(el.querySelectorAll('.lib-grid .lib-item')[0]);
+    expect(useEditor.getState().tool).toBe('erase');
+    act(() => useEditor.getState().cancel());
+    click(nav[3]);
+    click(tab('Flooring'));
+    click(el.querySelectorAll('.lib-grid .lib-item')[1]);
     expect(useEditor.getState().tool).toBe('finish');
     act(() => useEditor.getState().cancel());
     click(nav[3]);
-    click(tab('Characters'));
-    expect(el.querySelectorAll('.look-gallery button').length).toBe(28);
-    click(el.querySelector('.look-gallery button')!);
-    expect(useEditor.getState().character?.name).toContain('Elias');
-    expect(el.querySelector('.place-bar')?.textContent).toContain('Elias');
-    act(() => useEditor.getState().cancel());
-    // Design your own opens the character editor.
-    click(nav[3]);
-    click(tab('Characters'));
-    click(byText('button', '+ Design your own')!);
-    expect(el.querySelector('.editor input.text')).toBeTruthy();
+    expect(tab('Characters')).toBeUndefined();
+    click(tab('Packs'));
+    expect(el.textContent).toMatch(/No packs in this build|assets?/);
     act(() => useStore.getState().openSection(null));
-    // Command Center: overview tiles, the Doctor's robe colour, cameras, log, controls.
+    // Command Center: overview, cameras, log, controls; no Doctor tab.
     click(nav[2]);
     click(byText('button', 'Overview')!);
     expect(el.textContent).toContain('in the facility');
-    click(byText('button', 'The Doctor')!);
-    expect(el.textContent).toContain('Robe colour');
-    expect(el.textContent).not.toContain('Outfit');
-    expect(el.textContent).not.toContain('No mask');
-    click(el.querySelector('button[aria-label="Crimson robe"]')!);
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
-    });
-    expect(useStore.getState().world!.characters.find((c) => c.kind === 'director')!.appearance.clothingColor).toBe('#b8283a');
+    expect(byText('.tabs button', 'The Doctor')).toBeUndefined();
     click(nav[2]);
     // Experiments: a template sets up a draft with people already chosen.
     click(nav[1]);
