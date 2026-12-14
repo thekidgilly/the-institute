@@ -2,6 +2,20 @@
 
 Newest entries at the top.
 
+## 2026-12-14 — Occult Set A (20 pieces)
+
+- A new Library pack, **Occult Set A**: obsidian altar, rune obelisk, grand candelabra, scrying orb,
+  summoning circle (a 4×4 floor piece: walkable, furniture can stand on it), sealed sarcophagus, séance
+  table, ritual brazier, containment cage, bone throne, occult bookcase, apothecary cabinet, sigil banner,
+  horned idol, blood font, psychic resonator, black mirror, armillary orrery, ritual gong and bound crystal.
+  Large pieces (2×1 up to 3×2, the obelisk, mirror and banner about four tiles tall) at 32 px per tile, in
+  Rituals, Storage, Speeches & ceremony and Lab equipment. No people or figures.
+- Drawn in code and approved by Mike (`scripts/art/occult_set_a/`), with the house finish: the Library's
+  graphite grade, materials muted so the colour lives in the lights (candles, runes, green fire, blood,
+  crystals), and the shared one-pixel #11111a outline like the lab sets.
+- `add_to_library.py` appends the frames to the private `atlas.png` (now 1344×3529) and the pieces to
+  `collection.json`; the art itself is only in the private store. The circle is in `FLAT_PROPS`.
+
 ## 2026-12-14 — Map builder audit: every tile tappable, edits instant, clearer feedback
 
 - Fix (from a recording): tapping the row above a laid floor row laid nothing and stacked "That floor is

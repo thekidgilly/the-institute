@@ -82,7 +82,7 @@ export class FacilityEditError extends Error {}
 /** Pieces that lie flat on the floor: walkable, and allowed under other furniture. */
 export const FLAT_OBJECT_TYPES = new Set<FacilityObjectType>(['rug', 'drain', 'ritual-circle', 'stage', 'light-panel', 'fx']);
 /** Licensed sprites that lie flat (stone circles, spills, rugs). */
-export const FLAT_PROPS = new Set(['st_circle', 'st_circle_ruin', 'sh_toxic', 'mn_rug', 'wb_348', 'wb_350', 'wb_351', 'wb_353', 'wb_354', 'wb_355', 'wb_356', 'wb_357', 'wb_358', 'wb_361', 'wbf_114', 'wbf_192']);
+export const FLAT_PROPS = new Set(['st_circle', 'st_circle_ruin', 'oc_summoning_circle', 'sh_toxic', 'mn_rug', 'wb_348', 'wb_350', 'wb_351', 'wb_353', 'wb_354', 'wb_355', 'wb_356', 'wb_357', 'wb_358', 'wb_361', 'wbf_114', 'wbf_192']);
 
 /** Grounds pieces seen from above, lying flat (roofs, pads, courts, beds). */
 export const FLAT_GROUNDS = new Set(['g:helipad', 'g:canopy', 'g:planter', 'g:marker', 'g:jetty', 'g:court', 'g:annex', 'g:utility', 'g:greenhouse', 'g:mast', 'g:stones', 'g:stonering', 'g:pebbles']);
