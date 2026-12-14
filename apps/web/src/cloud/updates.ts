@@ -260,9 +260,14 @@ function toBase64(b: Uint8Array): string {
 async function cleanup(running: string): Promise<void> {
   try {
     const { Filesystem, Directory } = await fs();
+    const current = useUpdates.getState().current;
+    if (!/^\d+(?:\.\d+)*$/.test(current)) return;
     const keep = new Set([running, readPending()?.path].filter(Boolean) as string[]);
     const { files } = await Filesystem.readdir({ path: 'updates', directory: Directory.Data });
     for (const f of files) {
+      // A background download can still be writing a newer directory and will only
+      // mark it pending after its last write. Never collect a newer version.
+      if (!/^\d+(?:\.\d+)*$/.test(f.name) || !isNewer(current, f.name)) continue;
       const { uri } = await Filesystem.getUri({ path: `updates/${f.name}`, directory: Directory.Data });
       const p = decodeURIComponent(uri.replace(/^file:\/\//, ''));
       if (![...keep].some((k) => k.replace(/\/$/, '') === p.replace(/\/$/, ''))) await Filesystem.rmdir({ path: `updates/${f.name}`, directory: Directory.Data, recursive: true }).catch(() => undefined);

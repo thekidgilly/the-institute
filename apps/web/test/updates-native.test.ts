@@ -4,6 +4,8 @@ import { zipSync, strToU8 } from 'fflate';
 import { describe, expect, it, vi } from 'vitest';
 
 // In-memory stand-ins for the Android app: the web view and the app's file storage.
+const directories: string[] = [];
+const removed: string[] = [];
 const written = new Map<string, string>();
 const web = { base: '/android_asset/public', setTo: [] as string[], persisted: 0 };
 
@@ -23,13 +25,13 @@ vi.mock('@capacitor/core', () => ({
 vi.mock('@capacitor/filesystem', () => ({
   Directory: { Data: 'DATA' },
   Filesystem: {
-    rmdir: async () => undefined,
+    rmdir: async ({ path }: { path: string }) => { removed.push(path); },
     writeFile: async ({ path, data }: { path: string; data: string }) => {
       written.set(path, data);
       return { uri: `file:///data/user/0/app/files/${path}` };
     },
     getUri: async ({ path }: { path: string }) => ({ uri: `file:///data/user/0/app/files/${path}` }),
-    readdir: async () => ({ files: [] }),
+    readdir: async () => ({ files: directories.map(name => ({ name })) }),
   },
 }));
 
@@ -65,6 +67,26 @@ describe('in-app update (Android, no updater plugin)', () => {
     expect(atob(written.get('updates/9.9.9/index.html')!)).toContain('<title>new</title>');
     await apply();
     expect(web.setTo).toEqual(['/data/user/0/app/files/updates/9.9.9']);
+  });
+
+  it('keeps a newer update directory while it is still being written', async () => {
+    vi.resetModules();
+    vi.useFakeTimers();
+    try {
+      localStorage.clear();
+      const { init, useUpdates } = await import('../src/cloud/updates');
+      serve({version: '1.0.50'}, zip);
+      await init();
+      useUpdates.setState({current: '1.0.50'});
+      directories.push('1.0.49', '1.0.50', '1.0.51');
+      removed.length = 0;
+      await vi.advanceTimersByTimeAsync(15000);
+      expect(removed).toEqual(['updates/1.0.49']);
+    } finally {
+      directories.length = 0;
+      vi.clearAllTimers();
+      vi.useRealTimers();
+    }
   });
 
   it('refuses a download whose checksum does not match, and says so', async () => {
