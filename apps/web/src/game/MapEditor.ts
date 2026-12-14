@@ -253,7 +253,8 @@ export class MapEditor {
       const f = this.host.facility();
       const o = f?.objects.find((x) => x.id === d.id);
       if (f && o) {
-        const sp = snapPiece(f, { x: d.x, y: d.y, w: o.w, h: o.h }, o.id);
+        // The held position between tiles, so the pull to a line is gentle (assist.ts MAGNET).
+        const sp = snapPiece(f, { x: (wx - d.gx) / T, y: (wy - d.gy) / T, w: o.w, h: o.h }, o.id);
         d.x = sp.x;
         d.y = sp.y;
         this.showAssist(sp.guides, [], sp.snapped, `${sp.x},${sp.y}`);

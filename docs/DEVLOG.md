@@ -2,6 +2,15 @@
 
 Newest entries at the top.
 
+## 2026-12-13 — Every tile reachable when dragging a piece
+
+- Fix: dragging a piece next to another skipped the tile right beside it. The layout assist pulled any piece
+  within a whole tile onto the other piece's edge line, which on a tile grid meant the neighbouring tile could
+  never be landed on, and the pull could even put it on top of the other piece. Now (`snapPiece`): the held
+  position between tiles is used and the pull only acts within 0.6 of a tile of a line; a pull never lands a
+  piece on another solid piece; and "flush beside" (left, right, above, below) is a snap target of its own. A tap
+  to place goes exactly where tapped.
+
 ## 2026-12-13 — A tapped piece goes to the edit toolbar, not a sheet
 
 - Tapping a piece on the map no longer raises its settings sheet. The strip comes out with the piece's picture at

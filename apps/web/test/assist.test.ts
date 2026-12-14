@@ -52,12 +52,29 @@ describe('layout assist', () => {
   it('pulls a piece against its room wall, or onto the room middle', () => {
     const f = map();
     // Inside A: inner bounds x 11..18 (w 8), y 11..16.
-    const wall = snapPiece(f, { x: 12, y: 13, w: 2, h: 1 });
+    // Held close to the wall (a drag between tiles): pulled onto it.
+    const wall = snapPiece(f, { x: 11.45, y: 13, w: 2, h: 1 });
     expect(wall.x).toBe(11);
     expect(wall.guides.some((g) => g.kind === 'wall')).toBe(true);
-    const mid = snapPiece(f, { x: 15, y: 13, w: 2, h: 1 });
+    const mid = snapPiece(f, { x: 14.4, y: 13, w: 2, h: 1 });
     expect(mid.x).toBe(14); // (8 - 2) / 2 + 11
     expect(mid.guides.some((g) => g.kind === 'center')).toBe(true);
+    // But the tile right next to the wall can still be reached.
+    expect(snapPiece(f, { x: 12, y: 13, w: 2, h: 1 }).x).toBe(12);
+  });
+
+  it('never pulls a piece onto another one, and lets it sit right beside it', () => {
+    let f = map();
+    // A 2-wide chair inside A at x 14..15, y 13.
+    f = applyFacilityEdit(f, { op: 'add', object: { type: 'prop', x: 14, y: 13, w: 2, h: 1, sprite: 'gh_chair_a' } }).facility;
+    // A 1x1 piece held on the tile just left of the chair (x 13): it stays there, flush beside it,
+    // instead of being pulled onto the chair's left edge.
+    for (const at of [13, 13.3, 12.7]) {
+      const s = snapPiece(f, { x: at, y: 13, w: 1, h: 1 });
+      expect(s.x).toBe(13);
+    }
+    // Right of the chair, likewise.
+    expect(snapPiece(f, { x: 16.2, y: 13, w: 1, h: 1 }).x).toBe(16);
   });
 
   it('rings a room with a hallway of open ground', () => {

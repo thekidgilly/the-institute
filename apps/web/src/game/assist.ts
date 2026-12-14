@@ -10,7 +10,7 @@
  *  - Furniture: a piece being moved or placed lines up with nearby pieces and with its room's walls
  *    and middle (edges and centres), pulled in when it is within a tile.
  */
-import { OPEN_GROUND, TILE, type Facility, type FacilityObject } from '@institute/shared';
+import { isFlatObject, OPEN_GROUND, TILE, type Facility, type FacilityObject } from '@institute/shared';
 
 /** Inclusive tile rectangle: x0..x1, y0..y1. */
 export interface TileRect {
@@ -260,6 +260,15 @@ export function snapFloor(f: Facility, drag: TileRect, opts: { anchorOnly?: bool
  */
 export function snapPiece(f: Facility, piece: { x: number; y: number; w: number; h: number }, ignore?: string): { x: number; y: number; guides: Guide[]; snapped: boolean } {
   const fl = f.floors[0];
+  // The finger's position may be between tiles (a drag): the piece goes to the nearest tile, and is
+  // pulled onto a line only when the finger is close to it (MAGNET tiles), so every tile, including
+  // the one right next to a piece or a wall, can still be reached.
+  const MAGNET = 0.6;
+  const rx = Math.round(piece.x);
+  const ry = Math.round(piece.y);
+  const solid = f.objects.filter((o) => o.id !== ignore && !isFlatObject(o));
+  const hits = (x: number, y: number) => solid.some((o) => x < o.x + o.w && x + piece.w > o.x && y < o.y + o.h && y + piece.h > o.y);
+  const rawHits = hits(rx, ry);
   const cx = Math.min(fl.width - 1, Math.max(0, Math.floor(piece.x + piece.w / 2)));
   const cy = Math.min(fl.height - 1, Math.max(0, Math.floor(piece.y + piece.h / 2)));
   const roomId = fl.areas[cy * fl.width + cx];
@@ -271,9 +280,12 @@ export function snapPiece(f: Facility, piece: { x: number; y: number; w: number;
   const addPiece = (o: Pick<FacilityObject, 'x' | 'y' | 'w' | 'h'>) => {
     const span: [number, number] = [o.y, o.y + o.h];
     xs.push({ x: o.x, line: o.x, kind: 'align', span }, { x: o.x + o.w - piece.w, line: o.x + o.w, kind: 'align', span });
+    // Flush beside it, left and right (and above and below, further down).
+    xs.push({ x: o.x - piece.w, line: o.x, kind: 'align', span }, { x: o.x + o.w, line: o.x + o.w, kind: 'align', span });
     if ((o.w - piece.w) % 2 === 0) xs.push({ x: o.x + (o.w - piece.w) / 2, line: o.x + o.w / 2, kind: 'center', span });
     const spanX: [number, number] = [o.x, o.x + o.w];
     ys.push({ y: o.y, line: o.y, kind: 'align', span: spanX }, { y: o.y + o.h - piece.h, line: o.y + o.h, kind: 'align', span: spanX });
+    ys.push({ y: o.y - piece.h, line: o.y, kind: 'align', span: spanX }, { y: o.y + o.h, line: o.y + o.h, kind: 'align', span: spanX });
     if ((o.h - piece.h) % 2 === 0) ys.push({ y: o.y + (o.h - piece.h) / 2, line: o.y + o.h / 2, kind: 'center', span: spanX });
   };
   near.forEach(addPiece);
@@ -287,11 +299,13 @@ export function snapPiece(f: Facility, piece: { x: number; y: number; w: number;
     ys.push({ y: b.y, line: b.y, kind: 'wall', span: spanX }, { y: b.y + b.h - piece.h, line: b.y + b.h, kind: 'wall', span: spanX });
     if ((b.h - piece.h) % 2 === 0) ys.push({ y: b.y + (b.h - piece.h) / 2, line: b.y + b.h / 2, kind: 'center', span: spanX });
   }
-  const pick = <T extends { kind: Guide['kind'] }>(list: T[], v: (c: T) => number, at: number): T | null => {
+  const pick = <T extends { kind: Guide['kind'] }>(list: T[], v: (c: T) => number, at: number, fits: (c: T) => boolean): T | null => {
     let best: T | null = null;
     for (const c of list) {
       const d = Math.abs(v(c) - at);
-      if (d > 1) continue;
+      if (d >= MAGNET) continue;
+      // Never pull a piece onto another one (unless it is already over one).
+      if (!rawHits && !fits(c)) continue;
       const bd = best ? Math.abs(v(best) - at) : Infinity;
       // Closer wins; at the same distance a wall beats a centre beats another piece.
       const rank = (k: Guide['kind']) => (k === 'wall' ? 0 : k === 'center' ? 1 : 2);
@@ -299,15 +313,24 @@ export function snapPiece(f: Facility, piece: { x: number; y: number; w: number;
     }
     return best;
   };
-  const sx = pick(xs, (c) => c.x, piece.x);
-  const sy = pick(ys, (c) => c.y, piece.y);
-  const x = sx ? sx.x : piece.x;
-  const y = sy ? sy.y : piece.y;
+  const sx = pick(xs, (c) => c.x, piece.x, (c) => !hits(c.x, ry));
+  const sy = pick(ys, (c) => c.y, piece.y, (c) => !hits(rx, c.y));
+  let x = sx ? sx.x : rx;
+  let y = sy ? sy.y : ry;
+  if (!rawHits && hits(x, y)) {
+    // Both pulls together would land on a piece: keep the one that does not.
+    if (!hits(x, ry)) y = ry;
+    else if (!hits(rx, y)) x = rx;
+    else {
+      x = rx;
+      y = ry;
+    }
+  }
   const guides: Guide[] = [];
   // Draw every line the piece now sits on (not only the one that pulled it).
   for (const c of xs) if (c.x === x) guides.push({ axis: 'x', at: c.line, from: Math.min(c.span[0], y), to: Math.max(c.span[1], y + piece.h), kind: c.kind });
   for (const c of ys) if (c.y === y) guides.push({ axis: 'y', at: c.line, from: Math.min(c.span[0], x), to: Math.max(c.span[1], x + piece.w), kind: c.kind });
-  return { x, y, guides: dedupe(guides), snapped: (!!sx && sx.x !== piece.x) || (!!sy && sy.y !== piece.y) };
+  return { x, y, guides: dedupe(guides), snapped: x !== rx || y !== ry };
 }
 
 /** Tiles of open ground in a ring `width` tiles wide round a room's outer walls (a hallway). */
