@@ -1320,8 +1320,8 @@ export class MapEditor {
       const t = this.last;
       const fl = f.floors[0];
       if (t.x >= 0 && t.y >= 0 && t.x < fl.width && t.y < fl.height) {
-        g.lineStyle(1, 0x8cc4ff, 0.95).strokeRect(t.x * T + 0.5, t.y * T + 0.5, T - 1, T - 1);
-        g.fillStyle(0x8cc4ff, 0.14).fillRect(t.x * T, t.y * T, T, T);
+        g.lineStyle(1, CURSOR, 0.95).strokeRect(t.x * T + 0.5, t.y * T + 0.5, T - 1, T - 1);
+        g.fillStyle(CURSOR, 0.14).fillRect(t.x * T, t.y * T, T, T);
       }
     }
     if (st.tool === 'wall' || st.tool === 'floor' || st.tool === 'erase') {
@@ -1513,6 +1513,9 @@ function tick(ms: number): void {
 const LED_PAD = 14;
 
 /** A blue LED line hugging a sprite's outline, with a soft glow round it (drawn additively). */
+/** The tile square under the pen or finger (the editor's next tile, and the pen's hover square). */
+export const CURSOR = 0xffffff;
+
 let dropTipShown = false;
 
 /**

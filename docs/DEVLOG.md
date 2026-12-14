@@ -2,6 +2,14 @@
 
 Newest entries at the top.
 
+## 2026-12-14 — Pen pointer: the white tile square again
+
+- A hovering S Pen (or mouse) shows a white square on the tile it points at instead of the soft dot:
+  the same square as the map editor's (1 px white line inside the tile, faint white fill). The
+  editor's own next-tile square is now white too (`CURSOR` in MapEditor.ts), so the two match.
+- Hidden while a tool is in hand, a piece is picked or something is being dragged, and when the pen
+  touches or leaves the screen. `front/penDot.ts` removed.
+
 ## 2026-12-14 — Library pieces drop straight onto the map
 
 - Tapping a piece in the Library closes it and puts the piece on the map at once: in the middle of the

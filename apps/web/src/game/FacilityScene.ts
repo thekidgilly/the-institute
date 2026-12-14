@@ -15,14 +15,13 @@ import { CH as SPRITE_H, drawIsoCharacterSheet as drawCharacterSheet, expandLega
 import { objectLights, paintLight, paintMote } from './art/facilityArt';
 import { paintSiteLayers } from './art/siteArt';
 import { grassTile32 } from './front/grass32';
-import { penDot } from './front/penDot';
 import { FacilityLighting, LIGHTMAP_SCALE, skyAt } from './art/lighting';
 import { numToHex } from './art/palette';
 import { ASSET_KEYS, ASSET_OVERRIDES } from './assets/manifest';
 import { CINEMATIC_KEY, CinematicPipeline } from './CinematicPipeline';
 import { PERSPECTIVE_KEY, PerspectivePipeline } from './PerspectivePipeline';
 import { buildPresets, clamp, evalPreset, lerpPose, SPAN_MAX, SPAN_MIN, trackPose, type CameraPreset, type CamPose } from './camera/shots';
-import { MapEditor } from './MapEditor';
+import { CURSOR, MapEditor } from './MapEditor';
 import { fxEffect, fxEffects, fxFootprint, fxGlows, fxImage } from './fx';
 import { groundFx } from './front/groundsArt';
 import { useEditor } from '../store/editor';
@@ -213,8 +212,8 @@ export class FacilityScene extends Phaser.Scene {
   /** Long furniture (desks, counters, monitor walls): a person standing in front of one draws over it. */
   private longObjects: { x0: number; x1: number; y0: number; y1: number; depth: number }[] = [];
   private alarmOverlay?: Phaser.GameObjects.Rectangle;
-  /** A soft white dot under a hovering pen or mouse (free, not snapped to the grid). */
-  private hoverTile?: Phaser.GameObjects.Image;
+  /** A white tile square under a hovering pen or mouse (the map editor's square). */
+  private hoverTile?: Phaser.GameObjects.Rectangle;
   /** LED glow around a tapped (cyan, chasing lights) or selected (amber) room. */
   private roomGlow?: Phaser.GameObjects.Graphics;
   private glowRoom: { id: string; mode: 'ping' | 'selected'; t0: number } | null = null;
@@ -784,7 +783,8 @@ export class FacilityScene extends Phaser.Scene {
 
     this.buildLighting(facility, floor);
     const hover = this.isoGroup(DEPTH.HOVER);
-    this.hoverTile = this.add.image(0, 0, this.addTexture('pen-dot', penDot())).setOrigin(0.5).setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.HOVER + 1).setVisible(false);
+    // Inset half a pixel like the editor's square, so its 1 px line sits inside the tile.
+    this.hoverTile = this.add.rectangle(0, 0, T - 1, T - 1, CURSOR, 0.14).setStrokeStyle(1, CURSOR, 0.95).setOrigin(0, 0).setDepth(DEPTH.HOVER + 1).setVisible(false);
     this.staticLayer.push(this.hoverTile);
     this.roomGlow = this.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
     hover.add([this.roomGlow]);
@@ -1692,11 +1692,14 @@ export class FacilityScene extends Phaser.Scene {
         if (this.mapEditor.placing || this.editing || useEditor.getState().selectedId) this.hoverTile?.setVisible(false);
         if (owned && this.editing) return;
       }
-      // A hovering pen (or mouse): a small soft white dot right where it points.
+      // A hovering pen (or mouse): the white square on the tile it points at.
       if (this.hoverTile) {
         const hovering = !p.isDown && (p.event as PointerEvent | undefined)?.pointerType !== 'touch';
         const wp = cam().getWorldPoint(p.x, p.y);
-        this.hoverTile.setVisible(hovering && !this.rig.on && !this.mapEditor.placing).setPosition(wp.x, wp.y).setScale(1 / cam().zoom);
+        const tx = Math.floor(wp.x / T);
+        const ty = Math.floor(wp.y / T);
+        const busy = this.mapEditor.placing || this.editing || !!useEditor.getState().selectedId;
+        this.hoverTile.setVisible(hovering && !this.rig.on && !busy).setPosition(tx * T + 0.5, ty * T + 0.5);
       }
       if (!this.drag.down || !p.isDown) return;
       const dx = p.x - this.drag.x;
@@ -1717,7 +1720,7 @@ export class FacilityScene extends Phaser.Scene {
         cam().setScroll(this.drag.sx - dx / cam().zoom, this.drag.sy - dy / cam().zoom);
       }
     });
-    // The pen dot goes when the pen leaves the screen or touches it.
+    // The pen square goes when the pen leaves the screen or touches it.
     this.input.on('gameout', () => this.hoverTile?.setVisible(false));
     this.input.on('pointerdown', () => this.hoverTile?.setVisible(false));
     this.input.on('pointerup', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
