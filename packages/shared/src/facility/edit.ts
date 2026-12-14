@@ -42,6 +42,7 @@ export type FacilityEdit =
   /** A whole stroke of walls (or openings) as one edit and one undo step; tiles that can't change are skipped. */
   | { op: 'setTiles'; cells: { x: number; y: number }[]; tile: 'wall' | 'floor' }
   /** Lay floor finishes ('' = back to the room's own floor). */
+  | { op: 'setWindow'; x: number; y: number; glazed: boolean }
   | { op: 'paintFloor'; cells: { x: number; y: number; finish: string }[] }
   /** Rename a room or change its lights. */
   | { op: 'setRoom'; id: ID; patch: { name?: string; code?: string; lighting?: RoomLighting | null } }
@@ -55,7 +56,7 @@ export type FacilityEdit =
   /** Swap in a whole map (new blank map, loading a saved one; undo swaps back). */
   | { op: 'replace'; facility: Facility; label?: string }
   /** Draw a room or outdoor area from a template over open ground (outer rect, walls included). */
-  | { op: 'buildRoom'; template: string; x: number; y: number; w: number; h: number; name?: string; furnish?: boolean; finish?: string }
+  | { op: 'buildRoom'; template: string; x: number; y: number; w: number; h: number; name?: string; furnish?: boolean; finish?: string; manualWalls?: boolean }
   /** Take a room down: back to the open ground around it (its furniture stays where it is). */
   | { op: 'removeRoom'; id: ID }
   /** Change a piece's settings (a special effect's timing, its label). */
@@ -428,6 +429,14 @@ export function applyFacilityEdit(facility: Facility, e: FacilityEdit): EditResu
       });
       return { facility: { ...next([...facility.objects, ...made]), groundsInit: 1 }, inverse: { op: 'initGrounds', objects: [] }, summary: `Set up ${made.length} pieces on the grounds`, tiles: [] };
     }
+    case 'setWindow': {
+      const i = e.y * floor.width + e.x;
+      if (!Number.isInteger(e.x) || !Number.isInteger(e.y) || e.x < 0 || e.x >= floor.width || e.y < 0 || e.y >= floor.height ||
+          floor.tiles[i] !== (e.glazed ? TILE.WALL : TILE.GLASS)) fail('Tap a wall or window');
+      const tiles = [...floor.tiles];
+      tiles[i] = e.glazed ? TILE.GLASS : TILE.WALL;
+      return { facility: next(facility.objects, { ...floor, tiles }), inverse: { ...e, glazed: !e.glazed }, summary: e.glazed ? 'Added window' : 'Removed window', tiles: [{ x: e.x, y: e.y }] };
+    }
     case 'paintFloor': {
       const fin = floor.finish ? [...floor.finish] : new Array<string>(floor.width * floor.height).fill('');
       const before: { x: number; y: number; finish: string }[] = [];
@@ -606,13 +615,13 @@ function buildRoom(facility: Facility, e: Extract<FacilityEdit, { op: 'buildRoom
       if (edge && floor.tiles[i] === TILE.DOOR) continue; // keep a neighbour's door
       tiles[i] = edge ? TILE.WALL : TILE.FLOOR;
       areas[i] = edge ? '' : id;
-      fin[i] = edge ? '' : (e.finish ?? tpl.finish ?? '');
+      fin[i] = e.manualWalls ? fin[i] : edge ? '' : (e.finish ?? tpl.finish ?? '');
     }
   // Neighbours' doors in the new walls now lead into this room instead of outside.
   const doors = facility.doors.map((d) =>
     d.tiles.some((t) => t.x >= x && t.x < x + w && t.y >= y && t.y < y + h) ? { ...d, areaA: d.areaA === parent ? id : d.areaA, areaB: d.areaB === parent ? id : d.areaB } : d,
   );
-  if (!outdoor) {
+  if (!outdoor && !e.manualWalls) {
     // A double door in the middle of the front wall (or another wall with open ground outside).
     const cx = x + Math.floor(w / 2) - 1;
     const cy = y + Math.floor(h / 2) - 1;
@@ -647,6 +656,7 @@ function buildRoom(facility: Facility, e: Extract<FacilityEdit, { op: 'buildRoom
     name: (e.name ?? '').trim().slice(0, 40) || tpl.name,
     floorId: floor.id,
     bounds: inner,
+    ...(e.manualWalls ? { manualWalls: true } : {}),
     theme: tpl.theme,
     purposes: [...tpl.purposes],
     accessLevel: tpl.clearance ?? 0,

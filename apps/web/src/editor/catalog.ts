@@ -31,7 +31,7 @@ export type CatalogCategory =
   | 'Grounds & buildings'
   | 'Kitchen'
   | 'Vehicles'
-  | 'Doors & windows';
+  | 'Doors & windows' | 'Bathroom' | 'Water' | 'Terrain' | 'Fences & memorials' | 'Building modules' | 'Signs & icons';
 
 export const CATEGORIES: CatalogCategory[] = [
   'Command & monitors',
@@ -668,11 +668,11 @@ const GROUNDS_ITEMS: CatalogItem[] = [
 
 /** Top-level Library tabs: each holds a few categories, shown as headed sections. */
 export const GROUPS: { id: string; icon: string; categories: CatalogCategory[] }[] = [
-  { id: 'Furniture', icon: '▤', categories: ['Office', 'Seating', 'Beds', 'Living room', 'Storage', 'Kitchen'] },
+  { id: 'Furniture', icon: '▤', categories: ['Office', 'Seating', 'Beds', 'Living room', 'Storage', 'Kitchen', 'Bathroom'] },
   { id: 'Tech & security', icon: '◫', categories: ['Command & monitors', 'Lab equipment', 'Medical', 'Secret base & security'] },
   { id: 'Ceremony', icon: '△', categories: ['Speeches & ceremony', 'Rituals'] },
-  { id: 'Decor', icon: '✦', categories: ['Decor & plants', 'Lighting'] },
-  { id: 'Outdoors', icon: '♣', categories: ['Grounds & buildings', 'Outdoors', 'Vehicles'] },
+  { id: 'Decor', icon: '✦', categories: ['Decor & plants', 'Lighting', 'Signs & icons'] },
+  { id: 'Outdoors', icon: '♣', categories: ['Terrain', 'Water', 'Fences & memorials', 'Outdoors', 'Building modules', 'Grounds & buildings', 'Vehicles'] },
   { id: 'Effects', icon: '✺', categories: ['Special effects'] },
 ];
 
@@ -736,15 +736,35 @@ export function searchCatalog(items: CatalogItem[], q: string, category: Catalog
   return items.filter((i) => (category === 'All' || i.category === category) && words.every((w) => `${i.name} ${i.category} ${i.type} ${i.tags ?? ''}`.toLowerCase().includes(w)));
 }
 
+function organizeCollection(item: CatalogItem): CatalogItem {
+  const name = item.name.toLowerCase();
+  let category = item.category;
+  if (category === 'Doors & windows') return item;
+  if (item.tags === 'Public Bathroom') category = 'Bathroom';
+  else if (/^water/.test(name)) category = 'Water';
+  else if (/terrain|^ground (rocks|detail)/.test(name)) category = 'Terrain';
+  else if (/fence|headstone|memorial|^grave |burial detail/.test(name)) category = 'Fences & memorials';
+  else if (/^office (wall|building|exterior)/.test(name)) category = 'Building modules';
+  else if (/^office icons/.test(name)) category = 'Signs & icons';
+  else if (item.tags === 'Coastal Furniture') {
+    if (/bedroom/.test(name)) category = 'Living room';
+    else if (/bed/.test(name)) category = 'Beds';
+    else if (/wardrobe|shel/.test(name)) category = 'Storage';
+    else if (/armchair|sofa/.test(name)) category = 'Seating';
+    else if (/dining/.test(name)) category = 'Kitchen';
+  }
+  return category === item.category ? item : { ...item, category };
+}
+
 /** Public placement palette. Legacy catalog entries still resolve for existing map builders. */
 export function facilityCollection(): CatalogItem[] {
   const expanded = collectionEntries();
   if (expanded.length) return expanded.map(entry => ({
     ...L(entry.id, entry.name, entry.category as CatalogCategory, entry.w, entry.h, entry.pack),
     blocking: entry.blocking,
-  }));
+  })).map(organizeCollection);
   return collection.filter(entry => sprite(entry.id)).map(entry => fitFootprint({
     ...L(entry.id, entry.name, entry.category as CatalogCategory, 1, 1, entry.pack),
     blocking: entry.id !== 'ak_bare_tree',
-  }));
+  })).map(organizeCollection);
 }

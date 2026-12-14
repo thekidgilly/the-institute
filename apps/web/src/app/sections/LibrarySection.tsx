@@ -123,26 +123,10 @@ const swatch = (id: string) => {
   return src;
 };
 
-/**
- * Rooms: pick a floor and drag out a room (just the floor, the standard wall and a door); or
- * relay a floor; build or open walls; add doors and windows. Furniture comes from the other tabs,
- * and the ready-made scenes are under Maps → Load.
- */
-function Rooms({ tile, windows }: { tile: (it: CatalogItem) => ReactNode; windows: CatalogItem[] }) {
-  const setTool = useEditor((s) => s.setTool);
-  const pickRoom = useEditor((s) => s.pickRoom);
+function Flooring() {
   const pickFinish = useEditor((s) => s.pickFinish);
-  const [mode, setMode] = useState<'room' | 'floor'>('room');
   return (
     <>
-      <div className="seg lib-seg">
-        <button className={mode === 'room' ? 'on' : ''} onClick={() => setMode('room')}>
-          New room
-        </button>
-        <button className={mode === 'floor' ? 'on' : ''} onClick={() => setMode('floor')}>
-          Change a floor
-        </button>
-      </div>
       <div className="lib-grid">
         {FLOOR_FINISHES.map((f) => (
           <button
@@ -150,8 +134,7 @@ function Rooms({ tile, windows }: { tile: (it: CatalogItem) => ReactNode; window
             className="lib-item"
             title={f.note}
             onClick={() => {
-              if (mode === 'room') pickRoom({ id: 'empty', name: f.name, w: 8, h: 7, finish: f.id });
-              else pickFinish({ id: f.id, name: f.name, whole: false });
+              pickFinish({ id: f.id, name: f.name, whole: false });
               closeLibrary();
             }}
           >
@@ -159,7 +142,7 @@ function Rooms({ tile, windows }: { tile: (it: CatalogItem) => ReactNode; window
             <span>{f.name}</span>
           </button>
         ))}
-        {mode === 'floor' && (
+
           <button
             className="lib-item"
             title="Open ground only: no grass, just black. People can't walk there."
@@ -171,8 +154,7 @@ function Rooms({ tile, windows }: { tile: (it: CatalogItem) => ReactNode; window
             <span style={{ display: 'block', width: 40, height: 40, background: '#020304', border: '1px solid rgba(255,255,255,0.18)', borderRadius: 4, margin: '0 auto' }} />
             <span>Empty (black)</span>
           </button>
-        )}
-        {mode === 'floor' && (
+
           <button
             className="lib-item"
             onClick={() => {
@@ -183,9 +165,18 @@ function Rooms({ tile, windows }: { tile: (it: CatalogItem) => ReactNode; window
             <span style={{ fontSize: 26 }}>↺</span>
             <span>Original floor</span>
           </button>
-        )}
       </div>
-      <div className="lib-sub">Walls</div>
+    </>
+  );
+}
+
+function Walls() {
+  const setTool = useEditor((s) => s.setTool);
+  return <>
+      <button className="btn" onClick={() => {
+        useEditor.getState().pickRoom({id: 'empty', name: 'Wall outline', w: 1, h: 1});
+        closeLibrary();
+      }}>Draw room outline</button>
       <div className="lib-grid">
         {(
           [
@@ -206,7 +197,13 @@ function Rooms({ tile, windows }: { tile: (it: CatalogItem) => ReactNode; window
           </button>
         ))}
       </div>
-      <div className="lib-sub">Doors and windows</div>
+    </>;
+}
+
+function Openings({tile, windows}: {tile: (it: CatalogItem) => ReactNode; windows: CatalogItem[]}) {
+  const setTool = useEditor((s) => s.setTool);
+  return <>
+      <button className="btn" onClick={() => { setTool('window'); closeLibrary(); }}>Add or remove window</button>
       <div className="lib-grid">
         <button
           className="lib-item"
@@ -220,8 +217,7 @@ function Rooms({ tile, windows }: { tile: (it: CatalogItem) => ReactNode; window
         </button>
       </div>
       <PieceGrid items={windows} tile={tile} />
-    </>
-  );
+    </>;
 }
 
 const HIDDEN_KEY = 'institute.library.hidden.v1';
@@ -241,10 +237,12 @@ function writeHidden(ids: string[]): void {
 }
 
 const TOP: { id: string; icon: string }[] = [
-  { id: 'Characters', icon: '☺' },
-  { id: 'Rooms', icon: '⌗' },
-  { id: 'Packs', icon: '▤' },
+  { id: 'Walls', icon: '▦' },
+  { id: 'Flooring', icon: '⌗' },
+  { id: 'Doors & windows', icon: '▥' },
   ...GROUPS.map((g) => ({ id: g.id, icon: g.icon })),
+  { id: 'Characters', icon: '☺' },
+  { id: 'Packs', icon: '▤' },
 ];
 
 function PieceGrid({ items, tile }: { items: CatalogItem[]; tile: (it: CatalogItem) => ReactNode }) {
@@ -261,7 +259,7 @@ export function LibrarySection() {
   const pick = useEditor((s) => s.pick);
   const [pack, setPack] = useState('Coastal Furniture');
   const [q, setQ] = useState('');
-  const [tab, setTab] = useState<string>(replacing ? 'Furniture' : 'Characters');
+  const [tab, setTab] = useState<string>(replacing ? 'Furniture' : 'Walls');
   // Pieces removed from the library (Manage → ✕); they can be put back at the bottom.
   const [hidden, setHidden] = useState<string[]>(readHidden);
   const [manage, setManage] = useState(false);
@@ -339,8 +337,8 @@ export function LibrarySection() {
         </select><PieceGrid key={pack} items={items.filter(i => i.tags === pack)} tile={tile} /></div>
       ) : tab === 'Characters' ? (
         <Characters />
-      ) : tab === 'Rooms' ? (
-        <Rooms tile={tile} windows={items.filter((i) => i.category === 'Doors & windows')} />
+      ) : tab === 'Walls' ? <Walls /> : tab === 'Flooring' ? <Flooring /> : tab === 'Doors & windows' ? (
+        <Openings tile={tile} windows={items.filter((i) => i.category === 'Doors & windows')} />
       ) : group ? (
         group.id === 'Effects' ? (
           [...new Set(items.filter((i) => i.category === 'Special effects').map((i) => i.group ?? ''))].map((g) => {

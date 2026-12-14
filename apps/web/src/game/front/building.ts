@@ -297,6 +297,7 @@ const FIXTURES: Partial<Record<RoomTheme, FixtureKind[]>> = {
 function fixtures(facility: Facility, floor: FacilityFloor, themes: Map<string, RoomTheme>, walls: WallInfo, indoor: Set<string>): Fixture[] {
   const out: Fixture[] = [];
   const W = floor.width;
+  const manual = new Set(facility.rooms.filter(r => r.manualWalls).map(r => r.id));
   const areaBelow = (x: number, y: number) => floor.areas[(y + 1) * W + x];
   const used = new Set<number>();
   // Face runs per row, split where the area below changes or a door interrupts.
@@ -310,6 +311,7 @@ function fixtures(facility: Facility, floor: FacilityFloor, themes: Map<string, 
       const area = areaBelow(x, y);
       const x0 = x;
       while (x < W && walls.face(x, y) && floor.tiles[y * W + x] === TILE.WALL && areaBelow(x, y) === area) x++;
+      if (manual.has(area)) continue;
       const x1 = x; // exclusive
       const theme = themes.get(area) ?? 'hallway';
       const tall = walls.tall(x0, y);

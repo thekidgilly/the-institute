@@ -69,8 +69,16 @@ describe('director interface (browser mode)', () => {
       }
       click(b);
     }
-    // Library: characters first, twenty-six people and two hazmat staff; picking one arms placement.
+    // The building tools come first; all character presets remain available.
     click(nav[3]);
+    const tab = (name: string) => [...el.querySelectorAll('button[role="tab"]')].find(b => b.querySelector('span:last-child')?.textContent === name)!;
+    expect(tab('Walls').getAttribute('aria-selected')).toBe('true');
+    click(tab('Flooring'));
+    click(el.querySelector('.lib-grid .lib-item')!);
+    expect(useEditor.getState().tool).toBe('finish');
+    act(() => useEditor.getState().cancel());
+    click(nav[3]);
+    click(tab('Characters'));
     expect(el.querySelectorAll('.look-gallery button').length).toBe(28);
     click(el.querySelector('.look-gallery button')!);
     expect(useEditor.getState().character?.name).toContain('Elias');
@@ -78,6 +86,7 @@ describe('director interface (browser mode)', () => {
     act(() => useEditor.getState().cancel());
     // Design your own opens the character editor.
     click(nav[3]);
+    click(tab('Characters'));
     click(byText('button', '+ Design your own')!);
     expect(el.querySelector('.editor input.text')).toBeTruthy();
     act(() => useStore.getState().openSection(null));
