@@ -2,6 +2,17 @@
 
 Newest entries at the top.
 
+## 2026-12-14 — Library pieces drop straight onto the map
+
+- Tapping a piece in the Library closes it and puts the piece on the map at once: in the middle of the
+  part you can see (left of the edit strip), on the nearest spot it may stand, clear of other pieces
+  where it can be. It is picked straight away (LED glow, edit strip open), so a drag takes it where it
+  should go; Done lets go, Delete or Undo takes it off. A tip says so the first time.
+- When nothing in view fits, the piece stays in hand as before, its ghost aimed at the middle of the
+  view, with a message to drag it into place.
+- `MapEditor.dropIn` / `freeSpot`, store action `hold`. A picked piece that disappears (Undo) is let go.
+- Replace (piece settings → Replace) is unchanged.
+
 ## 2026-12-14 — Visual audit: brand blue replaces army green
 
 - The army green accent (`--olive`, `--olive-2`, `--green`) is gone. New accent vars in `theme.css`:

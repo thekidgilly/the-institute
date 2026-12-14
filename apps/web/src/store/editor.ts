@@ -54,6 +54,8 @@ interface EditorState {
   setActive(on: boolean): void;
   setTool(t: EditorTool): void;
   pick(item: CatalogItem | null): void;
+  /** A piece just put on the map from the Library: the tool goes down and the piece is picked. */
+  hold(selectedId: string): void;
   pickCharacter(c: { draft: CharacterDraft; name: string } | null): void;
   select(id: string | null): void;
   editRoom(id: string | null): void;
@@ -105,6 +107,7 @@ export const useEditor = create<EditorState>((set) => ({
   setActive: (active) => set({ active, hint: '', ...(active ? {} : { item: null, character: null, tool: 'select' as EditorTool, selectedId: null, roomEdit: null }) }),
   setTool: (tool) => set({ ...unlock(tool !== 'select'), tool, ...(tool !== 'finish' ? { fill: false } : {}), ...(tool !== 'place' ? { item: null, character: null } : {}), ...(tool !== 'finish' ? { finish: null } : {}), ...(tool !== 'room' ? { room: null } : {}), hint: '', selectedId: null, roomEdit: null }),
   pick: (item) => set({ ...unlock(!!item), item, character: null, tool: item ? 'place' : 'select', selectedId: null, replacing: false, hint: '', fill: false, roomEdit: null }),
+  hold: (selectedId) => set({ unlocked: true, tool: 'select', item: null, character: null, finish: null, room: null, fill: false, hint: '', selectedId, replacing: false, itemSheet: false, doorId: null, roomEdit: null }),
   pickCharacter: (character) => set({ character, item: null, tool: character ? 'place' : 'select', selectedId: null, replacing: false, hint: '', fill: false, roomEdit: null }),
   // A tapped piece shows on the edit toolbar; its settings sheet opens from there.
   select: (selectedId) => set((s) => ({ selectedId, replacing: false, itemSheet: selectedId !== null && selectedId === s.selectedId ? s.itemSheet : false, ...(selectedId ? { doorId: null, roomEdit: null } : {}) })),

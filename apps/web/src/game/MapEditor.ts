@@ -1069,6 +1069,45 @@ export class MapEditor {
     this.roomLabel.setText(label).setColor(why ? '#ffb0a8' : '#e8f2ff').setPosition(X + W / 2, Y - 3 / z).setScale(1 / z).setVisible(true);
   }
 
+  /**
+   * A piece chosen in the Library goes straight onto the map: in the middle of the part you can see,
+   * on the nearest spot it fits (clear of other pieces where it can be), picked with its LED glow so
+   * a drag takes it where it should go. When nothing in view fits, it stays in hand instead, its
+   * ghost in the middle, and the finger aims it.
+   */
+  async dropIn(it: CatalogItem): Promise<void> {
+    const f = this.host.facility();
+    const v = this.viewTiles();
+    const spot = f ? freeSpot(f, it, v) : null;
+    const inHand = () => {
+      useEditor.getState().pick(it);
+      // The ghost shows in the middle of the view (held by the middle of its front edge).
+      this.finger = { x: v.cx * T, y: (v.cy + it.h / 2) * T - 1 };
+      useStore.getState().toast('Nothing fits in view: drag to aim it, lift to put it down', 'info');
+    };
+    if (!spot) return inHand();
+    const id = `obj-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const ok = await this.send({ op: 'add', object: { id, type: it.type, x: spot.x, y: spot.y, w: it.w, h: it.h, variant: it.variant, sprite: it.sprite, label: it.licensed || it.type === 'fx' || it.type === 'grounds' ? it.name : undefined, ...(it.blocking !== undefined ? { blocking: it.blocking } : {}) } });
+    if (!ok) return inHand();
+    useEditor.getState().hold(id);
+    if (!dropTipShown) {
+      dropTipShown = true;
+      useStore.getState().toast('Drag it where you want it, then tap Done', 'info');
+    }
+  }
+
+  /** The tiles you can see between the bars (the edit strip on the right included), and their middle. */
+  private viewTiles(): { x0: number; y0: number; x1: number; y1: number; cx: number; cy: number } {
+    const scene = this.host.scene;
+    const cam = scene.cameras.main;
+    const box = scene.game.canvas.getBoundingClientRect();
+    const k = scene.scale.width / Math.max(1, box.width);
+    const pad = 10 * k;
+    const a = cam.getWorldPoint(pad, pad);
+    const b = cam.getWorldPoint(Math.max(pad * 2, cam.width - 84 * k), cam.height - pad);
+    return { x0: Math.ceil(a.x / T), y0: Math.ceil(a.y / T), x1: Math.floor(b.x / T), y1: Math.floor(b.y / T), cx: (a.x + b.x) / 2 / T, cy: (a.y + b.y) / 2 / T };
+  }
+
   /** Remove, nudge or duplicate the selected piece (keyboard and panel buttons). */
   /** Swap the selected piece for a library piece at the same spot (put back if the new one does not fit). */
   async replaceSelected(it: CatalogItem): Promise<void> {
@@ -1267,6 +1306,8 @@ export class MapEditor {
     if (sel && !this.dragging) this.drawSelection(sel, g);
     else this.selImg?.setVisible(false);
     if (!sel) this.selFor = '';
+    // The picked piece was taken off (Undo, or removed elsewhere): let go of it.
+    if (st.selectedId && !sel && !this.pending && !useStore.getState().world?.facility.objects.some((o) => o.id === st.selectedId)) st.select(null);
     this.drawStroke(g);
     if (st.tool === 'room' && st.room) this.drawRoomGhost(f, g);
     else this.roomLabel?.setVisible(false);
@@ -1472,6 +1513,35 @@ function tick(ms: number): void {
 const LED_PAD = 14;
 
 /** A blue LED line hugging a sprite's outline, with a soft glow round it (drawn additively). */
+let dropTipShown = false;
+
+/**
+ * Where a piece from the Library goes in view: the spot nearest the middle that it may stand on,
+ * preferring one clear of other pieces (a rug may still go under furniture, and furniture on a rug).
+ */
+export function freeSpot(f: Facility, it: { type: FacilityObjectType; w: number; h: number; sprite?: string; blocking?: boolean }, v: { x0: number; y0: number; x1: number; y1: number; cx: number; cy: number }): { x: number; y: number } | null {
+  const { w, h } = it;
+  const flat = isFlatObject(it);
+  const blocking = it.blocking ?? !flat;
+  const xs = v.x1 - w >= v.x0 ? [v.x0, v.x1 - w] : [Math.round(v.cx - w / 2), Math.round(v.cx - w / 2)];
+  const ys = v.y1 - h >= v.y0 ? [v.y0, v.y1 - h] : [Math.round(v.cy - h / 2), Math.round(v.cy - h / 2)];
+  const spots: { x: number; y: number; d: number }[] = [];
+  for (let y = ys[0]; y <= ys[1]; y++) for (let x = xs[0]; x <= xs[1]; x++) spots.push({ x, y, d: (x + w / 2 - v.cx) ** 2 + (y + h / 2 - v.cy) ** 2 });
+  spots.sort((a, b) => a.d - b.d);
+  let fallback: { x: number; y: number } | null = null;
+  let checks = 0;
+  for (const p of spots) {
+    if (checks > 400) break;
+    const clear = !f.objects.some((o) => isFlatObject(o) === flat && o.x < p.x + w && p.x < o.x + o.w && o.y < p.y + h && p.y < o.y + o.h);
+    if (!clear && fallback) continue;
+    checks++;
+    if (placementProblem(f, { type: it.type, x: p.x, y: p.y, w, h, blocking, sprite: it.sprite })) continue;
+    if (clear) return { x: p.x, y: p.y };
+    fallback = { x: p.x, y: p.y };
+  }
+  return fallback;
+}
+
 function ledOutline(src: HTMLCanvasElement, scale: number): HTMLCanvasElement {
   const w = src.width;
   const h = src.height;

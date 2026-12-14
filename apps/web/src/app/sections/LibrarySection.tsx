@@ -385,9 +385,16 @@ export function LibrarySection() {
   const group = GROUPS.find((g) => g.id === tab);
   const tabs = replacing ? TOP.filter((t) => GROUPS.some((g) => g.id === t.id)) : TOP;
   const choose = (it: CatalogItem) => {
-    if (replacing && selectedId) void getScene()?.mapEditor?.replaceSelected(it);
-    else pick(it);
+    const ed = getScene()?.mapEditor;
+    if (replacing && selectedId) {
+      void ed?.replaceSelected(it);
+      closeLibrary();
+      return;
+    }
+    // Close first, so the piece drops into the middle of the whole map you can see.
     closeLibrary();
+    if (ed) void ed.dropIn(it);
+    else pick(it);
   };
   const tile = (it: CatalogItem) => (
     <button
