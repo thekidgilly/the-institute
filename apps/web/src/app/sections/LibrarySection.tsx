@@ -222,12 +222,12 @@ function writeHidden(ids: string[]): void {
 }
 
 const TOP: { id: string; icon: string }[] = [
+  { id: 'Packs', icon: '▤' },
   { id: 'Walls', icon: '▦' },
   { id: 'Flooring', icon: '⌗' },
   { id: 'Doors & windows', icon: '▥' },
   ...GROUPS.map((g) => ({ id: g.id, icon: g.icon })),
   { id: 'Characters', icon: '☺' },
-  { id: 'Packs', icon: '▤' },
 ];
 
 function PieceGrid({ items, tile }: { items: CatalogItem[]; tile: (it: CatalogItem) => ReactNode }) {
@@ -370,7 +370,7 @@ export function LibrarySection() {
     if (box) box.scrollTop += head.parentElement!.getBoundingClientRect().top - box.getBoundingClientRect().top;
   }, [pack]);
   const [q, setQ] = useState('');
-  const [tab, setTab] = useState<string>(replacing ? 'Furniture' : 'Walls');
+  const [tab, setTab] = useState<string>(replacing ? 'Furniture' : 'Packs');
   // Pieces removed from the library (Manage → ✕); they can be put back at the bottom.
   const [hidden, setHidden] = useState<string[]>(readHidden);
   const [manage, setManage] = useState(false);

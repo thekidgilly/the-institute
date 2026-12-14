@@ -7,7 +7,8 @@ import type { CatalogItem } from '../editor/catalog';
  */
 import Phaser from 'phaser';
 import { finishPx } from './front/finishes';
-import { applyFacilityEdit, isFlatObject, isVoidTile, placementProblem, TILE, type Facility, type FacilityEdit, type FacilityObject, type FacilityObjectType } from '@institute/shared';
+import { applyFacilityEdit, FLOOR_FINISHES, isFlatObject, isVoidTile, OPEN_GROUND, placementProblem, TILE, type Facility, type FacilityEdit, type FacilityObject, type FacilityObjectType } from '@institute/shared';
+import { ringAround, roomAtTile, snapFloor, snapPiece, snapRoom, type Gap, type Guide } from './assist';
 import { useEditor } from '../store/editor';
 import { useStore } from '../store/store';
 import { T } from './front/front';
@@ -59,8 +60,18 @@ export class MapEditor {
   /** The last tile a freehand stroke reached (fast strokes are joined tile by tile). */
   private strokeAt: { x: number; y: number } | null = null;
   private last = { x: -1, y: -1 };
-  /** Drawing a room: the corner pressed and the corner under the finger (tiles). */
-  private roomDrag: { x0: number; y0: number; x1: number; y1: number; moved: boolean } | null = null;
+  /** Drawing a room: the corner pressed (snapped) and the corner under the finger (snapped); rx/ry: the tile pressed. */
+  private roomDrag: { x0: number; y0: number; x1: number; y1: number; moved: boolean; rx: number; ry: number } | null = null;
+  /** Layout assist: guide lines and measured gaps to draw, and what snapped last (one tick per new snap). */
+  private guides: Guide[] = [];
+  private gaps: Gap[] = [];
+  private snapKey = '';
+  private gapLabels: Phaser.GameObjects.Text[] = [];
+  /** Flooring round a room: the room under the finger. */
+  private ringRoom: string | null = null;
+  /** Where the finger is (world) and when it went down: the loupe shows what is under it. */
+  private finger = { x: 0, y: 0 };
+  private pressedAt = 0;
   private roomCheck: { key: string; why: string | null } = { key: '', why: null };
   private roomLabel?: Phaser.GameObjects.Text;
   /** The selected piece's LED outline, and when it was selected (for the pop). */
@@ -142,21 +153,36 @@ export class MapEditor {
     const st = useEditor.getState();
     const tx = Math.floor(wx / T);
     const ty = Math.floor(wy / T);
+    this.finger = { x: wx, y: wy };
+    this.pressedAt = performance.now();
+    this.last = { x: tx, y: ty };
+    this.clearAssist();
     if (st.tool === 'wall' || st.tool === 'floor' || st.tool === 'erase') {
       this.startStroke(tx, ty, wx, wy);
       this.paint(tx, ty, st.tool);
       return true;
     }
     if (st.tool === 'room' && st.room) {
-      this.roomDrag = { x0: tx, y0: ty, x1: tx, y1: ty, moved: false };
+      // The pressed corner snaps to a wall corner or wall line within a tile.
+      const f = this.host.facility();
+      const a = f ? snapRoom(f, { x0: tx, y0: ty, x1: tx, y1: ty }, { anchorOnly: true }).rect : { x0: tx, y0: ty };
+      this.roomDrag = { x0: a.x0, y0: a.y0, x1: a.x0, y1: a.y0, moved: false, rx: tx, ry: ty };
       return true;
     }
     if (st.tool === 'finish' && st.finish) {
-      const fl = this.host.facility()?.floors[0];
-      if (!fl || tx < 0 || ty < 0 || tx >= fl.width || ty >= fl.height) return true;
+      const f = this.host.facility();
+      const fl = f?.floors[0];
+      if (!f || !fl || tx < 0 || ty < 0 || tx >= fl.width || ty >= fl.height) return true;
       this.startStroke(tx, ty, wx, wy);
       this.hold = null;
-      this.rect = { x0: tx, y0: ty, x1: tx, y1: ty };
+      if (st.finishMode === 'around') {
+        // A hallway round the room under the finger (shown at once; laid when the finger lifts).
+        this.rect = null;
+        this.aroundAt(tx, ty);
+        return true;
+      }
+      const a = snapFloor(f, { x0: tx, y0: ty, x1: tx, y1: ty }, { anchorOnly: true }).rect;
+      this.rect = { x0: a.x0, y0: a.y0, x1: a.x0, y1: a.y0 };
       this.stroke = this.rectCells();
       return true;
     }
@@ -178,21 +204,33 @@ export class MapEditor {
     const tx = Math.floor(wx / T);
     const ty = Math.floor(wy / T);
     this.last = { x: tx, y: ty };
+    this.finger = { x: wx, y: wy };
     const st = useEditor.getState();
+    if (this.painting && st.tool === 'finish' && st.finishMode === 'around') {
+      this.aroundAt(tx, ty);
+      return true;
+    }
     if (this.painting && (st.tool === 'wall' || st.tool === 'floor' || st.tool === 'finish' || st.tool === 'erase')) {
       this.strokeMove(tx, ty, wx, wy);
       return true;
     }
     if (this.roomDrag && st.tool === 'room') {
       const d = this.roomDrag;
-      if (tx !== d.x1 || ty !== d.y1) {
-        d.x1 = tx;
-        d.y1 = ty;
-        if (Math.abs(tx - d.x0) + Math.abs(ty - d.y0) >= 2 && !d.moved) {
-          d.moved = true;
-          tick(6);
-        } else if (d.moved) tick(2); // a light click for every tile the room grows
+      const f = this.host.facility();
+      // The finger's corner snaps to walls (lined up or shared) and to equal gaps.
+      const s = f ? snapRoom(f, { x0: d.x0, y0: d.y0, x1: tx, y1: ty }) : null;
+      const nx = s ? s.rect.x1 : tx;
+      const ny = s ? s.rect.y1 : ty;
+      if (!d.moved && Math.abs(tx - d.rx) + Math.abs(ty - d.ry) >= 2) {
+        d.moved = true;
+        tick(6);
       }
+      if (nx !== d.x1 || ny !== d.y1) {
+        d.x1 = nx;
+        d.y1 = ny;
+        if (d.moved) tick(2); // a light click for every tile the room grows
+      }
+      if (s && d.moved) this.showAssist(s.guides, s.gaps, s.snapped, `${nx},${ny}`);
       return true;
     }
 
@@ -200,9 +238,18 @@ export class MapEditor {
       const d = this.dragging;
       d.wx = wx;
       d.wy = wy;
-      // Land on the tile nearest to where the piece is held (not where the finger's tile is).
+      // Land on the tile nearest to where the piece is held (not where the finger's tile is), pulled
+      // into line with nearby pieces, its room's walls or the room's middle when within a tile.
       d.x = Math.round((wx - d.gx) / T);
       d.y = Math.round((wy - d.gy) / T);
+      const f = this.host.facility();
+      const o = f?.objects.find((x) => x.id === d.id);
+      if (f && o) {
+        const sp = snapPiece(f, { x: d.x, y: d.y, w: o.w, h: o.h }, o.id);
+        d.x = sp.x;
+        d.y = sp.y;
+        this.showAssist(sp.guides, [], sp.snapped, `${sp.x},${sp.y}`);
+      }
       if (!d.moved && Math.hypot(wx - d.gx - d.x0 * T, wy - d.gy - d.y0 * T) > 3) {
         d.moved = true;
         this.host.setHidden(d.id, true);
@@ -233,6 +280,8 @@ export class MapEditor {
       if (this.rect) this.strokeMove(tx, ty, wx, wy);
       this.painting = false;
       this.commitStroke();
+      this.ringRoom = null;
+      this.clearAssist();
       this.hold = null;
       this.rect = null;
       this.strokeAt = null;
@@ -242,12 +291,14 @@ export class MapEditor {
     if (this.roomDrag && st.tool === 'room') {
       const rect = this.roomRect();
       this.roomDrag = null;
+      this.clearAssist();
       if (rect) void this.buildRoom(rect);
       return true;
     }
     if (this.dragging) {
       const d = this.dragging;
       this.dragging = null;
+      this.clearAssist();
       const f = this.host.facility();
       const o = f?.objects.find((x) => x.id === d.id);
       const changed = !!o && (o.x !== d.x || o.y !== d.y);
@@ -273,7 +324,7 @@ export class MapEditor {
     }
     if (st.tool === 'place' && st.item) {
       const it = st.item;
-      const p = this.placeAt(tx, ty, it.w, it.h);
+      const p = this.snappedPlace(tx, ty, it.w, it.h);
       void this.send({ op: 'add', object: { type: it.type, x: p.x, y: p.y, w: it.w, h: it.h, variant: it.variant, sprite: it.sprite, label: it.licensed || it.type === 'fx' || it.type === 'grounds' ? it.name : undefined, ...(it.blocking !== undefined ? { blocking: it.blocking } : {}) } }).then((ok) => {
         if (ok) useEditor.getState().cancel();
       });
@@ -447,6 +498,14 @@ export class MapEditor {
       if (!fl) return;
       tx = Math.max(0, Math.min(fl.width - 1, tx));
       ty = Math.max(0, Math.min(fl.height - 1, ty));
+      // Floors snap flush to walls; a wall outline (it becomes a room) snaps like a room.
+      const f = this.host.facility();
+      const s = !f ? null : st.tool === 'finish' ? snapFloor(f, { ...this.rect, x1: tx, y1: ty }) : st.tool === 'wall' ? snapRoom(f, { ...this.rect, x1: tx, y1: ty }) : null;
+      if (s) {
+        tx = Math.max(0, Math.min(fl.width - 1, s.rect.x1));
+        ty = Math.max(0, Math.min(fl.height - 1, s.rect.y1));
+        this.showAssist(s.guides, s.gaps, s.snapped, `${tx},${ty}`);
+      }
       if (tx !== this.rect.x1 || ty !== this.rect.y1) {
         this.rect.x1 = tx;
         this.rect.y1 = ty;
@@ -586,6 +645,11 @@ export class MapEditor {
       if (this.rect) {
         const { x0, x1, y0, y1 } = this.rect;
         g.fillRect(Math.min(x0,x1)*T, Math.min(y0,y1)*T, (Math.abs(x1-x0)+1)*T, (Math.abs(y1-y0)+1)*T);
+      } else {
+        // The hallway round a room (or a freehand stroke): each tile, edged so the path reads.
+        for (const c of this.stroke) g.fillRect(c.x * T, c.y * T, T, T);
+        g.lineStyle(1, 0x7ef0ff, 0.35 * pulse);
+        for (const c of this.stroke) g.strokeRect(c.x * T + 0.5, c.y * T + 0.5, T - 1, T - 1);
       }
 
     } else if (st.tool === 'wall') {
@@ -714,6 +778,130 @@ export class MapEditor {
     if (o) void this.send({ op: 'move', id: o.id, x: o.x + dx, y: o.y + dy });
   }
 
+  /** Flooring round a room: the ring of open ground round the room under the finger. */
+  private aroundAt(tx: number, ty: number): void {
+    const f = this.host.facility();
+    const st = useEditor.getState();
+    if (!f) return;
+    const id = roomAtTile(f, tx, ty);
+    if (id === this.ringRoom) return;
+    this.ringRoom = id;
+    this.stroke = id ? ringAround(f, id, st.ringWidth) : [];
+    st.setHint(id ? '' : 'Tap a room');
+    if (id) tick(8);
+  }
+
+  /** Where a piece goes for a tap here: the tile under the finger, lined up when within a tile. */
+  private snappedPlace(tx: number, ty: number, w: number, h: number): { x: number; y: number; guides: Guide[]; snapped: boolean } {
+    const p = this.placeAt(tx, ty, w, h);
+    const f = this.host.facility();
+    return f ? snapPiece(f, { ...p, w, h }) : { ...p, guides: [], snapped: false };
+  }
+
+  private showAssist(guides: Guide[], gaps: Gap[], snapped: boolean, key: string): void {
+    this.guides = guides;
+    this.gaps = gaps;
+    // One tick when something new pulls into place.
+    const k = snapped || guides.length ? `${key}|${guides.map((g) => g.axis + g.at).join(',')}` : '';
+    if (k && k !== this.snapKey) tick(5);
+    this.snapKey = k;
+  }
+
+  private clearAssist(): void {
+    this.guides = [];
+    this.gaps = [];
+    this.snapKey = '';
+  }
+
+  /** Guide lines (amber, dashed for centres) and gap dimensions (with their number of tiles). */
+  private drawAssist(g: Phaser.GameObjects.Graphics): void {
+    const z = this.host.scene.cameras.main.zoom;
+    const t = this.host.scene.time.now;
+    const glow = 0.8 + 0.2 * Math.sin(t / 170);
+    const lw = Math.max(0.6, 1.4 / z);
+    for (const gd of this.guides) {
+      const col = gd.kind === 'center' ? 0xff8ad8 : 0xffc46a;
+      const a = gd.at * T;
+      const p0 = gd.from * T;
+      const p1 = gd.to * T;
+      const seg = (u0: number, u1: number) => (gd.axis === 'x' ? g.lineBetween(a, u0, a, u1) : g.lineBetween(u0, a, u1, a));
+      g.lineStyle(lw * 4, col, 0.14 * glow);
+      seg(p0, p1);
+      g.lineStyle(lw, col, 0.95 * glow);
+      if (gd.kind === 'center') for (let u = p0; u < p1; u += 6) seg(u, Math.min(p1, u + 3));
+      else seg(p0, p1);
+      // End caps: small diamonds.
+      for (const u of [p0, p1]) {
+        const [x, y] = gd.axis === 'x' ? [a, u] : [u, a];
+        g.fillStyle(col, glow).fillTriangle(x - 2.2 * lw, y, x, y - 2.2 * lw, x + 2.2 * lw, y).fillTriangle(x - 2.2 * lw, y, x, y + 2.2 * lw, x + 2.2 * lw, y);
+      }
+    }
+    let used = 0;
+    for (const gp of this.gaps) {
+      const col = gp.equal ? 0xffc46a : 0xe6fdff;
+      const a = gp.at * T;
+      const p0 = gp.from * T + 1;
+      const p1 = gp.to * T - 1;
+      g.lineStyle(lw, col, 0.9);
+      if (gp.axis === 'x') {
+        g.lineBetween(p0, a, p1, a).lineBetween(p0, a - 3, p0, a + 3).lineBetween(p1, a - 3, p1, a + 3);
+      } else {
+        g.lineBetween(a, p0, a, p1).lineBetween(a - 3, p0, a + 3, p0).lineBetween(a - 3, p1, a + 3, p1);
+      }
+      let label = this.gapLabels[used];
+      if (!label) {
+        label = this.host.scene.add.text(0, 0, '', { fontFamily: '"IBM Plex Mono", monospace', fontSize: '11px', color: '#e6fdff', backgroundColor: '#0a1218', padding: { x: 4, y: 2 } }).setOrigin(0.5, 0.5).setDepth(4161).setResolution(3);
+        this.gapLabels.push(label);
+      }
+      const mid = (p0 + p1) / 2;
+      label
+        .setText(gp.equal ? `= ${gp.tiles}` : `${gp.tiles}`)
+        .setColor(gp.equal ? '#ffd27a' : '#e6fdff')
+        .setScale(1 / z)
+        .setPosition(gp.axis === 'x' ? mid : a, gp.axis === 'x' ? a : mid)
+        .setVisible(true);
+      used++;
+    }
+    for (let i = used; i < this.gapLabels.length; i++) this.gapLabels[i].setVisible(false);
+  }
+
+  /** What is on a tile, in a few words (shown under the loupe). */
+  describe(tx: number, ty: number): string {
+    const f = this.host.facility();
+    const fl = f?.floors[0];
+    if (!f || !fl || tx < 0 || ty < 0 || tx >= fl.width || ty >= fl.height) return 'Outside the map';
+    const i = ty * fl.width + tx;
+    const t = fl.tiles[i];
+    const area = fl.areas[i];
+    const roomName = (id: string | null) => (id ? f.rooms.find((r) => r.id === id)?.name ?? '' : '');
+    if (t === TILE.WALL) return `Wall${roomName(roomAtTile(f, tx, ty)) ? ' · ' + roomName(roomAtTile(f, tx, ty)) : ''}`;
+    if (t === TILE.GLASS) return 'Window';
+    if (t === TILE.DOOR) return 'Door';
+    if (isVoidTile(f, fl, i)) return 'Empty · black';
+    const fin = fl.finish?.[i] ?? '';
+    const finName = FLOOR_FINISHES.find((x) => x.id === fin)?.name;
+    if (area === OPEN_GROUND) return finName ? `${finName} · hallway` : 'Open ground';
+    return `${finName ?? 'Floor'} · ${roomName(area) || 'room'}`;
+  }
+
+  /**
+   * The loupe: shown while a finger draws, paints, erases, places or moves (after a moment, so a
+   * quick tap never flashes it). Centre on the finger; the label says what is there.
+   */
+  loupe(): { wx: number; wy: number; label: string } | null {
+    const st = useEditor.getState();
+    const busy = this.painting || !!this.roomDrag || !!this.dragging?.moved || (st.tool === 'place' && !!(st.item || st.character)) || st.tool === 'door' || st.tool === 'door-move' || st.tool === 'window';
+    if (!this.active || !busy) return null;
+    if (performance.now() - this.pressedAt < 110 && !this.dragging?.moved && !this.roomDrag?.moved) return null;
+    const tx = Math.floor(this.finger.x / T);
+    const ty = Math.floor(this.finger.y / T);
+    let label = this.describe(tx, ty);
+    const r = this.rect ?? (this.roomDrag?.moved ? this.roomDrag : null);
+    if (r) label += `  ·  ${Math.abs(r.x1 - r.x0) + 1}×${Math.abs(r.y1 - r.y0) + 1}`;
+    if (st.tool === 'finish' && st.finishMode === 'around') label = this.ringRoom ? `Round ${this.host.facility()?.rooms.find((x) => x.id === this.ringRoom)?.name ?? 'room'} · ${this.stroke.length} tiles` : 'Tap a room';
+    return { wx: this.finger.x, wy: this.finger.y, label };
+  }
+
   /** Draw the ghost, the selection box and the wall brush. Called every frame. */
   update(): void {
     const st = useEditor.getState();
@@ -727,10 +915,12 @@ export class MapEditor {
     let ghost: { type: FacilityObjectType; x: number; y: number; w: number; h: number; variant?: number; sprite?: string; id?: string } | null = null;
     let ignore: string | undefined;
     if (st.tool === 'place' && st.item) {
-      const p = this.placeAt(this.last.x, this.last.y, st.item.w, st.item.h);
-      ghost = { ...st.item, ...p };
+      const p = this.snappedPlace(this.last.x, this.last.y, st.item.w, st.item.h);
+      ghost = { ...st.item, x: p.x, y: p.y };
+      if (this.last.x >= 0) this.showAssist(p.guides, [], p.snapped, `${p.x},${p.y}`);
     } else if (this.dragging?.moved || this.pending) {
       this.updateDrag(f);
+      this.drawAssist(g);
       return;
     } else if (this.dragging) {
       this.ghost?.setVisible(false);
@@ -761,6 +951,18 @@ export class MapEditor {
     this.drawStroke(g);
     if (st.tool === 'room' && st.room) this.drawRoomGhost(f, g);
     else this.roomLabel?.setVisible(false);
+    // Guides only while something is being drawn, moved or placed.
+    if (!this.painting && !this.roomDrag && !this.dragging?.moved && !(st.tool === 'place' && st.item)) this.clearAssist();
+    this.drawAssist(g);
+    if ((st.tool === 'finish' && !this.painting) || (st.tool === 'room' && !this.roomDrag?.moved)) {
+      // Where the next press lands: the tile outlined (and, for a room, its corner marked).
+      const t = this.last;
+      const fl = f.floors[0];
+      if (t.x >= 0 && t.y >= 0 && t.x < fl.width && t.y < fl.height) {
+        g.lineStyle(1, 0x7ef0ff, 0.95).strokeRect(t.x * T + 0.5, t.y * T + 0.5, T - 1, T - 1);
+        g.fillStyle(0x7ef0ff, 0.14).fillRect(t.x * T, t.y * T, T, T);
+      }
+    }
     if (st.tool === 'wall' || st.tool === 'floor' || st.tool === 'erase') {
       const fl = f.floors[0];
       const t = this.last;

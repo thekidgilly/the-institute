@@ -35,6 +35,10 @@ interface EditorState {
   finish: { id: string; name: string; whole: boolean } | null;
   /** The last tile a floor was laid on (for "Apply to entire room"). */
   lastLaid: { x: number; y: number } | null;
+  /** Flooring: drag a rectangle, or tap a room to lay a hallway round it (`ringWidth` tiles wide). */
+  finishMode: 'drag' | 'around';
+  ringWidth: number;
+  setFinishMode(m: 'drag' | 'around', width?: number): void;
   /** Choosing a library piece swaps out the selected piece instead of placing a new one. */
   replacing: boolean;
   /** Last problem shown under the pointer (why a placement is not allowed). */
@@ -97,4 +101,7 @@ export const useEditor = create<EditorState>((set) => ({
   pickFinish: (finish) => set({ ...unlock(!!finish), finish, lastLaid: null, tool: finish ? 'finish' : 'select', item: null, character: null, selectedId: null, hint: '' }),
   setHint: (hint) => set({ hint }),
   cancel: () => set({ tool: 'select', item: null, character: null, finish: null, room: null, hint: '' }),
+  finishMode: 'drag',
+  ringWidth: 2,
+  setFinishMode: (finishMode, width) => set((s) => ({ finishMode, ringWidth: width ?? s.ringWidth, hint: '' })),
 }));

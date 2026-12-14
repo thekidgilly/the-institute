@@ -2,6 +2,32 @@
 
 Newest entries at the top.
 
+## 2026-12-13 — Layout assist: loupe, smart guides, snapping, spacing, hallways round rooms
+
+- **Library:** Packs come first, and the Library opens on them.
+- **Loupe** (`FacilityScene.updateLoupe`): while a finger draws, paints, erases, places or moves, a
+  magnified view of the tiles under it sits just above the finger (below it near the top). It has a
+  reticle on the exact point and a line saying what is there, e.g. "Wall · Laboratory" or "Concrete
+  · hallway", plus the size while drawing. It is a camera of its own with a page-element frame, and
+  it waits a moment so a quick tap never flashes it. Flooring and Room also outline the tile a press
+  will land on.
+- **Smart guides and snapping** (`apps/web/src/game/assist.ts`, pure and tested):
+  - Rooms: a dragged corner within a tile of another room's wall snaps onto it, lined up or shared.
+    Amber guides run along the shared lines. The gaps to the nearest rooms are measured with their
+    tile count. A gap within a tile of one already used between other rooms snaps to it and shows
+    "= n" (equal spacing).
+  - Floors: rectangle edges snap flush just outside or inside room walls, with a guide on the wall
+    face.
+  - Furniture being moved or placed is pulled into line with nearby pieces, its room's walls and the
+    room's middle (pink dashed centre guides). The tap that places it uses the same snapped spot.
+  - One light haptic tick when something new snaps.
+- **Hallway round a room:** Flooring's place bar has Drag or Around ×1/×2/×3. Tap a room to see the
+  ring of open ground round its walls, then lift to lay it as one undo step.
+- Building rules on maps you build: furniture may go into a room with no door yet (it used to say
+  "would cut part of the facility off" whenever any room was sealed), but still never splits a room
+  in two. Walls may close spaces in, and doors may be removed. The built-in facility keeps the old
+  rules.
+
 ## 2026-12-13 — Ruined Temple characters in the Library
 
 The ten characters from craftpix's Ruined Temple pack are in the Library's Characters tab (Cultist

@@ -191,6 +191,30 @@ function solidAt(facility: Facility, floor: FacilityFloor, ignoreId?: string): U
 }
 
 /** Are all open tiles still reachable from each other? */
+/** How many separate walkable regions there are (rooms without doors are regions of their own). */
+function regions(open: Uint8Array, w: number): number {
+  const seen = new Uint8Array(open.length);
+  let n = 0;
+  const stack: number[] = [];
+  for (let s = 0; s < open.length; s++) {
+    if (!open[s] || seen[s]) continue;
+    n++;
+    seen[s] = 1;
+    stack.push(s);
+    while (stack.length) {
+      const i = stack.pop()!;
+      const x = i % w;
+      for (const j of [i - 1, i + 1, i - w, i + w]) {
+        if (j < 0 || j >= open.length || seen[j] || !open[j]) continue;
+        if ((j === i - 1 && x === 0) || (j === i + 1 && x === w - 1)) continue;
+        seen[j] = 1;
+        stack.push(j);
+      }
+    }
+  }
+  return n;
+}
+
 function connected(open: Uint8Array, w: number): boolean {
   let start = -1;
   let total = 0;
@@ -272,9 +296,12 @@ export function placementProblem(facility: Facility, o: { type: FacilityObjectTy
         [-1, 0],
       ])
         if (t.x + dx >= o.x && t.x + dx < o.x + o.w && t.y + dy >= o.y && t.y + dy < o.y + o.h) return 'Too close to a door';
+  // Never split a walkable area in two. (Compared with before: on a map you build, rooms without a
+  // door yet are already areas of their own, and that must not stop furniture going in them.)
   const open = solidAt(facility, floor, ignoreId);
+  const before = regions(open, floor.width);
   for (let y = o.y; y < o.y + o.h; y++) for (let x = o.x; x < o.x + o.w; x++) open[y * floor.width + x] = 0;
-  if (!connected(open, floor.width)) return 'That would cut part of the facility off';
+  if (regions(open, floor.width) > before) return 'That would cut part of the facility off';
   return null;
 }
 
@@ -354,8 +381,12 @@ export function applyFacilityEdit(facility: Facility, e: FacilityEdit): EditResu
         t2[t.y * floor.width + t.x] = TILE.WALL;
         a2[t.y * floor.width + t.x] = '';
       }
-      const shut = solidAt({ ...facility, doors: facility.doors.filter((x) => x.id !== d.id) }, { ...floor, tiles: t2, areas: a2 });
-      if (!connected(shut, floor.width)) fail('That would shut a room off: add another door first');
+      // On the built-in facility a door may not shut a room off. On a map you build, rooms may be
+      // closed (you add the doors you want).
+      if (facility.site !== 'open') {
+        const shut = solidAt({ ...facility, doors: facility.doors.filter((x) => x.id !== d.id) }, { ...floor, tiles: t2, areas: a2 });
+        if (!connected(shut, floor.width)) fail('That would shut a room off: add another door first');
+      }
       return { facility: { ...next(facility.objects, { ...floor, tiles: t2, areas: a2 }), doors: facility.doors.filter((x) => x.id !== d.id) }, inverse: { op: 'restoreDoor', door: d }, summary: 'Removed a door', tiles: d.tiles };
     }
     case 'restoreDoor': {
@@ -599,9 +630,13 @@ export function applyFacilityEdit(facility: Facility, e: FacilityEdit): EditResu
         if (t !== TILE.FLOOR && t !== TILE.HALL) fail('Walls go on open floor');
         if (facility.doors.some((d) => d.tiles.some((p) => Math.abs(p.x - x) + Math.abs(p.y - y) <= 1))) fail('Too close to a door');
         if (facility.objects.some((o) => x >= o.x && x < o.x + o.w && y >= o.y && y < o.y + o.h)) fail('Move the furniture off that tile first');
-        const open = solidAt(facility, floor);
-        open[i] = 0;
-        if (!connected(open, floor.width)) fail('That wall would cut part of the facility off');
+        // On the built-in facility a wall may not shut anyone off. On a map you build, walls may
+        // close spaces in (doors come after).
+        if (facility.site !== 'open') {
+          const open = solidAt(facility, floor);
+          open[i] = 0;
+          if (!connected(open, floor.width)) fail('That wall would cut part of the facility off');
+        }
         tiles[i] = TILE.WALL;
         areas[i] = '';
       } else {

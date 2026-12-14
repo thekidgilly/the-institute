@@ -1067,6 +1067,7 @@ export class FacilityScene extends Phaser.Scene {
       }
     }
     this.mapEditor?.update();
+    this.updateLoupe(this.editing && ptr.isDown ? this.mapEditor?.loupe() ?? null : null, ptr.x, ptr.y);
     if (!this.floor) return;
     const alpha = Phaser.Math.Clamp((performance.now() - this.lastFrameAt) / FRAME_MS, 0, 1);
     const st = useStore.getState();
@@ -1437,6 +1438,62 @@ export class FacilityScene extends Phaser.Scene {
     c.zoomEffect.reset();
     c.setZoom(zoom);
     c.setScroll(wx - c.width * c.originX - (px - c.width * c.originX) / zoom, wy - c.height * c.originY - (py - c.height * c.originY) / zoom);
+  }
+
+  private loupeCam: Phaser.Cameras.Scene2D.Camera | null = null;
+  private loupeEl: HTMLDivElement | null = null;
+  private loupeLabel: HTMLSpanElement | null = null;
+
+  /**
+   * The loupe: while a finger draws, paints, erases, places or moves, a magnified view of what is
+   * under it, just above the finger (below it near the top of the screen), with a reticle on the
+   * exact point and a line saying what is there. Its own camera; the frame is a page element.
+   */
+  private updateLoupe(at: { wx: number; wy: number; label: string } | null, px: number, py: number): void {
+    if (!at || this.rig.on) {
+      if (this.loupeCam?.visible) this.loupeCam.setVisible(false);
+      if (this.loupeEl && this.loupeEl.style.display !== 'none') this.loupeEl.style.display = 'none';
+      return;
+    }
+    const main = this.cameras.main;
+    const S = Math.round(Phaser.Math.Clamp(Math.min(main.width, main.height) * 0.36, 112, 168));
+    let x = px - S / 2;
+    let y = py - S - 76;
+    if (y < 70) y = py + 76; // near the top: below the finger
+    x = Phaser.Math.Clamp(x, 8, main.width - S - 8);
+    y = Phaser.Math.Clamp(y, 8, main.height - S - 34);
+    if (!this.loupeCam) {
+      this.loupeCam = this.cameras.add(x, y, S, S, false, 'loupe');
+      this.loupeCam.setBackgroundColor('#020304');
+    }
+    const cam = this.loupeCam;
+    cam.setViewport(Math.round(x), Math.round(y), S, S);
+    cam.setZoom(Phaser.Math.Clamp(main.zoom * 2.4, 3.2, 9));
+    cam.centerOn(at.wx, at.wy);
+    cam.setVisible(true);
+    const host = this.game.canvas.parentElement;
+    if (!this.loupeEl && host) {
+      const el = document.createElement('div');
+      el.className = 'loupe';
+      el.setAttribute('aria-hidden', 'true');
+      el.innerHTML = '<i class="loupe-reticle"></i><span class="loupe-label"></span>';
+      host.appendChild(el);
+      this.events.once('destroy', () => el.remove());
+      this.loupeEl = el;
+      this.loupeLabel = el.querySelector('.loupe-label');
+    }
+    const el = this.loupeEl;
+    if (!el) return;
+    const c = this.game.canvas;
+    el.style.display = 'block';
+    // Near a side of the screen the label lines up with the loupe's edge instead of its middle.
+    el.classList.toggle('al', x < 70);
+    el.classList.toggle('ar', x > main.width - S - 70);
+    el.style.left = `${c.offsetLeft + Math.round(x)}px`;
+    el.style.top = `${c.offsetTop + Math.round(y)}px`;
+    el.style.width = `${S}px`;
+    el.style.height = `${S}px`;
+    if (this.loupeLabel && this.loupeLabel.textContent !== at.label) this.loupeLabel.textContent = at.label;
   }
 
   private setupInput(): void {

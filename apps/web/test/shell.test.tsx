@@ -78,7 +78,10 @@ describe('director interface (browser mode)', () => {
     // that open their pieces.
     click(nav[3]);
     const tab = (name: string) => [...el.querySelectorAll('button[role="tab"]')].find((b) => b.querySelector('span:last-child')?.textContent === name);
-    expect(tab('Walls')!.getAttribute('aria-selected')).toBe('true');
+    // Packs come first and the Library opens on them.
+    expect([...el.querySelectorAll('button[role="tab"]')][0].textContent).toContain('Packs');
+    expect(tab('Packs')!.getAttribute('aria-selected')).toBe('true');
+    click(tab('Walls'));
     expect([...el.querySelectorAll('.wall-tool .wall-name')].map((n) => n.textContent)).toEqual(['Room', 'Wall', 'Eraser']);
     click(el.querySelector('.wall-tool')!);
     expect(useEditor.getState().room?.id).toBe('empty');

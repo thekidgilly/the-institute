@@ -193,6 +193,9 @@ export function PlaceBar() {
   const run = useStore((s) => s.run);
   const finish = useEditor((s) => s.finish);
   const roomTpl = useEditor((s) => s.room);
+  const finishMode = useEditor((s) => s.finishMode);
+  const ringWidth = useEditor((s) => s.ringWidth);
+  const setFinishMode = useEditor((s) => s.setFinishMode);
   if (tool === 'select') return null;
   const what = roomTpl
     ? 'Room · drag corner to corner'
@@ -201,7 +204,9 @@ export function PlaceBar() {
     : item
       ? `Place · ${item.name}`
       : finish
-        ? `${finish.name} · drag to lay flooring`
+        ? finishMode === 'around'
+          ? `${finish.name} · tap a room for a hallway round it`
+          : `${finish.name} · drag to lay flooring`
         : tool === 'window' ? 'Tap a wall to add glass, or glass to remove it'
         : tool === 'door'
           ? 'Tap a wall for a door'
@@ -220,6 +225,18 @@ export function PlaceBar() {
         {what}
         {hint && <b className="warn"> · {hint}</b>}
       </span>
+      {finish && (
+        <span className="seg place-seg" role="group" aria-label="How to lay the floor">
+          <button className={finishMode === 'drag' ? 'on' : ''} onClick={() => setFinishMode('drag')}>
+            Drag
+          </button>
+          {[1, 2, 3].map((w) => (
+            <button key={w} className={finishMode === 'around' && ringWidth === w ? 'on' : ''} title={`Hallway ${w} tile${w === 1 ? '' : 's'} wide round a room`} onClick={() => setFinishMode('around', w)}>
+              {w === 1 ? 'Around ×1' : `×${w}`}
+            </button>
+          ))}
+        </span>
+      )}
       {painting && (
         <button className="btn" onClick={() => void run({ type: 'undo' }, 'Undone')}>
           Undo
