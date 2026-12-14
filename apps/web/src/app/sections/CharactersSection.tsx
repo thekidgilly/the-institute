@@ -92,7 +92,7 @@ export function CharactersSection() {
             )}
           </button>
         ))}
-        {list.length === 0 && <p className="muted">Nobody here yet. New characters are on the way.</p>}
+        {list.length === 0 && <p className="muted">Nobody here yet. Add characters from the Library.</p>}
       </div>
     </>
   );

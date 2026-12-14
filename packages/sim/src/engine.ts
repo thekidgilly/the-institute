@@ -1785,7 +1785,7 @@ function pickRel(r: CharacterRelationship): RelationshipValues {
 
 export function appearanceKey(c: Character): string {
   const a = c.appearance;
-  return [a.skinTone, a.hairStyle, a.hairColor, a.face, a.facialHair, a.clothing, a.clothingColor, a.accentColor, a.accessories.join('+'), a.build, a.frame, a.shirtColor, a.pantsColor, a.shoes, a.spriteUrl ? hashString(a.spriteUrl) : '', c.kind].join('|');
+  return [a.skinTone, a.hairStyle, a.hairColor, a.face, a.facialHair, a.clothing, a.clothingColor, a.accentColor, a.accessories.join('+'), a.build, a.frame, a.shirtColor, a.pantsColor, a.shoes, a.spriteUrl ? hashString(a.spriteUrl) : '', a.look ?? '', c.kind].join('|');
 }
 
 function activityLabel(sim: Simulation, kind: ActivityKind, roomId?: string, targetId?: string): string {

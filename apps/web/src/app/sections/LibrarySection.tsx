@@ -1,11 +1,13 @@
 /**
- * Library: everything that can be added to the map, in one simple catalog. Tap a piece and then
- * tap the map where it should go. Pieces already on the map are edited by tapping them on the map
- * (ItemPanel). Characters are not here for now: new character art is on the way.
+ * Library: everything that can be added to the map, in one simple catalog. Tap a piece (or a
+ * character) and then tap the map where it should go. Pieces already on the map are edited by
+ * tapping them on the map (ItemPanel); people by tapping them (the inspector).
  */
 import { FLOOR_FINISHES, type FacilityObject } from '@institute/shared';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { facilityCollection, GROUPS, searchCatalog, type CatalogItem } from '../../editor/catalog';
+import { lookPresets, type LookPreset } from '../../editor/looks';
+import { cellOf, characterPreview, drawIsoCharacterSheet } from '../../game/iso/isoCharacters';
 import { paintFrontObject } from '../../game/front/furniture';
 import { finishSwatch } from '../../game/front/finishes';
 import { getScene } from '../../game/PhaserGame';
@@ -224,6 +226,7 @@ const TOP: { id: string; icon: string }[] = [
   { id: 'Flooring', icon: '⌗' },
   { id: 'Doors & windows', icon: '▥' },
   ...GROUPS.map((g) => ({ id: g.id, icon: g.icon })),
+  { id: 'Characters', icon: '☺' },
   { id: 'Packs', icon: '▤' },
 ];
 
@@ -233,6 +236,89 @@ function PieceGrid({ items, tile }: { items: CatalogItem[]; tile: (it: CatalogIt
     <div className="lib-grid">{items.slice(0, limit).map(tile)}</div>
     {items.length > limit && <button className="btn menu-wide" onClick={() => setLimit(limit + 48)}>Show more ({items.length - limit})</button>}
   </>;
+}
+
+const lookThumbs = new Map<string, string>();
+/** The character standing, facing you, cropped to the figure so every card is filled the same way. */
+const lookThumb = (p: LookPreset) => {
+  let src = lookThumbs.get(p.id);
+  if (src) return src;
+  const sheet = drawIsoCharacterSheet(p.draft.appearance!, p.draft.kind ?? 'subject');
+  const { w, h } = cellOf(sheet);
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(sheet, 0, 0, w, h, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h).data;
+  let x0 = w, y0 = h, x1 = 0, y1 = 0;
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++)
+      if (d[(y * w + x) * 4 + 3] > 20) {
+        x0 = Math.min(x0, x);
+        y0 = Math.min(y0, y);
+        x1 = Math.max(x1, x + 1);
+        y1 = Math.max(y1, y + 1);
+      }
+  if (x1 <= x0) src = characterPreview(p.draft.appearance!, p.draft.kind ?? 'subject', 'down', 0, 2);
+  else {
+    const o = document.createElement('canvas');
+    o.width = x1 - x0;
+    o.height = y1 - y0;
+    o.getContext('2d')!.drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
+    src = o.toDataURL();
+  }
+  lookThumbs.set(p.id, src);
+  return src;
+};
+
+/** Characters: the ready-made characters, front view. Tap one, then tap a room to bring them in. */
+function Characters() {
+  const pickCharacter = useEditor((s) => s.pickCharacter);
+  const [looks, setLooks] = useState(lookPresets);
+  useEffect(() => {
+    const refresh = () => setLooks(lookPresets());
+    window.addEventListener('facility-art-ready', refresh);
+    return () => window.removeEventListener('facility-art-ready', refresh);
+  }, []);
+  if (!looks.length) return <p className="muted small">The character art is not in this build.</p>;
+  const packs = [...new Set(looks.map((l) => l.pack))];
+  return (
+    <>
+      {packs.map((pack) => (
+        <div key={pack}>
+          <div className="lib-sub">
+            {pack} <span className="muted">{looks.filter((l) => l.pack === pack).length}</span>
+          </div>
+          <div className="look-grid">
+            {looks
+              .filter((l) => l.pack === pack)
+              .map((l) => (
+                <button
+                  key={l.id}
+                  className="look-card"
+                  onClick={() => {
+                    const d = l.draft;
+                    pickCharacter({ draft: d, name: `${d.title ? d.title + ' ' : ''}${d.firstName} ${d.lastName}`.trim() });
+                    closeLibrary();
+                  }}
+                >
+                  <span className="look-art">
+                    <img src={lookThumb(l)} alt="" />
+                  </span>
+                  <span className="look-name">{l.label}</span>
+                  <span className="look-sub">
+                    {l.draft.firstName} {l.draft.lastName}
+                    {l.draft.autonomy === 'frozen' ? ' · stays put' : ''}
+                  </span>
+                </button>
+              ))}
+          </div>
+        </div>
+      ))}
+      <p className="small muted">Tap a character, then tap a room to bring them in. Tap them on the map to change their name, story and mind.</p>
+    </>
+  );
 }
 
 /** Pieces that show what a pack is (furniture and props first; tiles and terrain last). */
@@ -371,6 +457,8 @@ export function LibrarySection() {
         ) : (
           <PackCards items={items} packs={packs} onOpen={setPack} />
         )
+      ) : tab === 'Characters' ? (
+        <Characters />
       ) : tab === 'Walls' ? <Walls /> : tab === 'Flooring' ? <Flooring /> : tab === 'Doors & windows' ? (
         <Openings tile={tile} windows={items.filter((i) => i.category === 'Doors & windows')} />
       ) : group ? (

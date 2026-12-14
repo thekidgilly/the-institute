@@ -17,7 +17,7 @@ import {
   type CharacterKind,
 } from '@institute/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { bodyFrame, CH, CW, drawIsoCharacterSheet, expandLegacy, ISO_FACINGS, POSE, WALK } from '../game/iso/isoCharacters';
+import { bodyFrame, cellOf, CH, CW, drawIsoCharacterSheet, expandLegacy, ISO_FACINGS, POSE, WALK } from '../game/iso/isoCharacters';
 import { houseHair, skinIndex } from '../game/iso/people';
 import { makeCustomSprite, readFile } from '../game/art/customSprite';
 import { portraitDataUrl } from '../game/art/characterArt';
@@ -119,9 +119,12 @@ export function SpritePreview({ a, kind }: { a: CharacterAppearance; kind: Chara
       // Four facings side by side, walking; then sit and sleep.
       const step = WALK[t % WALK.length];
       const scene = Math.floor(t / 36) % 3;
+      // Ready-made characters can have bigger cells: fit them to the same box, feet down.
+      const { w, h } = cellOf(sheet as HTMLCanvasElement);
+      const k = Math.min((CW * 2) / w, (CH * 2) / h, 2);
       ISO_FACINGS.forEach((f, i) => {
         const pose = scene === 0 ? step : scene === 1 ? (i % 2 ? POSE.breathe : POSE.stand) : i === 0 ? POSE.sit : i === 1 ? POSE.lie : POSE.stand;
-        ctx.drawImage(sheet, pose * CW, ISO_FACINGS.indexOf(f) * CH, CW, CH, i * CW * 2, 0, CW * 2, CH * 2);
+        ctx.drawImage(sheet, pose * w, ISO_FACINGS.indexOf(f) * h, w, h, i * CW * 2 + (CW * 2 - w * k) / 2, CH * 2 - h * k, w * k, h * k);
       });
       t++;
     };

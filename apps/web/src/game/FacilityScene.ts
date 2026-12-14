@@ -871,12 +871,14 @@ export class FacilityScene extends Phaser.Scene {
     };
     const downRow = FACINGS.indexOf('down');
     const upRow = FACINGS.indexOf('up');
+    // Ready-made characters can have taller cells: their feet sit at the same fraction down.
+    const foot = Math.round((fh * FOOT_Y) / SPRITE_H);
     const top = topOf(downRow);
-    const mid = (top + FOOT_Y) / 2;
+    const mid = (top + foot) / 2;
     FACINGS.forEach((f, r) => {
       const srcRow = f === 'up' ? upRow : downRow;
       bg.save();
-      bg.translate(r * fw * 2 + fw, FOOT_Y - 9);
+      bg.translate(r * fw * 2 + fw, foot - 9);
       if (f === 'left') bg.scale(-1, 1);
       bg.rotate(-Math.PI / 2);
       bg.drawImage(src, POSE.stand * fw, srcRow * fh, fw, fh, -fw / 2, -mid, fw, fh);

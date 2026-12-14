@@ -13,6 +13,7 @@
 import type { CharacterAppearance, CharacterKind, Facing } from '@institute/shared';
 import { tallFigure } from './tall';
 import { hasPeople, peopleSource, SRC } from './people';
+import { sprite } from '../licensed';
 import { hexToRgb, shade } from '../art/palette';
 import { PixelBuffer, rgb, type RGB } from '../art/pixelBuffer';
 
@@ -324,6 +325,11 @@ function peopleSheet(src: HTMLCanvasElement): HTMLCanvasElement {
 
 /** A whole sheet: 16 poses × 4 facings. */
 export function drawIsoCharacterSheet(a: CharacterAppearance, kind: CharacterKind): HTMLCanvasElement {
+  // A ready-made character: its finished sheet, straight from the characters atlas.
+  if (a.look) {
+    const look = sprite(`look_${a.look}`);
+    if (look) return look;
+  }
   const key = JSON.stringify([a.skinTone, a.hairStyle, a.hairColor, a.face, a.facialHair, a.clothing, a.clothingColor, a.accentColor, a.accessories, a.build, a.frame, a.shirtColor, a.pantsColor, a.shoes, a.mask, kind, hasPeople()]);
   const hit = sheetCache.get(key);
   if (hit) return hit;
@@ -359,12 +365,18 @@ export function drawIsoCharacterSheet(a: CharacterAppearance, kind: CharacterKin
 /** One frame scaled up, for previews (the character creator and the gallery). */
 export function characterPreview(a: CharacterAppearance, kind: CharacterKind, facing: Facing = 'down', pose = 0, scale = 3): string {
   const sheet = drawIsoCharacterSheet(a, kind);
+  const { w, h } = cellOf(sheet);
   const c = document.createElement('canvas');
-  c.width = CW * scale;
-  c.height = CH * scale;
+  c.width = w * scale;
+  c.height = h * scale;
   const ctx = c.getContext('2d')!;
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(sheet, pose * CW, ISO_FACINGS.indexOf(facing) * CH, CW, CH, 0, 0, c.width, c.height);
+  ctx.drawImage(sheet, pose * w, ISO_FACINGS.indexOf(facing) * h, w, h, 0, 0, c.width, c.height);
   return c.toDataURL();
+}
+
+/** One frame cell of a sheet (CW x CH for drawn people; ready-made characters can be bigger). */
+export function cellOf(sheet: { width: number; height: number }): { w: number; h: number } {
+  return { w: sheet.width / ISO_FRAMES, h: sheet.height / ISO_FACINGS.length };
 }
 

@@ -2,6 +2,29 @@
 
 Newest entries at the top.
 
+## 2026-12-13 — Ruined Temple characters in the Library
+
+The ten characters from craftpix's Ruined Temple pack are in the Library's Characters tab (Cultist
+1–6, Leader, Discoverer 1 and 2, Ghost). Each has a name, a story and a personality
+(`apps/web/src/editor/looks.ts`); tap one, then tap a room.
+
+- `scripts/licensed/temple_characters.py` builds a private `characters.png/json` atlas. It holds one
+  finished sheet per character in the app's layout (rows down, left, right, up; stand, steps,
+  breathe, sit, lie, walk 0–5, idle 0–3), and a 40 x 40 face for portraits.
+- **Sizing:** the pack is drawn for 16 px tiles, so people are doubled with whole pixels (about 1.7
+  tiles tall, as the pack intends, next to 2-tile doors). The pack's drop shadow is removed, since
+  the map draws its own. Feet sit on the foot row, and frames share one anchor, so nothing jitters.
+- **Poses:**
+  - Cultists and the Leader walk and idle in four directions. Cultists sit in their praying pose,
+    hands together.
+  - The Discoverers have one facing (mirrored for right) and no walk, so they arrive set to stay put.
+  - The Ghost stays at the pack's own size, about 2.5 tiles tall, in a taller cell. It floats with a
+    gentle bob above its shadow.
+- Characters with a look (`appearance.look`) draw from their sheet. The cell size comes from the sheet
+  itself, so taller or wider characters work on the map, in previews and in the lying pose.
+- CI fetches `characters.*`, and the licensed-assets function allows them. Both must be uploaded
+  before the next push, or the CI art step fails.
+
 ## 2026-12-13 — Blank start, no built-in maps or characters, pack cards, room outlines and an eraser
 
 - **Fresh start:** a new install, and Start over, opens on one big black 256 x 256 map with nobody and nothing on

@@ -8,8 +8,8 @@
 // Header: x-assets-token: <token>
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
-const FILES = new Set(['atlas.png', 'atlas.json', 'collection.png', 'collection.json']);
-const TYPES: Record<string, string> = { 'atlas.png': 'image/png', 'atlas.json': 'application/json', 'collection.png': 'image/png', 'collection.json': 'application/json' };
+const FILES = new Set(['atlas.png', 'atlas.json', 'collection.png', 'collection.json', 'characters.png', 'characters.json']);
+const TYPES: Record<string, string> = { 'atlas.png': 'image/png', 'atlas.json': 'application/json', 'collection.png': 'image/png', 'collection.json': 'application/json', 'characters.png': 'image/png', 'characters.json': 'application/json' };
 
 async function sha256(text: string): Promise<string> {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));

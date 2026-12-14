@@ -57,6 +57,11 @@ export interface CharacterAppearance {
   portraitUrl?: string;
   /** Optional URL of a finished sprite sheet. When absent the sprite is drawn from the appearance. */
   spriteUrl?: string;
+  /**
+   * A ready-made character from the art packs (e.g. 'rt-cultist-1'): its finished sprite sheet and
+   * face are in the private characters atlas. Builds without that art draw from the fields above.
+   */
+  look?: string;
 }
 
 // ---------- Personality ----------

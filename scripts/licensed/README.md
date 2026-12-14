@@ -25,5 +25,12 @@ How it fits together:
 To update the art: rebuild the atlas, then
 `curl -X PUT -H "x-assets-token: $TOKEN" --data-binary @atlas.png "https://opmgtmdscajscfuewrbf.supabase.co/functions/v1/licensed-assets?file=atlas.png"` (and the same for `atlas.json`).
 
+Characters: `temple_characters.py` turns the craftpix "Ruined Temple" pack (free licence: use in
+the app, no sharing of the files) into `characters.png` + `characters.json`. It gives one finished
+sheet per character in the app's sprite layout, doubled to the map's art density, with the pack's
+drop shadow removed, plus a face for portraits. Upload both the same way (`?file=characters.png`,
+`?file=characters.json`). `apps/web/src/editor/looks.ts` gives each character its name and story
+in the Library.
+
 The Gather tilesheets were reviewed but not used: they are published for building Gather maps and
 carry no license for use in another app.

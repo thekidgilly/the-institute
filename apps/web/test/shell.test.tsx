@@ -74,8 +74,8 @@ describe('director interface (browser mode)', () => {
       }
       click(b);
     }
-    // The building tools come first: Walls (Room, Wall, Eraser), then Flooring. No characters
-    // tab (new character art is on the way); Packs are cards that open their pieces.
+    // The building tools come first: Walls (Room, Wall, Eraser), then Flooring; Packs are cards
+    // that open their pieces.
     click(nav[3]);
     const tab = (name: string) => [...el.querySelectorAll('button[role="tab"]')].find((b) => b.querySelector('span:last-child')?.textContent === name);
     expect(tab('Walls')!.getAttribute('aria-selected')).toBe('true');
@@ -95,8 +95,10 @@ describe('director interface (browser mode)', () => {
     click(el.querySelectorAll('.lib-grid .lib-item')[1]);
     expect(useEditor.getState().tool).toBe('finish');
     act(() => useEditor.getState().cancel());
+    // Characters: the ready-made characters (their art is private, so this build says it is missing).
     click(nav[3]);
-    expect(tab('Characters')).toBeUndefined();
+    click(tab('Characters'));
+    expect(el.textContent).toMatch(/character art is not in this build|Ruined Temple/);
     click(tab('Packs'));
     expect(el.textContent).toMatch(/No packs in this build|assets?/);
     act(() => useStore.getState().openSection(null));

@@ -14,8 +14,18 @@ export interface CollectionEntry {
   blocking: boolean;
 }
 
+/** A ready-made character in the characters atlas: one finished sprite sheet (look_<id>) and face. */
+export interface LookEntry {
+  id: string;
+  label: string;
+  pack: string;
+  /** Size of one frame cell on its sheet (art pixels). */
+  cell: [number, number];
+}
+
 interface Atlas {
   items?: CollectionEntry[];
+  looks?: Record<string, Omit<LookEntry, 'id'>>;
   animations?: Record<string, string[]>;
   img: HTMLImageElement;
   frames: Record<string, [number, number, number, number]>;
@@ -49,16 +59,24 @@ export function artDensity(name: string): number {
 
 let collection: Atlas | null = null;
 let atlas: Atlas | null = null;
+/** Characters (scripts/licensed/temple_characters.py): finished sheets in the app's layout. */
+let characters: Atlas | null = null;
 const cache = new Map<string, HTMLCanvasElement>();
 
 /** Load the atlas if this build has it. Never throws; gives up after a few seconds. */
 export async function loadLicensed(base = import.meta.env.BASE_URL ?? '/'): Promise<boolean> {
-  const [original, approved] = await Promise.all([readAtlas(base, "atlas"), readAtlas(base, "collection")]);
+  const [original, approved, people] = await Promise.all([readAtlas(base, "atlas"), readAtlas(base, "collection"), readAtlas(base, "characters")]);
   atlas = original;
   collection = approved;
+  characters = people;
   cache.clear();
   window.dispatchEvent(new Event("facility-art-ready"));
-  return !!(atlas || collection);
+  return !!(atlas || collection || characters);
+}
+
+/** The ready-made characters in this build (none when the private art is not in it). */
+export function lookEntries(): LookEntry[] {
+  return Object.entries(characters?.looks ?? {}).map(([id, l]) => ({ id, ...l }));
 }
 
 async function readAtlas(base: string, name: string): Promise<Atlas | null> {
@@ -92,7 +110,7 @@ export function hasLicensed(): boolean {
 
 /** One sprite as its own canvas (cached), or null when the atlas is not in this build. */
 export function sprite(name: string): HTMLCanvasElement | null {
-  const source = name.startsWith("ak_") ? collection : atlas;
+  const source = name.startsWith("ak_") ? collection : name.startsWith('look_') ? characters : atlas;
   if (!source) return null;
   const hit = cache.get(name);
   if (hit) return hit;
@@ -129,6 +147,7 @@ export function tinted(name: string, tint: string, amount: number): HTMLCanvasEl
 
 /** Test hook: drop the loaded atlas. */
 export function resetLicensed(): void {
+  characters = null;
   collection = null;
   atlas = null;
   cache.clear();

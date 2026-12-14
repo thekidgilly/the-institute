@@ -9,6 +9,7 @@
 import type { CharacterAppearance, CharacterKind, Facing } from '@institute/shared';
 import { mix, shade } from './palette';
 import { CW as ISO_CW, drawIsoCharacterSheet, PEOPLE_SHEETS } from '../iso/isoCharacters';
+import { sprite } from '../licensed';
 
 export const SPRITE_W = 16;
 export const SPRITE_H = 24;
@@ -406,11 +407,14 @@ export function drawPortrait(a: CharacterAppearance, kind: CharacterKind, scale 
   b.fillRect(12, 3, 16, 20);
   b.fillStyle = 'rgba(255,240,200,0.06)';
   for (let y = 1; y < S; y += 3) b.fillRect(0, y, S, 1);
+  // A ready-made character brings its own face (head and shoulders, 40 x 40).
+  const face = a.look ? sprite(`look_${a.look}_face`) : null;
   const sheet = drawIsoCharacterSheet(a, kind);
-  const people = PEOPLE_SHEETS.has(sheet);
+  const people = !face && PEOPLE_SHEETS.has(sheet);
   b.imageSmoothingEnabled = false;
+  if (face) b.drawImage(face, 0, 0, S, S);
   // Front stand frame: the head and collar, doubled (the figure is drawn at map detail).
-  if (!people) b.drawImage(sheet, ISO_CW / 2 - 10, 6, 20, 19, 0, 2, 40, 38);
+  else if (!people) b.drawImage(sheet, ISO_CW / 2 - 10, 6, 20, 19, 0, 2, 40, 38);
   const bar = kind === 'director' ? '#c9a23a' : kind === 'staff' ? '#5d6a3f' : '#7a2e24';
   const out = document.createElement('canvas');
   out.width = S * scale;

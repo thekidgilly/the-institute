@@ -47,7 +47,7 @@ jobs:
         run: |
           if [ -n "$LICENSED_ASSETS_TOKEN" ]; then
             mkdir -p apps/web/public/licensed
-            for f in atlas.png atlas.json collection.png collection.json; do
+            for f in atlas.png atlas.json collection.png collection.json characters.png characters.json; do
               curl -fsS -H "x-assets-token: $LICENSED_ASSETS_TOKEN" -o "apps/web/public/licensed/$f" "https://opmgtmdscajscfuewrbf.supabase.co/functions/v1/licensed-assets?file=$f"
             done
           else

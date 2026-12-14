@@ -815,3 +815,12 @@ html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%
 .wall-name { font-size: 13px; font-weight: 600; }
 .wall-how { font-size: 10.5px; color: var(--muted); text-align: center; line-height: 1.25; }
 .lib-item .lib-ico svg { width: 64px; height: 64px; display: block; }
+
+/* Library → Characters: front view cards of the ready-made characters. */
+.look-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; margin-bottom: 8px; }
+.look-card { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px 7px; background: #101410; border: 1px solid var(--line-2); color: var(--text); cursor: pointer; min-width: 0; }
+.look-card:hover, .look-card:focus-visible { border-color: var(--amber-2); }
+.look-art { display: flex; align-items: flex-end; justify-content: center; width: 100%; height: 100px; padding-bottom: 6px; background: radial-gradient(ellipse at 50% 90%, rgba(255, 255, 255, 0.08), transparent 60%), #0a0d0a; }
+.look-art img { height: 86px; width: auto; max-width: 100%; object-fit: contain; image-rendering: pixelated; }
+.look-name { font-size: 12px; font-weight: 600; margin-top: 3px; }
+.look-sub { font-size: 10.5px; color: var(--muted); text-align: center; line-height: 1.2; }
