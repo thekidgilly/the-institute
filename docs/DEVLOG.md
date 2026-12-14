@@ -2,6 +2,19 @@
 
 Newest entries at the top.
 
+## 2026-12-13 — Guild Hall, Ruins and Ruined Temple as Library packs
+
+- The ruins and guild pieces added earlier were catalog entries, which the Library no longer lists (it shows
+  packs from `collection.json`). They are now three packs under Library → Packs: Guild Hall (56), Ruins (40)
+  and Ruined Temple (538: the temple buildings, gargoyles, pillars, rubble, trees, bushes and flowers, urns,
+  banners, gold, bones, the chest, lever, spikes, blade trap and lattice gate, and its ground, wall and floor
+  tiles). All in the collection's grade.
+- No people from these packs, however small: the temple's cultists, explorers, leader and ghost sheets are not
+  used, and the two figures drawn into its object sheet (one standing, one on a stone slab) are left out.
+- `scripts/licensed/add_more_packs.py` cuts the sheets into pieces, names them, grades them and adds them to
+  `atlas.png` (the collection image is nearly full) and to `collection.json`. The old catalog entries are gone.
+  The art itself stays in the private store, never in git.
+
 ## 2026-12-13 — Every tile reachable when dragging a piece
 
 - Fix: dragging a piece next to another skipped the tile right beside it. The layout assist pulled any piece
