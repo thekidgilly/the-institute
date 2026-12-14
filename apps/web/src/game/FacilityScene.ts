@@ -1868,8 +1868,8 @@ export class FacilityScene extends Phaser.Scene {
       this.ping = null;
       return;
     }
-    // Ping: a soft cyan outline that fades. Open: LEDs light up round the room, then breathe.
-    const color = 0x4ae0ff;
+    // Ping: a soft blue outline that fades. Open: LEDs light up round the room, then breathe.
+    const color = 0x62a8ff;
     const intro = ping ? 1 : Math.min(1, age / 480);
     const ease = 1 - Math.pow(1 - intro, 3);
     const a = ping ? Math.pow(1 - age / 700, 1.6) : (0.86 + 0.14 * Math.sin(time / 420)) * Math.min(1, 0.35 + ease);
@@ -1885,7 +1885,7 @@ export class FacilityScene extends Phaser.Scene {
       [3, 0.42],
       [1.2, 1],
     ] as const)
-      g.lineStyle(lw, ping ? color : 0x7ff0ff, k * a).strokeRect(X, Y, W, H);
+      g.lineStyle(lw, ping ? color : 0x8cc4ff, k * a).strokeRect(X, Y, W, H);
     if (ping) return;
     // The LED string: lights up from the top-left corner round the room, then a slow chase.
     const per = 2 * (w + h) * 2;
@@ -1898,7 +1898,7 @@ export class FacilityScene extends Phaser.Scene {
       const kk = (i - head + per) % per;
       const fresh = intro < 1 && i > shown - 5 ? 1 : 0;
       const lit = Math.max(fresh, kk < 8 ? 1 - kk / 8 : 0.38);
-      g.fillStyle(0xe6fdff, lit).fillRect(px - 1.3, py - 1.3, 2.6, 2.6);
+      g.fillStyle(0xe8f2ff, lit).fillRect(px - 1.3, py - 1.3, 2.6, 2.6);
     }
   }
 

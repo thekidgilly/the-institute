@@ -116,8 +116,8 @@ export const WALL_ICONS: Record<'room' | 'wall' | 'erase', ReactNode> = {
     <svg viewBox="0 0 48 48" aria-hidden>
       <rect x="7" y="9" width="34" height="30" fill="#1c2a3a" stroke="#c9ced6" strokeWidth="4" />
       <rect x="9" y="11" width="30" height="5" fill="#e6dfcb" />
-      <path d="M36 34 l6 6" stroke="#7ef0ff" strokeWidth="3" strokeLinecap="round" />
-      <circle cx="9" cy="11" r="3" fill="#7ef0ff" />
+      <path d="M36 34 l6 6" stroke="#8cc4ff" strokeWidth="3" strokeLinecap="round" />
+      <circle cx="9" cy="11" r="3" fill="#8cc4ff" />
     </svg>
   ),
   wall: (

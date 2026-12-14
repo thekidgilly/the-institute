@@ -550,7 +550,7 @@ export class MapEditor {
     const O = outerOf(room);
     const R = e?.rect ?? O;
     const why = e?.why ?? null;
-    const col = why ? BAD : 0x64ece2;
+    const col = why ? BAD : 0x62a8ff;
     const z = this.host.scene.cameras.main.zoom;
     const X = R.x * T;
     const Y = R.y * T;
@@ -600,8 +600,8 @@ export class MapEditor {
       g.lineStyle(1.5 / z, col, 1).strokeRect(h.x - hs / 2, h.y - hs / 2, hs, hs);
     }
     const label = why ?? (e ? `${R.w - 2} × ${R.h - 2}` : `${room.name.toUpperCase()}  ${room.bounds.w} × ${room.bounds.h}`);
-    if (!this.roomEditLabel) this.roomEditLabel = this.host.scene.add.text(0, 0, '', { fontFamily: '"IBM Plex Mono", monospace', fontSize: '12px', color: '#e6fdff', backgroundColor: '#0a1218', padding: { x: 5, y: 3 } }).setOrigin(0.5, 1).setDepth(4160).setResolution(3);
-    this.roomEditLabel.setText(label).setColor(why ? '#ffb0a8' : '#e6fdff').setPosition(X + W / 2, Y - 8 / z).setScale(1 / z).setVisible(true);
+    if (!this.roomEditLabel) this.roomEditLabel = this.host.scene.add.text(0, 0, '', { fontFamily: '"IBM Plex Mono", monospace', fontSize: '12px', color: '#e8f2ff', backgroundColor: '#0a1218', padding: { x: 5, y: 3 } }).setOrigin(0.5, 1).setDepth(4160).setResolution(3);
+    this.roomEditLabel.setText(label).setColor(why ? '#ffb0a8' : '#e8f2ff').setPosition(X + W / 2, Y - 8 / z).setScale(1 / z).setVisible(true);
   }
 
   /** The rectangle being drawn: from the pressed corner to the finger, or the template's own size round a tap. */
@@ -943,9 +943,9 @@ export class MapEditor {
         [3, 0.35],
         [1.2, 1],
       ] as const)
-        g.lineStyle(lw, 0x7ef0ff, k * a).strokeRect(x0 * T, y0 * T, w * T, h * T);
+        g.lineStyle(lw, 0x8cc4ff, k * a).strokeRect(x0 * T, y0 * T, w * T, h * T);
       if (!this.rectLabel)
-        this.rectLabel = this.host.scene.add.text(0, 0, '', { fontFamily: '"IBM Plex Mono", monospace', fontSize: '12px', color: '#e6fdff', backgroundColor: '#0a1218', padding: { x: 5, y: 3 } }).setOrigin(0.5, 1).setDepth(4160).setResolution(3);
+        this.rectLabel = this.host.scene.add.text(0, 0, '', { fontFamily: '"IBM Plex Mono", monospace', fontSize: '12px', color: '#e8f2ff', backgroundColor: '#0a1218', padding: { x: 5, y: 3 } }).setOrigin(0.5, 1).setDepth(4160).setResolution(3);
       const z = this.host.scene.cameras.main.zoom;
       this.rectLabel
         .setText(`${w} × ${h}`)
@@ -962,7 +962,7 @@ export class MapEditor {
       for (const c of this.stroke) g.fillStyle(tileColour(id, c.x, c.y), pulse).fillRect(c.x * T, c.y * T, T, T);
       if (!this.rect) {
         // The hallway round a room (or a freehand stroke): edged so the path reads.
-        g.lineStyle(1, 0x7ef0ff, 0.35 * pulse);
+        g.lineStyle(1, 0x8cc4ff, 0.35 * pulse);
         for (const c of this.stroke) g.strokeRect(c.x * T + 0.5, c.y * T + 0.5, T - 1, T - 1);
       }
 
@@ -973,7 +973,7 @@ export class MapEditor {
         g.fillStyle(0x5fd6ff, pulse).fillRect(c.x * T, c.y * T + T - 5, T, 1);
       }
     } else if (st.tool === 'floor') {
-      g.fillStyle(0x7ef0ff, 0.28 * pulse);
+      g.fillStyle(0x8cc4ff, 0.28 * pulse);
       for (const c of this.stroke) g.fillRect(c.x * T, c.y * T, T, T);
     } else if (st.tool === 'erase') {
       // What the eraser will take: blacked out, edged in red.
@@ -995,7 +995,7 @@ export class MapEditor {
         [2.5, 0.4],
         [1, 1],
       ] as const)
-        g.lineStyle(lw, 0x64ece2, k * a).strokeRect(o.x * T, o.y * T, o.w * T, o.h * T);
+        g.lineStyle(lw, 0x62a8ff, k * a).strokeRect(o.x * T, o.y * T, o.w * T, o.h * T);
       if (this.selFor !== o.id) {
         this.selFor = o.id;
         tick(8);
@@ -1026,7 +1026,7 @@ export class MapEditor {
     const y = o.y * T - art.oy * k - pad + h / 2;
     this.selImg.setTexture(key).setScale(k * pop).setPosition(x, y).setAlpha(a).setFlipX(!!o.flip).setVisible(true);
     // The footprint, faintly, so you can see what it stands on.
-    g.lineStyle(1, 0x64ece2, 0.35 * breathe).strokeRect(o.x * T + 0.5, o.y * T + 0.5, o.w * T - 1, o.h * T - 1);
+    g.lineStyle(1, 0x62a8ff, 0.35 * breathe).strokeRect(o.x * T + 0.5, o.y * T + 0.5, o.w * T - 1, o.h * T - 1);
   }
 
   private drawRoomGhost(f: Facility, g: Phaser.GameObjects.Graphics): void {
@@ -1036,7 +1036,7 @@ export class MapEditor {
     const why = this.roomProblem(f, rect);
     const msg = why ?? '';
     if (st.hint !== msg) st.setHint(msg);
-    const col = why ? BAD : 0x64ece2;
+    const col = why ? BAD : 0x62a8ff;
     const X = rect.x * T;
     const Y = rect.y * T;
     const W = rect.w * T;
@@ -1061,12 +1061,12 @@ export class MapEditor {
       const px = i < rect.w ? X + i * T : i < rect.w + rect.h ? X + W : i < 2 * rect.w + rect.h ? X + W - (i - rect.w - rect.h) * T : X;
       const py = i < rect.w ? Y : i < rect.w + rect.h ? Y + (i - rect.w) * T : i < 2 * rect.w + rect.h ? Y + H : Y + H - (i - 2 * rect.w - rect.h) * T;
       const kk = (i - head + per) % per;
-      g.fillStyle(why ? 0xffb0a8 : 0xe6fdff, kk < 5 ? 1 - kk / 5 : 0.25).fillRect(px - 1.2, py - 1.2, 2.4, 2.4);
+      g.fillStyle(why ? 0xffb0a8 : 0xe8f2ff, kk < 5 ? 1 - kk / 5 : 0.25).fillRect(px - 1.2, py - 1.2, 2.4, 2.4);
     }
     const label = `${st.room!.name.toUpperCase()}  ${rect.w}×${rect.h}`;
-    if (!this.roomLabel) this.roomLabel = this.host.scene.add.text(0, 0, '', { fontFamily: '"IBM Plex Mono", monospace', fontSize: '12px', color: '#e6fdff', backgroundColor: '#0a1218', padding: { x: 5, y: 3 } }).setOrigin(0.5, 1).setDepth(4160).setResolution(3);
+    if (!this.roomLabel) this.roomLabel = this.host.scene.add.text(0, 0, '', { fontFamily: '"IBM Plex Mono", monospace', fontSize: '12px', color: '#e8f2ff', backgroundColor: '#0a1218', padding: { x: 5, y: 3 } }).setOrigin(0.5, 1).setDepth(4160).setResolution(3);
     const z = this.host.scene.cameras.main.zoom;
-    this.roomLabel.setText(label).setColor(why ? '#ffb0a8' : '#e6fdff').setPosition(X + W / 2, Y - 3 / z).setScale(1 / z).setVisible(true);
+    this.roomLabel.setText(label).setColor(why ? '#ffb0a8' : '#e8f2ff').setPosition(X + W / 2, Y - 3 / z).setScale(1 / z).setVisible(true);
   }
 
   /** Remove, nudge or duplicate the selected piece (keyboard and panel buttons). */
@@ -1157,7 +1157,7 @@ export class MapEditor {
     }
     let used = 0;
     for (const gp of this.gaps) {
-      const col = gp.equal ? 0xffc46a : 0xe6fdff;
+      const col = gp.equal ? 0xffc46a : 0xe8f2ff;
       const a = gp.at * T;
       const p0 = gp.from * T + 1;
       const p1 = gp.to * T - 1;
@@ -1169,13 +1169,13 @@ export class MapEditor {
       }
       let label = this.gapLabels[used];
       if (!label) {
-        label = this.host.scene.add.text(0, 0, '', { fontFamily: '"IBM Plex Mono", monospace', fontSize: '11px', color: '#e6fdff', backgroundColor: '#0a1218', padding: { x: 4, y: 2 } }).setOrigin(0.5, 0.5).setDepth(4161).setResolution(3);
+        label = this.host.scene.add.text(0, 0, '', { fontFamily: '"IBM Plex Mono", monospace', fontSize: '11px', color: '#e8f2ff', backgroundColor: '#0a1218', padding: { x: 4, y: 2 } }).setOrigin(0.5, 0.5).setDepth(4161).setResolution(3);
         this.gapLabels.push(label);
       }
       const mid = (p0 + p1) / 2;
       label
         .setText(gp.equal ? `= ${gp.tiles}` : `${gp.tiles}`)
-        .setColor(gp.equal ? '#ffd27a' : '#e6fdff')
+        .setColor(gp.equal ? '#ffd27a' : '#e8f2ff')
         .setScale(1 / z)
         .setPosition(gp.axis === 'x' ? mid : a, gp.axis === 'x' ? a : mid)
         .setVisible(true);
@@ -1279,8 +1279,8 @@ export class MapEditor {
       const t = this.last;
       const fl = f.floors[0];
       if (t.x >= 0 && t.y >= 0 && t.x < fl.width && t.y < fl.height) {
-        g.lineStyle(1, 0x7ef0ff, 0.95).strokeRect(t.x * T + 0.5, t.y * T + 0.5, T - 1, T - 1);
-        g.fillStyle(0x7ef0ff, 0.14).fillRect(t.x * T, t.y * T, T, T);
+        g.lineStyle(1, 0x8cc4ff, 0.95).strokeRect(t.x * T + 0.5, t.y * T + 0.5, T - 1, T - 1);
+        g.fillStyle(0x8cc4ff, 0.14).fillRect(t.x * T, t.y * T, T, T);
       }
     }
     if (st.tool === 'wall' || st.tool === 'floor' || st.tool === 'erase') {
@@ -1471,7 +1471,7 @@ function tick(ms: number): void {
 
 const LED_PAD = 14;
 
-/** A cyan LED line hugging a sprite's outline, with a soft glow round it (drawn additively). */
+/** A blue LED line hugging a sprite's outline, with a soft glow round it (drawn additively). */
 function ledOutline(src: HTMLCanvasElement, scale: number): HTMLCanvasElement {
   const w = src.width;
   const h = src.height;
@@ -1492,8 +1492,8 @@ function ledOutline(src: HTMLCanvasElement, scale: number): HTMLCanvasElement {
       for (let dy = -r; dy <= r && !near; dy++) for (let dx = -r; dx <= r && !near; dx++) if (solid(x + dx, y + dy)) near = true;
       if (!near) continue;
       const i = ((y + P) * ring.width + x + P) * 4;
-      img.data[i] = 190;
-      img.data[i + 1] = 250;
+      img.data[i] = 206;
+      img.data[i + 1] = 228;
       img.data[i + 2] = 255;
       img.data[i + 3] = 255;
     }
@@ -1514,7 +1514,7 @@ function ledOutline(src: HTMLCanvasElement, scale: number): HTMLCanvasElement {
     oc.restore();
   }
   oc.globalCompositeOperation = 'source-atop';
-  oc.fillStyle = 'rgb(90, 232, 255)';
+  oc.fillStyle = 'rgb(98, 168, 255)';
   oc.fillRect(0, 0, out.width, out.height);
   oc.globalCompositeOperation = 'source-over';
   oc.drawImage(ring, 0, 0);

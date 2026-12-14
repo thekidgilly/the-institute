@@ -2,6 +2,21 @@
 
 Newest entries at the top.
 
+## 2026-12-14 — Visual audit: brand blue replaces army green
+
+- The army green accent (`--olive`, `--olive-2`, `--green`) is gone. New accent vars in `theme.css`:
+  `--accent #62a8ff` (the header rule blue), `--accent-2 #a7cdff`, `--accent-deep #24466f`,
+  `--accent-glow`. The old names remain as aliases, so nothing else needs to change.
+- Blue now on: update and save-conflict banners, primary buttons (soft gradient, hover and disabled
+  states), switches, progress bars, OK badges, section-title markers, Library tabs, card hovers, focus
+  rings and text selection. The map editor's teal (#64ece2 family) is unified to the same blue: piece and
+  room outlines, handles, LED glow, room pings, Library icons. Valid placement stays green; amber stays
+  for "current" (active tab, chips, clock).
+- Neutrals with a green cast (panels, lines, sheet backgrounds) are now plain graphite.
+- Small polish: messages get a thin blue left edge, blur and an inner highlight; cards lift with a glow
+  on hover and press in slightly; inputs show a soft blue ring on focus; the sheet grab bar and its hint
+  are quieter. With the floor bar up, messages sit above it instead of over its buttons.
+
 ## 2026-12-14 — Move and resize rooms
 
 - In build mode, a tap on a room (its floor or its walls) picks it: an LED outline with handles at the
