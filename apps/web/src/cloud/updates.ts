@@ -1,16 +1,24 @@
 /**
  * App updates. Every push to the GitHub repository rebuilds the game and publishes it with a
- * version file (`updates/latest.json`: version, zip, SHA-256 and size) and a zip of the web bundle.
+ * version file (`updates/latest.json`) and zips of the web bundle.
  *
  * In the Android app the update is done here, in plain code we control, with no updater plugin:
- *  1. fetch the zip from GitHub Pages, showing real progress, and stop if it stalls;
- *  2. check its SHA-256 against latest.json;
- *  3. unzip it and write the files into the app's own storage (`files/updates/<version>/`);
- *  4. point the app's web view at that folder (Capacitor's built-in WebView.setServerBasePath),
- *     which reloads into the new version at once.
- * The new version makes itself the one the app opens with once it has started (persistServerBasePath),
- * so a bundle that fails to start is never kept. Installing a new APK always starts from the APK's
- * own files again (Capacitor ignores the saved folder after a new install).
+ *  1. fetch the complete zip (`latest.full`) from GitHub Pages, showing real progress, and stop if it stalls;
+ *  2. check its SHA-256;
+ *  3. unzip it into a folder of its own in the app's storage (`files/updates/<version>-<stamp>/`),
+ *     then read every file back to make sure it is all there;
+ *  4. point the app's web view at that folder (Capacitor's built-in WebView.setServerBasePath).
+ * A new version becomes the one the app opens with (persistServerBasePath) only once it has
+ * actually started: the map is loaded and the screen is up. One that never starts is never kept,
+ * and the next launch opens the last version that worked.
+ *
+ * Every bundle carries `bundle.json`, the size of each of its files. Once started, a downloaded
+ * version checks its own folder against it, and if anything is missing it fetches the complete
+ * bundle again and switches to that. Old downloads are cleared only when nothing is being written.
+ *
+ * Apps up to 1.0.51 use `latest.url`, and could delete a download while it was still being
+ * written: for them `url` is a small core zip (the code, written last and fast) that starts and then
+ * repairs itself from the complete zip.
  *
  * On the desktop site the new version is already online; "Update" just reloads the page.
  */
@@ -30,6 +38,8 @@ export interface Latest {
   checksum?: string;
   /** Size of the zip in bytes (for progress when the server sends no length). */
   size?: number;
+  /** The complete bundle. `url` may be a smaller core bundle meant for apps up to 1.0.51. */
+  full?: { url: string; checksum?: string; size?: number };
 }
 
 interface UpdateState {
@@ -109,23 +119,89 @@ function friendly(e: unknown): string {
 
 const set = (p: Partial<UpdateState>) => useUpdates.setState(p);
 
+/** The folder the web view is serving from (a downloaded version, or the APK's own `public`). */
+let running = '';
+/** Settles once init() has asked the web view which folder it is serving. */
+let runningKnown: Promise<void> = Promise.resolve();
+/** The update folder being written right now (never cleared away while it is). */
+let writing = '';
+let beforeSwitch: (() => Promise<void> | void) | null = null;
+
+/** Save the game before the app switches to another version (it reloads). */
+export function setBeforeSwitch(fn: () => Promise<void> | void): void {
+  beforeSwitch = fn;
+}
+
+/* A version the app switched to that never got as far as started() is remembered, so a version
+   that cannot start on this phone is not switched to again and again by itself. */
+const TRYING_KEY = 'institute.update.trying';
+const FAILED_KEY = 'institute.update.failed';
+
+function readJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+function writeJson(key: string, value: unknown): void {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* storage unavailable */
+  }
+}
+const failedStarts = (version: string) => readJson<Record<string, number>>(FAILED_KEY, {})[version] ?? 0;
+
+/** The folder being switched to (kept by cleanup while the web view reloads into it). */
+let switching = '';
+
+async function switchTo(p: Pending): Promise<void> {
+  await Promise.resolve(beforeSwitch?.()).catch(() => undefined);
+  set({ step: 'Restarting' });
+  switching = p.path;
+  writePending(null);
+  writeJson(TRYING_KEY, { version: p.version, path: p.path });
+  await WebView.setServerBasePath({ path: p.path }); // reloads into that version
+}
+
+/** `updates/<dir>` for a folder in the app's storage, or '' for the APK's own files. */
+function relDir(path: string): string {
+  const i = path.indexOf('/updates/');
+  return i < 0 ? '' : path.slice(i + 1).replace(/\/$/, '');
+}
+
 export async function init(): Promise<void> {
   const native = isNative();
   set({ native, current: APP_VERSION });
   if (native) {
+    let known = () => {};
+    runningKnown = new Promise<void>((r) => (known = r));
     try {
-      const { path } = await WebView.getServerBasePath();
+      const { path } = await WebView.getServerBasePath().finally(known);
+      running = path ?? '';
+      // Switched to another version last time and it never started: count it against that version.
+      const trying = readJson<Pending | null>(TRYING_KEY, null);
+      if (trying && trying.path !== running) {
+        const failed = readJson<Record<string, number>>(FAILED_KEY, {});
+        failed[trying.version] = (failed[trying.version] ?? 0) + 1;
+        writeJson(FAILED_KEY, failed);
+        writeJson(TRYING_KEY, null);
+      }
       const pending = readPending();
-      // An update downloaded last time and not switched to yet: switch now (this reloads the app).
-      if (pending && isNewer(pending.version, APP_VERSION) && pending.path !== path) {
+      // An update downloaded last time and not switched to yet: switch now (this reloads the app),
+      // as long as its folder is still complete.
+      if (pending && isNewer(pending.version, APP_VERSION) && pending.path !== running) {
         writePending(null);
-        await WebView.setServerBasePath({ path: pending.path });
-        return;
+        if (failedStarts(pending.version) < 2 && (await verifyDir(relDir(pending.path)))) {
+          writeJson(TRYING_KEY, pending);
+          await WebView.setServerBasePath({ path: pending.path });
+          return;
+        }
       }
       if (pending && !isNewer(pending.version, APP_VERSION)) writePending(null);
-      // Running a downloaded version: once it has been up a few seconds, open with it from now on.
-      if (path && path.includes('/updates/')) setTimeout(() => void WebView.persistServerBasePath().catch(() => undefined), 8000);
-      setTimeout(() => void cleanup(path), 15000);
     } catch {
       /* web view plugin unavailable: just check */
     }
@@ -138,6 +214,66 @@ export async function init(): Promise<void> {
   });
 }
 
+let startedOnce = false;
+/**
+ * Called once the app is up (map loaded, screen showing). A downloaded version now becomes the one
+ * the app opens with, after checking its own folder is complete; an incomplete one repairs itself.
+ */
+export function started(): Promise<void> {
+  if (startedOnce || !useUpdates.getState().native) return Promise.resolve();
+  startedOnce = true;
+  return afterStart().catch(() => undefined);
+}
+
+const REPAIR_KEY = 'institute.update.repairs';
+
+async function afterStart(): Promise<void> {
+  await runningKnown;
+  writeJson(TRYING_KEY, null);
+  const rel = relDir(running);
+  if (!rel) {
+    void cleanup();
+    return;
+  }
+  // It started, so it is better than nothing: open with it from now on.
+  await WebView.persistServerBasePath().catch(() => undefined);
+  if (await verifyDir(rel)) {
+    try {
+      localStorage.removeItem(REPAIR_KEY);
+    } catch {
+      /* storage unavailable */
+    }
+    void cleanup();
+    return;
+  }
+  // Files are missing (an older app's download was cut short, or this is the small core bundle):
+  // fetch the complete bundle and switch to it. A few tries per version, so it never loops.
+  let tries: Record<string, number> = {};
+  try {
+    tries = JSON.parse(localStorage.getItem(REPAIR_KEY) ?? '{}') as Record<string, number>;
+  } catch {
+    /* start counting again */
+  }
+  if ((tries[APP_VERSION] ?? 0) >= 3) return;
+  tries[APP_VERSION] = (tries[APP_VERSION] ?? 0) + 1;
+  try {
+    localStorage.setItem(REPAIR_KEY, JSON.stringify(tries));
+  } catch {
+    /* storage unavailable */
+  }
+  const latest = await fetchLatest().catch(() => null);
+  if (!latest) return;
+  set({ latest, checkedAt: Date.now() });
+  const target = await download(latest, true).catch(() => null);
+  if (target) await switchTo(target);
+}
+
+async function fetchLatest(): Promise<Latest> {
+  const r = await fetch(new URL('updates/latest.json', UPDATE_BASE).toString() + `?t=${Date.now()}`, { cache: 'no-store' });
+  if (!r.ok) throw new Error(`Update server answered ${r.status}`);
+  return (await r.json()) as Latest;
+}
+
 let job: Promise<Pending> | null = null;
 let jobVersion = '';
 
@@ -146,13 +282,15 @@ export async function check(): Promise<void> {
   if (st.status === 'downloading' || job) return;
   set({ status: 'checking', message: '' });
   try {
-    const r = await fetch(new URL('updates/latest.json', UPDATE_BASE).toString() + `?t=${Date.now()}`, { cache: 'no-store' });
-    if (!r.ok) throw new Error(`Update server answered ${r.status}`);
-    const latest = (await r.json()) as Latest;
+    const latest = await fetchLatest();
     const avail = isNewer(latest.version, useUpdates.getState().current);
     const pending = readPending();
     if (avail && pending?.version === latest.version) {
       set({ latest, status: 'ready', checkedAt: Date.now(), percent: 100 });
+      return;
+    }
+    if (avail && failedStarts(latest.version) >= 2) {
+      set({ latest, status: 'error', message: `Version ${latest.version} did not start on this phone. Tap Try again.`, checkedAt: Date.now() });
       return;
     }
     set({ latest, status: avail ? 'available' : 'current', checkedAt: Date.now() });
@@ -163,12 +301,12 @@ export async function check(): Promise<void> {
   }
 }
 
-/** Download, verify, unzip and store a version. One job per version: the background check and the
- * Update button share it. */
-function download(latest: Latest): Promise<Pending> {
+/** Download, verify, unzip and store a version. One job per version: the background check, the
+ * Update button and a repair share it. */
+function download(latest: Latest, repair = false): Promise<Pending> {
   if (job && jobVersion === latest.version) return job;
   jobVersion = latest.version;
-  set({ status: 'downloading', message: '', percent: 0, step: 'Connecting' });
+  set({ status: 'downloading', message: '', percent: 0, step: repair ? 'Finishing the update' : 'Connecting' });
   job = install(latest)
     .then((p) => {
       writePending(p);
@@ -181,47 +319,108 @@ function download(latest: Latest): Promise<Pending> {
     })
     .finally(() => {
       job = null;
+      writing = '';
+      if (startedOnce) void cleanup();
     });
   return job;
 }
 
+/** Code and the page last, so a cut-short write (by an older app) is the least likely to lose them. */
+function writeOrder(name: string): number {
+  if (name === 'index.html') return 3;
+  if (name === 'bundle.json') return 4;
+  if (/^assets\/.*\.(js|css)$/.test(name)) return 2;
+  return 1;
+}
+
 async function install(latest: Latest): Promise<Pending> {
-  const bytes = await fetchZip(latest);
+  const src = latest.full ?? { url: latest.url, checksum: latest.checksum, size: latest.size };
+  const bytes = await fetchZip(src.url, src.size);
   set({ step: 'Verifying', percent: 82 });
-  if (latest.checksum) {
+  if (src.checksum) {
     const sum = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer)))
       .map((b) => b.toString(16).padStart(2, '0'))
       .join('');
-    if (sum !== latest.checksum.toLowerCase()) throw new Error('checksum mismatch');
+    if (sum !== src.checksum.toLowerCase()) throw new Error('checksum mismatch');
   }
-  set({ step: 'Unpacking', percent: 85 });
+  set({ step: 'Unpacking', percent: 84 });
   const { unzipSync } = await import('fflate');
-  const files = Object.entries(unzipSync(bytes)).filter(([name]) => !name.endsWith('/'));
+  const files = Object.entries(unzipSync(bytes))
+    .filter(([name]) => !name.endsWith('/'))
+    .sort((a, b) => writeOrder(a[0]) - writeOrder(b[0]));
   if (!files.some(([name]) => name === 'index.html')) throw new Error('the update has no index.html');
   const { Filesystem, Directory } = await fs();
-  const dir = `updates/${latest.version}`;
-  await Filesystem.rmdir({ path: dir, directory: Directory.Data, recursive: true }).catch(() => undefined);
+  // A folder of its own for every download: nothing else ever writes to or clears it while it fills.
+  const name = `${latest.version}-${Date.now().toString(36)}`;
+  const dir = `updates/${name}`;
+  writing = name;
   let done = 0;
-  for (const [name, data] of files) {
-    await Filesystem.writeFile({ path: `${dir}/${name}`, data: toBase64(data), directory: Directory.Data, recursive: true });
+  for (const [file, data] of files) {
+    await Filesystem.writeFile({ path: `${dir}/${file}`, data: toBase64(data), directory: Directory.Data, recursive: true });
     done++;
-    set({ step: 'Installing', percent: 85 + Math.round((done / files.length) * 15) });
+    set({ step: 'Installing', percent: 84 + Math.round((done / files.length) * 12) });
+  }
+  // Read it all back: every file there, at its full size.
+  set({ step: 'Checking', percent: 97 });
+  const sizes = Object.fromEntries(files.map(([file, data]) => [file, data.length]));
+  if (!(await verifyDir(dir, sizes))) {
+    await Filesystem.rmdir({ path: dir, directory: Directory.Data, recursive: true }).catch(() => undefined);
+    throw new Error('the update was not saved completely');
   }
   const { uri } = await Filesystem.getUri({ path: dir, directory: Directory.Data });
   return { version: latest.version, path: decodeURIComponent(uri.replace(/^file:\/\//, '')) };
 }
 
-/** Fetch the zip with progress (0..80%), aborting if no bytes arrive for a while. */
-async function fetchZip(latest: Latest): Promise<Uint8Array> {
+/**
+ * Is a version's folder complete? Checks every file against the sizes given, or the folder's own
+ * bundle.json. A folder with neither is checked for its page and the script the page starts.
+ */
+async function verifyDir(dir: string, sizes?: Record<string, number>): Promise<boolean> {
+  if (!dir) return false;
+  try {
+    const { Filesystem, Directory, Encoding } = await fs();
+    let want = sizes;
+    if (!want) {
+      try {
+        const r = await Filesystem.readFile({ path: `${dir}/bundle.json`, directory: Directory.Data, encoding: Encoding.UTF8 });
+        want = (JSON.parse(String(r.data)) as { files: Record<string, number> }).files;
+      } catch {
+        const page = await Filesystem.readFile({ path: `${dir}/index.html`, directory: Directory.Data, encoding: Encoding.UTF8 });
+        const entry = /<script\b[^>]*\bsrc=["'](?:\.\/)?(assets\/[^"']+\.js)["']/i.exec(String(page.data))?.[1];
+        if (!entry) return false;
+        const st = await Filesystem.stat({ path: `${dir}/${entry}`, directory: Directory.Data });
+        return st.size > 0;
+      }
+    }
+    const names = Object.keys(want);
+    for (let i = 0; i < names.length; i += 12) {
+      const batch = names.slice(i, i + 12);
+      const ok = await Promise.all(
+        batch.map((n) =>
+          Filesystem.stat({ path: `${dir}/${n}`, directory: Directory.Data })
+            .then((st) => st.size === want![n])
+            .catch(() => false),
+        ),
+      );
+      if (ok.includes(false)) return false;
+    }
+    return names.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** Fetch a zip with progress (0..80%), aborting if no bytes arrive for a while. */
+async function fetchZip(url: string, size?: number): Promise<Uint8Array> {
   const ctrl = new AbortController();
   let last = Date.now();
   const watchdog = setInterval(() => {
     if (Date.now() - last > STALL_MS) ctrl.abort();
   }, 1000);
   try {
-    const res = await fetch(new URL(latest.url, UPDATE_BASE).toString() + `?t=${Date.now()}`, { cache: 'no-store', signal: ctrl.signal });
+    const res = await fetch(new URL(url, UPDATE_BASE).toString() + `?t=${Date.now()}`, { cache: 'no-store', signal: ctrl.signal });
     if (!res.ok || !res.body) throw new Error(`Update server answered ${res.status}`);
-    const total = Number(res.headers.get('content-length')) || latest.size || 0;
+    const total = Number(res.headers.get('content-length')) || size || 0;
     const reader = res.body.getReader();
     const chunks: Uint8Array[] = [];
     let got = 0;
@@ -256,21 +455,18 @@ function toBase64(b: Uint8Array): string {
   return btoa(s);
 }
 
-/** Remove downloaded versions other than the one running and the one waiting. */
-async function cleanup(running: string): Promise<void> {
+/** Remove downloaded versions other than the one running and the one waiting. Never while a
+ * download is being written. */
+async function cleanup(): Promise<void> {
+  if (job || writing) return;
   try {
     const { Filesystem, Directory } = await fs();
-    const current = useUpdates.getState().current;
-    if (!/^\d+(?:\.\d+)*$/.test(current)) return;
-    const keep = new Set([running, readPending()?.path].filter(Boolean) as string[]);
+    const keep = [running, readPending()?.path ?? '', switching].map(relDir).filter(Boolean);
     const { files } = await Filesystem.readdir({ path: 'updates', directory: Directory.Data });
     for (const f of files) {
-      // A background download can still be writing a newer directory and will only
-      // mark it pending after its last write. Never collect a newer version.
-      if (!/^\d+(?:\.\d+)*$/.test(f.name) || !isNewer(current, f.name)) continue;
-      const { uri } = await Filesystem.getUri({ path: `updates/${f.name}`, directory: Directory.Data });
-      const p = decodeURIComponent(uri.replace(/^file:\/\//, ''));
-      if (![...keep].some((k) => k.replace(/\/$/, '') === p.replace(/\/$/, ''))) await Filesystem.rmdir({ path: `updates/${f.name}`, directory: Directory.Data, recursive: true }).catch(() => undefined);
+      const dir = `updates/${f.name}`;
+      if (keep.includes(dir) || job || writing || switching) continue;
+      await Filesystem.rmdir({ path: dir, directory: Directory.Data, recursive: true }).catch(() => undefined);
     }
   } catch {
     /* nothing downloaded yet */
@@ -289,11 +485,11 @@ export async function apply(beforeReload?: () => Promise<void>): Promise<void> {
   }
   try {
     const pending = readPending();
+    // Tapping Update tries again even if this version failed to start before.
+    writeJson(FAILED_KEY, null);
     const target = pending?.version === latest.version ? pending : await download(latest);
     await beforeReload?.().catch(() => undefined);
-    set({ step: 'Restarting' });
-    writePending(null);
-    await WebView.setServerBasePath({ path: target.path }); // reloads into the new version
+    await switchTo(target);
   } catch (e) {
     set({ status: 'error', message: friendly(e), percent: 0, step: '' });
   }

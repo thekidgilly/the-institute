@@ -25,6 +25,9 @@ import { useShare } from './share/store';
 import { primeAudio } from './share/voice';
 import { newCode, roomFromUrl } from './share/wire';
 
+// The app's code is running: index.html's start-up watchdog stands down.
+(window as unknown as { __AK_STARTED?: boolean }).__AK_STARTED = true;
+
 // Standalone builds (the preview) run the simulation in the browser; normal builds talk to the server.
 // "?local" forces browser mode in a normal build too.
 const browserMode = __STANDALONE__ || new URLSearchParams(location.search).has('local');
@@ -71,6 +74,11 @@ async function boot() {
   connectHost(host);
   if (host instanceof LocalHost) {
     cloud.attach({ world: () => host.sim?.world ?? null, version: () => host.sim?.version ?? 0, saveLocal: () => host.save() });
+    // Switching to another version reloads the app: save first.
+    updates.setBeforeSwitch(() => {
+      host.save();
+      return cloud.syncNow(true);
+    });
     useCloud.setState({ enabled: true });
   } else useCloud.setState({ enabled: false, ready: true });
   studio.watchExperiments();

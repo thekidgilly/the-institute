@@ -73,16 +73,12 @@ jobs:
 
       - name: Site, update bundle and download
         run: |
-          mkdir -p site
-          cp -r apps/web/dist-standalone/. site/
           mkdir -p site/updates site/download
-          (cd apps/web/dist-standalone && zip -qrD -X "$GITHUB_WORKSPACE/site/updates/$APP_VERSION.zip" .)
+          # Update zips (complete, and a small core one for apps up to 1.0.51), bundle.json and
+          # latest.json with each zip's SHA-256: see apps/web/scripts/pack-update.mjs.
+          node apps/web/scripts/pack-update.mjs apps/web/dist-standalone site/updates "$APP_VERSION" "$(git log -1 --pretty=%s)"
+          cp -r apps/web/dist-standalone/. site/
           cp "the-institute-$APP_VERSION.apk" site/download/the-institute.apk
-          MSG=$(git log -1 --pretty=%s | head -c 140 | sed 's/"/\\"/g')
-          # The in-app updater verifies each bundle against its SHA-256 and refuses one without it.
-          SUM=$(sha256sum "site/updates/$APP_VERSION.zip" | cut -d' ' -f1)
-          SIZE=$(stat -c %s "site/updates/$APP_VERSION.zip")
-          printf '{"version":"%s","url":"updates/%s.zip","checksum":"%s","size":%s,"date":"%s","notes":"%s"}\n' "$APP_VERSION" "$APP_VERSION" "$SUM" "$SIZE" "$(date -u +%FT%TZ)" "$MSG" > site/updates/latest.json
           touch site/.nojekyll
           cat site/updates/latest.json
 

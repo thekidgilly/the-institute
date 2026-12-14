@@ -2,6 +2,29 @@
 
 Newest entries at the top.
 
+## 2026-12-13 — Updates that cannot leave the app stuck on the boot screen
+
+Mike's phone sat on the boot screen after 1.0.51. The cause was the updater from 1.0.43–1.0.50, still running on
+the phone. Fifteen seconds after the app opened, it cleared out every download folder except the running and the
+waiting one, including a download still being saved. The art collection made the bundle 9 MB instead of about 5, so
+saving now ran past 15 seconds. Half the files were deleted and the rest were written into a fresh folder, and the
+app switched to it. The page was there but its script was gone. 1.0.51 fixed the cleanup inside the new bundle, but
+the old app on the phone is the one that downloads. The MainActivity check only takes effect with a new APK.
+
+- `apps/web/scripts/pack-update.mjs` (run by CI) writes `bundle.json`, the size of every file, into the bundle. It
+  zips the complete bundle with art and fonts first and code and the page last, and also zips a 0.8 MB core bundle
+  (page, code, logo). `latest.json`'s `url` points older apps at the core zip, which saves in moments. `full` points
+  at the complete one.
+- The updater (`cloud/updates.ts`) installs `full` into a folder of its own (`updates/<version>-<stamp>`) and reads
+  every file back before marking it ready. Cleanup never runs while a download is being written or switched to.
+- A downloaded version is persisted (`persistServerBasePath`) only after `started()`, which the boot screen calls once
+  the map is loaded and the screen is up. It then checks its own folder against `bundle.json`. If anything is
+  missing (a core bundle, or a download cut short), it fetches the complete zip, saves the game and switches to it.
+- Switching to a version that never reaches `started()` is counted. After two failed starts the app stops
+  switching to it on its own and shows "did not start on this phone" with Try again.
+- `index.html` has a start-up watchdog. On Android, if the app's code has not run after 20 seconds in a downloaded
+  folder, it goes back to the version inside the APK and marks that download as failed.
+
 ## Android update startup recovery
 
 The updater only removes older download folders. Its delayed cleanup previously could delete a newer bundle during extraction, before it was marked ready. On Android launch, an incomplete persisted bundle with a missing HTML entry or startup script falls back to the installed APK. Recovery changes only the WebView asset path and preserves local facility data.

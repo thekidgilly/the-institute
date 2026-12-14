@@ -26,6 +26,27 @@
   <body>
     <div id="boot-static" aria-hidden="true"><img src="./brand/logo.png" alt="" /><div class="bar"><i></i></div><div class="txt">INITIALISING LEVEL B-3</div></div>
     <div id="root"></div>
+    <script>
+      /* Start-up watchdog for the Android app. If this version's code never starts (a downloaded
+         update that is missing files), go back to the version built into the app instead of
+         showing this screen forever. main.tsx sets __AK_STARTED as soon as the code runs. */
+      setTimeout(function () {
+        var cap = window.Capacitor;
+        if (window.__AK_STARTED || !cap || !cap.nativePromise || !cap.isNativePlatform || !cap.isNativePlatform()) return;
+        cap.nativePromise('WebView', 'getServerBasePath', {}).then(function (r) {
+          if (!r || !r.path || r.path.indexOf('/updates/') < 0) return;
+          try {
+            localStorage.removeItem('institute.update.pending');
+            localStorage.removeItem('institute.update.trying');
+            var failed = JSON.parse(localStorage.getItem('institute.update.failed') || '{}');
+            var v = (r.path.split('/updates/')[1] || '').split('-')[0];
+            if (v) failed[v] = 2;
+            localStorage.setItem('institute.update.failed', JSON.stringify(failed));
+          } catch (e) {}
+          return cap.nativePromise('WebView', 'setServerAssetPath', { path: 'public' });
+        }).catch(function () {});
+      }, 20000);
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -6,6 +6,7 @@
  */
 import { useEffect, useState } from 'react';
 import { BRAND } from '../brand/assets';
+import { started } from '../cloud/updates';
 import { useStore } from '../store/store';
 
 const MIN_MS = 1800;
@@ -23,6 +24,8 @@ export function BootScreen() {
   const leaving = ready && minDone;
   useEffect(() => {
     if (!leaving) return;
+    // The app is up: a newly downloaded version now becomes the one the app opens with.
+    void started();
     const t = setTimeout(() => setGone(true), 600);
     return () => clearTimeout(t);
   }, [leaving]);

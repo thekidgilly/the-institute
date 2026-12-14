@@ -19,6 +19,10 @@ Experimental Lab Equipment Set A adds 18 individually placeable props under Tech
   `https://thekidgilly.github.io/the-institute/updates/latest.json`; the web version is the Pages root.
 - A Maven "429 Too Many Requests" in the APK step is a transient rate limit: push again.
 - Android manifest changes (permissions) only take effect with a newly installed APK, not an in-app update.
+- In-app updates (`apps/web/src/cloud/updates.ts`, packed by `apps/web/scripts/pack-update.mjs`) install into a
+  fresh folder, verify every file against `bundle.json`, are kept only after `started()` and repair themselves if
+  files are missing. `latest.json` has `url` (a small core zip for apps up to 1.0.51) and `full`. Never clear
+  update folders while a download is being written. That is what left the app stuck on the boot screen after 1.0.51.
 
 ## Code map
 
