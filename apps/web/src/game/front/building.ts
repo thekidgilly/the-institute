@@ -631,15 +631,26 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
   const RIM = C('#b4bcc5');
   const RIM_GLASS = C('#bfe6f6');
   const RIM_SEAM = C('#98a1ab');
+  const openSite = facility.site === 'open';
   const buildingAt = (tx: number, ty: number) => {
     const t = tile(tx, ty);
-    return (t === TILE.WALL || t === TILE.GLASS) && buildingWall(floor, indoor, tx, ty);
+    return isWall(t) && (openSite || buildingWall(floor, indoor, tx, ty));
   };
   for (let ty = 0; ty < H; ty++)
     for (let tx = 0; tx < W; tx++) {
       if (!buildingAt(tx, ty)) continue;
       const glass = tile(tx, ty) === TILE.GLASS;
-      for (let v = 0; v < T; v++) for (let u = 0; u < T; u++) buf.set(tx * T + u, ty * T + v, glass ? RIM_GLASS : u === 0 || v === 0 ? RIM_SEAM : RIM);
+      // A standalone wall has no room box to draw its face. Show a metal cap
+      // and an exposed front panel on the southern edge of each connected run.
+      const freestanding = openSite && !buildingWall(floor, indoor, tx, ty);
+      const front = freestanding && !buildingAt(tx, ty + 1);
+      for (let v = 0; v < T; v++) for (let u = 0; u < T; u++) {
+        const X = tx * T + u;
+        const Y = ty * T + v;
+        const rim = glass ? RIM_GLASS : u === 0 || v === 0 ? RIM_SEAM : RIM;
+        const face = front && v >= 5;
+        buf.set(X, Y, face ? (glass ? glassPx(X, Y, 0) : backPx(FACE.security, X, T - 1 - v, T - 5, true)) : rim);
+      }
     }
   const solid = (tx: number, ty: number) => {
     const t = tile(tx, ty);
@@ -826,7 +837,7 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
   for (let ty = 0; ty < H; ty++)
     for (let tx = 0; tx < W; tx++) {
       const t = tile(tx, ty);
-      if (isWall(t) && !buildingWall(floor, indoor, tx, ty)) paintHedge(s, tx, ty, walls.face(tx, ty));
+      if (isWall(t) && !buildingAt(tx, ty)) paintHedge(s, tx, ty, walls.face(tx, ty));
     }
 
   // Light strips along the top of sci-fi back walls, screens set into side and front walls.

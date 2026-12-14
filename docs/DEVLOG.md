@@ -2,6 +2,10 @@
 
 Newest entries at the top.
 
+## Open map wall rendering
+
+Build wall strokes on open maps now use the structural wall renderer, including a visible front face along freestanding walls. Previously the renderer treated a wall without an adjacent indoor room as a garden hedge. Existing saved wall tiles pick up the fix when rendered.
+
 ## Manual building and Library organization
 
 Walls, Flooring, and Doors & windows have separate Library tabs. Drag a wall outline to register an empty room, then apply finishes and openings independently. Floor painting starts on contact and commits a rectangle on release. Edge scrolling uses a constant screen speed. The item panel supports renaming, tile nudges, replacement, duplication and deletion. Bathroom fixtures, water, terrain, office modules, signs, storage and seating now have distinct browsing categories. Pack membership and saved sprite IDs are preserved.
