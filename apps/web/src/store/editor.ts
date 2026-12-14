@@ -31,6 +31,9 @@ interface EditorState {
   /** Building unlocked: furniture can be tapped, moved and changed. Locked by default. */
   unlocked: boolean;
   setUnlocked(on: boolean): void;
+  /** Fill (the floating edit toolbar): with a floor picked, a tap lays it over the whole room. */
+  fill: boolean;
+  setFill(on: boolean): void;
   /** The floor finish being laid, and whether a tap covers the whole room or one tile. */
   finish: { id: string; name: string; whole: boolean } | null;
   /** The last tile a floor was laid on (for "Apply to entire room"). */
@@ -101,6 +104,8 @@ export const useEditor = create<EditorState>((set) => ({
   pickFinish: (finish) => set({ ...unlock(!!finish), finish, lastLaid: null, tool: finish ? 'finish' : 'select', item: null, character: null, selectedId: null, hint: '' }),
   setHint: (hint) => set({ hint }),
   cancel: () => set({ tool: 'select', item: null, character: null, finish: null, room: null, hint: '' }),
+  fill: false,
+  setFill: (fill) => set({ fill }),
   finishMode: 'drag',
   ringWidth: 2,
   setFinishMode: (finishMode, width) => set((s) => ({ finishMode, ringWidth: width ?? s.ringWidth, hint: '' })),

@@ -2,6 +2,18 @@
 
 Newest entries at the top.
 
+## 2026-12-13 — Floating edit toolbar with Eraser and Fill; pinch never edits; crimson carpet gone
+
+- **Edit toolbar** (`app/EditDock.tsx`): while the map editor is unlocked, a thin strip snaps to the map's top-right
+  edge; tap or pull its tab left to bring the tools out, push it right (or tap) to tuck it to a slim tab
+  (remembered). **Erase** is the eraser that used to sit in the Flooring and Walls tabs (now gone from both).
+  **Fill**: with a floor picked, a tap inside a room lays it over the whole room.
+- **Pinch never edits:** a second finger landing while the first had started an edit (a floor or wall stroke, the
+  eraser, a room being drawn, a piece being dragged) cancels it (`MapEditor.cancelGesture`), so zooming from a
+  floor tile no longer lays floor.
+- **Crimson lodge carpet removed** (its gold key bands ran one way only); floors laid with it show the room's own
+  floor, and the speech hall template lays obsidian with gold inlay.
+
 ## 2026-12-13 — Ruins and the rest of the guild hall in the Library
 
 - Two craftpix packs, private atlas only like every pack (`build_atlas.py`, pack 7): **Free Top-Down Ruins** (all

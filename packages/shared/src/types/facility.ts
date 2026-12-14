@@ -39,7 +39,6 @@ export const FLOOR_FINISHES = [
   { id: 'lodge-checker', name: 'Lodge checkerboard', note: 'Black and white marble, the Masonic floor' },
   { id: 'obsidian-gold', name: 'Obsidian with gold inlay', note: 'Polished black stone, gold grid' },
   { id: 'eye-mosaic', name: 'Gilded diamond mosaic', note: 'Navy stone with gold diamonds' },
-  { id: 'crimson-carpet', name: 'Crimson lodge carpet', note: 'Red carpet with a gold key border' },
   { id: 'marble-white', name: 'White marble', note: 'Veined Carrara slabs' },
   { id: 'terrazzo', name: 'Terrazzo', note: 'Grey stone chips, polished' },
   { id: 'herringbone', name: 'Walnut herringbone', note: 'Dark parquet' },

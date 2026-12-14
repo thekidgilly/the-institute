@@ -1508,6 +1508,11 @@ export class FacilityScene extends Phaser.Scene {
       // A second finger means a pinch, never a tap.
       const multi = !!(this.input.pointer1?.isDown && this.input.pointer2?.isDown);
       this.drag = { down: true, moved: multi, x: p.x, y: p.y, sx: cam().scrollX, sy: cam().scrollY };
+      if (multi && this.editing) {
+        // The first finger had started an edit (laying floor, a wall, drawing a room): it was a pinch.
+        this.mapEditor.cancelGesture();
+        this.editing = false;
+      }
       if (!multi && !this.rig.on) {
         const wp = cam().getWorldPoint(p.x, p.y);
         this.editing = this.mapEditor.down(wp.x, wp.y);

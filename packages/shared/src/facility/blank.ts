@@ -159,7 +159,7 @@ export const ROOM_TEMPLATES: RoomTemplate[] = [
     furnish: [F('altar', 3, 2, 'back'), F('candelabra', 1, 1, 'back'), F('candelabra', 1, 1, 'back'), F('hooded-statue', 1, 1, 'back'), F('hooded-statue', 1, 1, 'back'), F('eye-banner', 1, 1, 'back'), F('eye-banner', 1, 1, 'back'), F('ritual-circle', 5, 5, 'middle'), F('bench', 3, 1, 'front'), F('bench', 3, 1, 'front'), F('bench', 3, 1, 'front'), F('bench', 3, 1, 'front'), F('brazier', 1, 1, 'side'), F('brazier', 1, 1, 'side')],
   },
   {
-    id: 'speech-hall', name: 'Speech hall', group: 'Ceremony', blurb: 'Stage, lectern, flags, spotlights and seat rows', theme: 'lecture', purposes: ['social', 'observe'], finish: 'crimson-carpet',
+    id: 'speech-hall', name: 'Speech hall', group: 'Ceremony', blurb: 'Stage, lectern, flags, spotlights and seat rows', theme: 'lecture', purposes: ['social', 'observe'], finish: 'obsidian-gold',
     light: { color: 0xffd8a0, intensity: 0.75 }, min: { w: 12, h: 10 }, size: { w: 20, h: 16 },
     furnish: [F('stage', 8, 3, 'back'), F('lectern', 1, 1, 'back'), F('mic-stand', 1, 1, 'back'), F('flag-stand', 1, 1, 'back'), F('flag-stand', 1, 1, 'back'), F('spotlight', 1, 1, 'side'), F('spotlight', 1, 1, 'side'), F('seat-row', 8, 1, 'middle'), F('seat-row', 8, 1, 'middle'), F('seat-row', 8, 1, 'middle'), F('seat-row', 8, 1, 'front')],
   },

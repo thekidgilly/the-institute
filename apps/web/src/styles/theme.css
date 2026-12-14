@@ -839,3 +839,18 @@ html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%
 .place-seg button { padding: 5px 8px 5px 15px; font-size: 11px; }
 .loupe.al .loupe-label { left: -2px; transform: none; }
 .loupe.ar .loupe-label { left: auto; right: -2px; transform: none; }
+
+/* The floating edit toolbar (map editor unlocked): a thin strip snapped to the map's top-right edge. */
+.edit-dock { position: absolute; top: 58px; right: 0; z-index: 31; display: flex; align-items: stretch; transform: translateX(calc(100% - 18px)); transition: transform 0.22s cubic-bezier(.2,.8,.2,1); filter: drop-shadow(0 6px 16px rgba(0,0,0,0.55)); }
+.edit-dock.open { transform: translateX(0); }
+.edit-dock-tab { width: 18px; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: rgba(8,12,14,0.94); border: 1px solid #000; border-right: 0; outline: 1px solid rgba(100,236,226,0.45); outline-offset: -1px; color: rgba(100,236,226,0.85); cursor: pointer; touch-action: none; }
+.edit-dock-tab .grip { display: flex; flex-direction: column; gap: 3px; }
+.edit-dock-tab .grip i { display: block; width: 8px; height: 1px; background: rgba(100,236,226,0.6); }
+.edit-dock-tab .chev { font-size: 14px; line-height: 1; }
+.edit-dock-tools { display: flex; flex-direction: column; gap: 4px; padding: 6px 5px; background: rgba(8,12,14,0.94); border: 1px solid #000; outline: 1px solid rgba(100,236,226,0.45); outline-offset: -1px; backdrop-filter: blur(6px); }
+.edit-dock-btn { width: 46px; padding: 6px 0 4px; display: flex; flex-direction: column; align-items: center; gap: 3px; background: transparent; border: 1px solid transparent; color: #cfd6d4; cursor: pointer; }
+.edit-dock-btn span { font-family: var(--font-mono); font-size: 8.5px; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
+.edit-dock-btn:active { background: rgba(100,236,226,0.08); }
+.edit-dock-btn.on { color: #64ece2; border-color: rgba(100,236,226,0.7); background: rgba(100,236,226,0.12); box-shadow: inset 0 0 10px rgba(100,236,226,0.15), 0 0 10px rgba(100,236,226,0.2); }
+.edit-dock-btn.on span { color: #64ece2; }
+@media (max-height: 500px) and (orientation: landscape) { .edit-dock { top: 44px; } }

@@ -49,6 +49,8 @@ export class MapEditor {
   /** The drawn position of the dragged piece, eased toward the finger. */
   private shown = { x: 0, y: 0 };
   private painting = false;
+  /** Fill (edit toolbar): the tile pressed, filled when the finger lifts. */
+  private fillTap: { tx: number; ty: number } | null = null;
   private painted = new Set<string>();
   /** The stroke being painted (floors, walls): shown at once, sent as one edit when the finger lifts. */
   private stroke: { x: number; y: number }[] = [];
@@ -175,6 +177,11 @@ export class MapEditor {
       if (!f || !fl || tx < 0 || ty < 0 || tx >= fl.width || ty >= fl.height) return true;
       this.startStroke(tx, ty, wx, wy);
       this.hold = null;
+      if (st.fill) {
+        // Fill (edit toolbar): the room under the finger, laid when the finger lifts.
+        this.fillTap = { tx, ty };
+        return true;
+      }
       if (st.finishMode === 'around') {
         // A hallway round the room under the finger (shown at once; laid when the finger lifts).
         this.rect = null;
@@ -206,6 +213,7 @@ export class MapEditor {
     this.last = { x: tx, y: ty };
     this.finger = { x: wx, y: wy };
     const st = useEditor.getState();
+    if (this.painting && this.fillTap) return true;
     if (this.painting && st.tool === 'finish' && st.finishMode === 'around') {
       this.aroundAt(tx, ty);
       return true;
@@ -276,6 +284,15 @@ export class MapEditor {
     const st = useEditor.getState();
     const tx = Math.floor(wx / T);
     const ty = Math.floor(wy / T);
+    if (this.painting && this.fillTap) {
+      const a = this.fillTap;
+      this.fillTap = null;
+      this.painting = false;
+      this.stroke = [];
+      this.hold = null;
+      this.fillRoom(a.tx, a.ty);
+      return true;
+    }
     if (this.painting) {
       if (this.rect) this.strokeMove(tx, ty, wx, wy);
       this.painting = false;
@@ -587,6 +604,44 @@ export class MapEditor {
     } else if (st.tool === 'erase') {
       void this.send({ op: 'erase', cells }).then((ok) => ok && tick(12));
     } else if (st.tool === 'wall' || st.tool === 'floor') void this.send({ op: 'setTiles', cells, tile: st.tool });
+  }
+
+  /**
+   * A second finger came down: it is a pinch to zoom, not an edit. Nothing pressed is laid or
+   * erased, a room being drawn is dropped and a piece being dragged goes back.
+   */
+  cancelGesture(): void {
+    this.painting = false;
+    this.stroke = [];
+    this.painted.clear();
+    this.rect = null;
+    this.hold = null;
+    this.fillTap = null;
+    this.ringRoom = null;
+    this.roomDrag = null;
+    this.clearAssist();
+    if (this.dragging) {
+      this.host.setHidden(this.dragging.id, false);
+      this.dragging = null;
+    }
+  }
+
+  /** Fill: the chosen floor over the whole room (or hallway) at this tile. */
+  private fillRoom(tx: number, ty: number): void {
+    const st = useEditor.getState();
+    const f = this.host.facility();
+    if (!st.finish || !f) return;
+    const fl = f.floors[0];
+    if (tx < 0 || ty < 0 || tx >= fl.width || ty >= fl.height) return;
+    const area = fl.areas[ty * fl.width + tx];
+    if (!area) {
+      useStore.getState().toast('Tap inside a room to fill it', 'info');
+      return;
+    }
+    useEditor.setState({ lastLaid: { x: tx, y: ty } });
+    const cells: { x: number; y: number; finish: string }[] = [];
+    for (let y = 0; y < fl.height; y++) for (let x = 0; x < fl.width; x++) if (fl.areas[y * fl.width + x] === area) cells.push({ x, y, finish: st.finish.id });
+    if (cells.length) void this.send({ op: 'paintFloor', cells }).then((ok) => ok && tick(12));
   }
 
   /** "Apply to entire room": the chosen floor over the whole room of the last tile laid. */

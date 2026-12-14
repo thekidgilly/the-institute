@@ -1,7 +1,7 @@
 /**
  * Floor finishes the Director lays from the Library. Each is a 32 px pattern (two map tiles
  * square) drawn pixel by pixel in the facility's palette: Masonic lodge marble, gold inlay,
- * crimson carpet, and military decking. Neighbouring tiles join seamlessly.
+ * and military decking. Neighbouring tiles join seamlessly.
  */
 import { hexToRgb } from '../art/palette';
 import type { RGB } from '../art/pixelBuffer';
@@ -65,21 +65,6 @@ export function finishPx(id: string, X: number, Y: number): RGB | null {
       if (d >= 11 && d < 12) return C(GOLD_LO);
       if (d < 9.5) return C(h2(X, Y, 4) < 0.15 ? '#1d3352' : '#182c48');
       return C(h2(X >> 1, Y >> 1, 4) < 0.2 ? '#243d60' : '#203858');
-    }
-    case 'crimson-carpet': {
-      // Deep red pile with a gold key pattern in a 32 px repeat.
-      const pile = (X * 3 + Y) % 5 === 0 ? '#5a121a' : (X + Y * 3) % 7 === 0 ? '#7a1f26' : '#6a1820';
-      const inBand = (v >= 2 && v <= 5) || (v >= 26 && v <= 29);
-      if (inBand) {
-        // Greek key band.
-        const k = u & 7;
-        const row = v <= 5 ? v - 2 : v - 26;
-        const key = row === 0 || (row === 3 && k < 6) || k === 0 || (k === 5 && row > 0) || (row === 2 && k >= 2 && k <= 5);
-        return C(key ? GOLD : '#3e0b12');
-      }
-      if (v === 1 || v === 6 || v === 25 || v === 30) return C(GOLD_LO);
-      if (u === 15 && v > 12 && v < 19) return C('#8a2a30');
-      return C(pile);
     }
     case 'marble-white': {
       // 32 px Carrara slabs, grey veins, a fine joint.

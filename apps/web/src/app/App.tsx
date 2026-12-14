@@ -1,3 +1,4 @@
+import { EditDock } from './EditDock';
 import { ChatBox, MeetingEnded } from './MeetingRoom';
 import { useShare } from '../share/store';
 import { useEffect } from 'react';
@@ -171,6 +172,7 @@ export function App() {
           </button>
         )}
         {!wallOpen && !streamOpen && !(cine && hideUi) && <WatchHud />}
+        {!wallOpen && !streamOpen && !cine && <EditDock />}
         {!guest && (doorSelected && !selection ? <DoorPanel /> : itemSelected && !selection ? !(replacing && section === 'editor') && <ItemPanel /> : <Inspector />)}
         {!guest && !wallOpen && !streamOpen && <PlaceBar />}
         <ChatBox />

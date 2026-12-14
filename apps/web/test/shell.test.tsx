@@ -82,20 +82,15 @@ describe('director interface (browser mode)', () => {
     expect([...el.querySelectorAll('button[role="tab"]')][0].textContent).toContain('Packs');
     expect(tab('Packs')!.getAttribute('aria-selected')).toBe('true');
     click(tab('Walls'));
-    expect([...el.querySelectorAll('.wall-tool .wall-name')].map((n) => n.textContent)).toEqual(['Room', 'Wall', 'Eraser']);
+    expect([...el.querySelectorAll('.wall-tool .wall-name')].map((n) => n.textContent)).toEqual(['Room', 'Wall']);
     click(el.querySelector('.wall-tool')!);
     expect(useEditor.getState().room?.id).toBe('empty');
     expect(el.querySelector('.place-bar')?.textContent).toContain('drag corner to corner');
     act(() => useEditor.getState().cancel());
     click(nav[3]);
     click(tab('Flooring'));
-    // The Eraser comes first, then the floors.
+    // Floors only (the eraser is on the floating edit toolbar).
     click(el.querySelectorAll('.lib-grid .lib-item')[0]);
-    expect(useEditor.getState().tool).toBe('erase');
-    act(() => useEditor.getState().cancel());
-    click(nav[3]);
-    click(tab('Flooring'));
-    click(el.querySelectorAll('.lib-grid .lib-item')[1]);
     expect(useEditor.getState().tool).toBe('finish');
     act(() => useEditor.getState().cancel());
     // Characters: the ready-made characters (their art is private, so this build says it is missing).

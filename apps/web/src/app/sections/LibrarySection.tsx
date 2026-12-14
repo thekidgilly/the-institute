@@ -79,17 +79,6 @@ function Flooring() {
   return (
     <>
       <div className="lib-grid">
-          <button
-            className="lib-item"
-            title="Tap or drag to erase floors and walls back to black"
-            onClick={() => {
-              useEditor.getState().setTool('erase');
-              closeLibrary();
-            }}
-          >
-            <span className="lib-ico">{WALL_ICONS.erase}</span>
-            <span>Eraser</span>
-          </button>
         {FLOOR_FINISHES.map((f) => (
           <button
             key={f.id}
@@ -151,8 +140,8 @@ const WALL_ICONS: Record<'room' | 'wall' | 'erase', ReactNode> = {
 
 /**
  * Walls: Room draws a whole room with finished walls and a default floor (tap and drag corner to
- * corner), Wall draws a single wall line, Eraser takes walls and floors back to black. Doors and
- * windows have their own tab.
+ * corner) and Wall draws a single wall line. The eraser and Fill are on the floating edit toolbar
+ * (top right of the map). Doors and windows have their own tab.
  */
 function Walls() {
   const setTool = useEditor((s) => s.setTool);
@@ -160,7 +149,6 @@ function Walls() {
   const tools: { id: 'room' | 'wall' | 'erase'; name: string; how: string; go: () => void }[] = [
     { id: 'room', name: 'Room', how: 'Drag corner to corner', go: () => pickRoom({ id: 'empty', name: 'Room', w: 1, h: 1 }) },
     { id: 'wall', name: 'Wall', how: 'Drag to draw a wall', go: () => setTool('wall') },
-    { id: 'erase', name: 'Eraser', how: 'Tap or drag to erase', go: () => setTool('erase') },
   ];
   return (
     <>
