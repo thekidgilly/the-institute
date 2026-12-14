@@ -7,7 +7,7 @@ import type { CatalogItem } from '../editor/catalog';
  */
 import Phaser from 'phaser';
 import { finishPx } from './front/finishes';
-import { applyFacilityEdit, FLOOR_FINISHES, isFlatObject, isVoidTile, OPEN_GROUND, placementProblem, TILE, type Facility, type FacilityEdit, type FacilityObject, type FacilityObjectType } from '@institute/shared';
+import { applyFacilityEdit, FLOOR_FINISHES, isFlatObject, isVoidTile, OPEN_GROUND, placementProblem, TILE, type Facility, type FacilityEdit, type FacilityObject, type FacilityObjectType, type Rect, type Room } from '@institute/shared';
 import { ringAround, roomAtTile, snapFloor, snapPiece, snapRoom, type Gap, type Guide } from './assist';
 import { useEditor } from '../store/editor';
 import { useStore } from '../store/store';
@@ -87,6 +87,14 @@ export class MapEditor {
    * back for a moment between lifting the finger and the map catching up).
    */
   private settling: { cells: { x: number; y: number }[]; finish: string; rev: number; t: number } | null = null;
+  /**
+   * Moving or resizing the room picked on the map: its walls (outer rectangle) as they were and as they
+   * would be, the handle held (resizing), where the finger went down, and why it can't go there.
+   */
+  private roomGesture: { id: string; mode: 'move' | 'resize'; handle: string; O: Rect; rect: Rect; wx: number; wy: number; moved: boolean; why: string | null; key: string } | null = null;
+  /** Pictures of the furniture travelling with a room being moved. */
+  private roomGhosts = new Map<string, Phaser.GameObjects.Image>();
+  private roomEditLabel?: Phaser.GameObjects.Text;
 
   constructor(private host: EditorHost) {
     this.box = host.scene.add.graphics().setDepth(4150);
@@ -202,6 +210,18 @@ export class MapEditor {
       this.aiming = true;
       return true;
     }
+    if (st.tool === 'select' && st.unlocked && st.roomEdit) {
+      // The picked room: a handle resizes it, anywhere else on it moves it (a tap still picks things).
+      const room = this.host.facility()?.rooms.find((r) => r.id === st.roomEdit);
+      if (room) {
+        const O = outerOf(room);
+        const handle = this.handleAt(O, wx, wy);
+        if (handle || (tx >= O.x && ty >= O.y && tx < O.x + O.w && ty < O.y + O.h)) {
+          this.roomGesture = { id: room.id, mode: handle ? 'resize' : 'move', handle: handle ?? '', O, rect: O, wx, wy, moved: false, why: null, key: '' };
+          return true;
+        }
+      }
+    }
     if (st.tool === 'select' && st.unlocked && st.selectedId && !this.pending) {
       // Press on the selected piece (its picture or its footprint) to pick it up.
       const o = this.host.facility()?.objects.find((x) => x.id === st.selectedId);
@@ -223,6 +243,10 @@ export class MapEditor {
     this.finger = { x: wx, y: wy };
     const st = useEditor.getState();
     if (this.aiming) return true;
+    if (this.roomGesture) {
+      this.roomGestureMove(wx, wy);
+      return true;
+    }
     if (this.painting && this.fillTap) return true;
     if (this.painting && st.tool === 'finish' && st.finishMode === 'around') {
       this.aroundAt(tx, ty);
@@ -280,7 +304,7 @@ export class MapEditor {
 
   /** The dragged piece's screen-edge scroll: how far the camera should drift this frame. */
   edgeScroll(px: number, py: number, w: number, h: number, top = 0): { dx: number; dy: number } {
-    const busy = this.dragging?.moved || this.roomDrag?.moved || this.painting || this.aiming;
+    const busy = this.dragging?.moved || this.roomDrag?.moved || this.painting || this.aiming || this.roomGesture?.moved;
     const m = Math.max(44, Math.min(72, Math.min(w, h) * 0.12));
     const direction = (v: number, min: number, max: number) => (v < min + m ? -1 : v > max - m ? 1 : 0);
     const x = busy ? direction(px, 0, w) : 0;
@@ -296,6 +320,15 @@ export class MapEditor {
     const tx = Math.floor(wx / T);
     const ty = Math.floor(wy / T);
     this.aiming = false;
+    if (this.roomGesture) {
+      const e = this.roomGesture;
+      this.roomGesture = null;
+      if (e.moved) {
+        this.commitRoomGesture(e);
+        return true;
+      }
+      // Not moved: a tap, handled as any other below (a piece, another room, or outside).
+    }
     if (this.painting && this.fillTap) {
       const a = this.fillTap;
       this.fillTap = null;
@@ -391,8 +424,184 @@ export class MapEditor {
       useStore.getState().select(null);
       return true;
     }
+    // A room (its floor or its walls): picked, to move or resize it.
+    const room = f0 ? walledRoomAt(f0, tx, ty) : null;
+    if (room) {
+      if (st.roomEdit !== room.id) {
+        st.editRoom(room.id);
+        useStore.getState().select(null);
+        tick(10);
+        if (!roomTipShown) {
+          roomTipShown = true;
+          useStore.getState().toast('Drag the room to move it, or a handle to resize it', 'info');
+        }
+      }
+      return true;
+    }
+    if (st.roomEdit) st.editRoom(null);
     if (st.selectedId) st.select(null);
     return false;
+  }
+
+  /** A handle of a room's outline under this point (corners and middles of its walls), or null. */
+  private handleAt(O: Rect, wx: number, wy: number): string | null {
+    const z = this.host.scene.cameras.main.zoom;
+    const reach = Math.max(0.85 * T, 26 / z);
+    let best: string | null = null;
+    let bestD = reach;
+    for (const h of roomHandles(O)) {
+      const d = Math.hypot(wx - h.x, wy - h.y);
+      if (d < bestD) {
+        best = h.k;
+        bestD = d;
+      }
+    }
+    return best;
+  }
+
+  private roomGestureMove(wx: number, wy: number): void {
+    const e = this.roomGesture!;
+    const z = this.host.scene.cameras.main.zoom;
+    if (!e.moved && Math.hypot(wx - e.wx, wy - e.wy) * z > 8) {
+      e.moved = true;
+      tick(6);
+    }
+    if (!e.moved) return;
+    const ddx = Math.round((wx - e.wx) / T);
+    const ddy = Math.round((wy - e.wy) / T);
+    const O = e.O;
+    let R: Rect;
+    if (e.mode === 'move') R = { ...O, x: O.x + ddx, y: O.y + ddy };
+    else {
+      let l = O.x;
+      let r = O.x + O.w - 1;
+      let t = O.y;
+      let b = O.y + O.h - 1;
+      if (e.handle.includes('w')) l = Math.min(l + ddx, r - 2);
+      if (e.handle.includes('e')) r = Math.max(r + ddx, l + 2);
+      if (e.handle.includes('n')) t = Math.min(t + ddy, b - 2);
+      if (e.handle.includes('s')) b = Math.max(b + ddy, t + 2);
+      R = { x: l, y: t, w: r - l + 1, h: b - t + 1 };
+    }
+    // Keep it on the map: the outline stops at the edge rather than turning red.
+    const fl = this.host.facility()?.floors[0];
+    if (fl && e.mode === 'move') {
+      R.x = Math.max(1, Math.min(R.x, fl.width - 1 - R.w));
+      R.y = Math.max(1, Math.min(R.y, fl.height - 1 - R.h));
+    }
+    const key = `${R.x},${R.y},${R.w},${R.h}`;
+    if (key === e.key) return;
+    e.key = key;
+    e.rect = R;
+    tick(2);
+    e.why = this.roomGestureProblem(e);
+  }
+
+  /** The edit a room gesture would make, or null when it would change nothing. */
+  private roomGestureEdit(e: NonNullable<MapEditor['roomGesture']>): FacilityEdit | null {
+    const R = e.rect;
+    const O = e.O;
+    if (R.x === O.x && R.y === O.y && R.w === O.w && R.h === O.h) return null;
+    return e.mode === 'move' ? { op: 'moveRoom', id: e.id, dx: R.x - O.x, dy: R.y - O.y } : { op: 'resizeRoom', id: e.id, ...R };
+  }
+
+  /** Why the room can't go there (the simulation's own rules), or null. */
+  private roomGestureProblem(e: NonNullable<MapEditor['roomGesture']>): string | null {
+    const f = this.host.facility();
+    const edit = this.roomGestureEdit(e);
+    if (!f || !edit) return null;
+    try {
+      applyFacilityEdit(f, edit);
+      return null;
+    } catch (err) {
+      return (err as Error).message;
+    }
+  }
+
+  private commitRoomGesture(e: NonNullable<MapEditor['roomGesture']>): void {
+    for (const img of this.roomGhosts.values()) img.setVisible(false);
+    const edit = this.roomGestureEdit(e);
+    if (!edit) return;
+    if (e.why) {
+      // It glides back: say why it could not go there.
+      useStore.getState().toast(e.why, 'error');
+      tick(30);
+      return;
+    }
+    void this.send(edit).then((ok) => ok && tick(14));
+  }
+
+  /**
+   * The picked room: an LED outline with handles at its corners and the middles of its walls. While it
+   * is moved, the room as it would be (its floors, walls, doors, windows and furniture) follows the
+   * finger; while it is resized, its new walls. Red, with the reason, where it can't go.
+   */
+  private drawRoomEdit(f: Facility, g: Phaser.GameObjects.Graphics): void {
+    const st = useEditor.getState();
+    const room = st.roomEdit ? f.rooms.find((r) => r.id === st.roomEdit) : null;
+    const e = this.roomGesture?.moved ? this.roomGesture : null;
+    const used = new Set<string>();
+    if (!room) {
+      this.roomEditLabel?.setVisible(false);
+      for (const img of this.roomGhosts.values()) img.setVisible(false);
+      if (st.roomEdit) st.editRoom(null);
+      return;
+    }
+    const O = outerOf(room);
+    const R = e?.rect ?? O;
+    const why = e?.why ?? null;
+    const col = why ? BAD : 0x64ece2;
+    const z = this.host.scene.cameras.main.zoom;
+    const X = R.x * T;
+    const Y = R.y * T;
+    const W = R.w * T;
+    const H = R.h * T;
+    const fl = f.floors[0];
+    if (e?.mode === 'move') {
+      // The room as it would be, following the finger.
+      const dx = R.x - O.x;
+      const dy = R.y - O.y;
+      for (let y = O.y; y < O.y + O.h; y++)
+        for (let x = O.x; x < O.x + O.w; x++) {
+          const i = y * fl.width + x;
+          const t = fl.tiles[i];
+          const c = t === TILE.FLOOR || t === TILE.HALL ? tileColour(fl.finish?.[i] ?? '', x, y) : t === TILE.GLASS ? 0x6fb7d6 : t === TILE.DOOR ? 0xc99a4a : 0x3a3f4c;
+          g.fillStyle(why ? 0x7a3434 : c, 0.92).fillRect((x + dx) * T, (y + dy) * T, T, T);
+        }
+      for (const o of f.objects) {
+        if (o.roomId !== room.id) continue;
+        const { art, key } = this.art(o);
+        let img = this.roomGhosts.get(o.id);
+        if (!img) {
+          img = this.host.scene.add.image(0, 0, key).setOrigin(0, 0);
+          this.roomGhosts.set(o.id, img);
+        }
+        const k = art.scale ?? 1;
+        img.setTexture(key).setScale(k).setFlipX(!!o.flip).setPosition((o.x + dx) * T - art.ox * k, (o.y + dy) * T - art.oy * k).setDepth(4151 + (o.y + o.h) / 1000).setAlpha(0.95).setTint(why ? 0xffb0a8 : 0xffffff).setVisible(true);
+        used.add(o.id);
+      }
+    } else if (e) {
+      // The new walls.
+      g.fillStyle(col, 0.1).fillRect(X, Y, W, H);
+      g.fillStyle(col, 0.3).fillRect(X, Y, W, T).fillRect(X, Y + H - T, W, T).fillRect(X, Y + T, T, H - 2 * T).fillRect(X + W - T, Y + T, T, H - 2 * T);
+    }
+    for (const [id, img] of this.roomGhosts) if (!used.has(id)) img.setVisible(false);
+    // The outline, with a glow, and the handles.
+    for (const [lw, a] of [
+      [6, 0.12],
+      [3, 0.3],
+      [1, 0.95],
+    ] as const)
+      g.lineStyle(lw / z * 2, col, a).strokeRect(X, Y, W, H);
+    const hs = 9 / z;
+    for (const h of roomHandles(R)) {
+      const held = e?.mode === 'resize' && e.handle === h.k;
+      g.fillStyle(held ? col : 0xf2feff, 1).fillRect(h.x - hs / 2, h.y - hs / 2, hs, hs);
+      g.lineStyle(1.5 / z, col, 1).strokeRect(h.x - hs / 2, h.y - hs / 2, hs, hs);
+    }
+    const label = why ?? (e ? `${R.w - 2} × ${R.h - 2}` : `${room.name.toUpperCase()}  ${room.bounds.w} × ${room.bounds.h}`);
+    if (!this.roomEditLabel) this.roomEditLabel = this.host.scene.add.text(0, 0, '', { fontFamily: '"IBM Plex Mono", monospace', fontSize: '12px', color: '#e6fdff', backgroundColor: '#0a1218', padding: { x: 5, y: 3 } }).setOrigin(0.5, 1).setDepth(4160).setResolution(3);
+    this.roomEditLabel.setText(label).setColor(why ? '#ffb0a8' : '#e6fdff').setPosition(X + W / 2, Y - 8 / z).setScale(1 / z).setVisible(true);
   }
 
   /** The rectangle being drawn: from the pressed corner to the finger, or the template's own size round a tap. */
@@ -653,6 +862,7 @@ export class MapEditor {
     this.ringRoom = null;
     this.roomDrag = null;
     this.aiming = false;
+    this.roomGesture = null;
     this.clearAssist();
     if (this.dragging) {
       this.host.setHidden(this.dragging.id, false);
@@ -1060,6 +1270,7 @@ export class MapEditor {
     this.drawStroke(g);
     if (st.tool === 'room' && st.room) this.drawRoomGhost(f, g);
     else this.roomLabel?.setVisible(false);
+    if (st.roomEdit || this.roomEditLabel?.visible) this.drawRoomEdit(f, g);
     // Guides only while something is being drawn, moved or placed.
     if (!this.painting && !this.roomDrag && !this.dragging?.moved && !(st.tool === 'place' && st.item)) this.clearAssist();
     this.drawAssist(g);
@@ -1182,6 +1393,48 @@ function tileColour(id: string, tx: number, ty: number): number {
 }
 
 /** Light haptic tick on phones that support it. */
+
+/** Shown once a session: how to move and resize a picked room. */
+let roomTipShown = false;
+
+/** A room's outer rectangle: its floor and the walls round it. */
+function outerOf(room: Room): Rect {
+  const b = room.bounds;
+  return { x: b.x - 1, y: b.y - 1, w: b.w + 2, h: b.h + 2 };
+}
+
+/** The handles of a room's outline (world pixels): its corners and the middles of its walls. */
+function roomHandles(R: Rect): { k: string; x: number; y: number }[] {
+  const x0 = R.x * T;
+  const y0 = R.y * T;
+  const x1 = (R.x + R.w) * T;
+  const y1 = (R.y + R.h) * T;
+  const mx = (x0 + x1) / 2;
+  const my = (y0 + y1) / 2;
+  return [
+    { k: 'nw', x: x0, y: y0 },
+    { k: 'n', x: mx, y: y0 },
+    { k: 'ne', x: x1, y: y0 },
+    { k: 'e', x: x1, y: my },
+    { k: 'se', x: x1, y: y1 },
+    { k: 's', x: mx, y: y1 },
+    { k: 'sw', x: x0, y: y1 },
+    { k: 'w', x: x0, y: my },
+  ];
+}
+
+/** The room (with walls) whose floor or walls are at this tile: its own floor first, then a wall of it. */
+function walledRoomAt(f: Facility, tx: number, ty: number): Room | null {
+  const fl = f.floors[0];
+  if (tx < 0 || ty < 0 || tx >= fl.width || ty >= fl.height) return null;
+  const area = fl.areas[ty * fl.width + tx];
+  const walled = f.rooms.filter((r) => !r.outdoor && r.id !== OPEN_GROUND);
+  const own = walled.find((r) => r.id === area);
+  if (own) return own;
+  const t = fl.tiles[ty * fl.width + tx];
+  if (t !== TILE.WALL && t !== TILE.GLASS) return null;
+  return walled.find((r) => tx >= r.bounds.x - 1 && ty >= r.bounds.y - 1 && tx <= r.bounds.x + r.bounds.w && ty <= r.bounds.y + r.bounds.h) ?? null;
+}
 
 /** The finger in tiles, a tile's middle being a whole number (for the layout assist's gentle pull). */
 function fingerAt(wx: number, wy: number): { x: number; y: number } {

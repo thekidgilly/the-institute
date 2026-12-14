@@ -51,6 +51,7 @@ import {
   withDecor,
   withExtras,
   grownOpenMap,
+  type RoomShift,
 } from '@institute/shared';
 import { ACTIVITIES, CHOOSABLE_ACTIVITIES, NEED_DECAY, scheduleBlock } from './activities';
 import { applyDirectorCommand, startScenario } from './director';
@@ -203,12 +204,25 @@ export class Simulation {
    * Swap in an edited facility (map editor): rebuild navigation, release spots on furniture that
    * is gone, move anyone left on a blocked tile, and make walkers re-plan their routes.
    */
-  applyFacilityChange(next: Facility): void {
+  applyFacilityChange(next: Facility, shift?: RoomShift): void {
     const resized = next.floors[0].width !== this.grid.width || next.floors[0].height !== this.grid.height;
     this.world.facility = next;
     this.grid = new NavGrid(next.floors[0], next);
     // Grid indexes mean other tiles on a map of another size.
     if (resized) this.occupancy.clear();
+    // A room moved with people in it: they go with it (whatever they were doing there carries on).
+    if (shift && !resized) {
+      const inRoom = [...this.runtime.values()].filter((rt) => rt.tile.x >= shift.x && rt.tile.x < shift.x + shift.w && rt.tile.y >= shift.y && rt.tile.y < shift.y + shift.h);
+      for (const rt of inRoom) for (const [k, v] of this.occupancy) if (v === rt.id) this.occupancy.delete(k);
+      for (const rt of inRoom) {
+        const c = this.world.characters.find((x) => x.id === rt.id);
+        rt.tile = { x: rt.tile.x + shift.dx, y: rt.tile.y + shift.dy };
+        rt.prev = { ...rt.tile };
+        if (c) c.position = { ...rt.tile };
+        this.occupancy.set(this.grid.idx(rt.tile.x, rt.tile.y), rt.id);
+        this.clearMovement(rt);
+      }
+    }
     const ids = new Set(next.objects.map((o) => o.id));
     for (const [key, holder] of [...this.spots]) {
       if (ids.has(key.split(':')[0])) continue;

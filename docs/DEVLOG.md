@@ -2,6 +2,23 @@
 
 Newest entries at the top.
 
+## 2026-12-14 — Move and resize rooms
+
+- In build mode, a tap on a room (its floor or its walls) picks it: an LED outline with handles at the
+  corners and the middles of its walls, and the room on the edit toolbar (Settings opens its sheet;
+  Delete takes it down; Done lets go). Drag anywhere on it to move it; drag a handle to resize it. While
+  moving, the room as it will be follows the finger (floors, walls, doors, windows and furniture); while
+  resizing, its new walls and size. Red, with the reason, where it can't go; on letting go it stays put
+  and says why. A tap on a piece inside still picks the piece; a tap outside lets go of the room.
+- New map edits `moveRoom` and `resizeRoom` (shared `edit.ts`). Moving takes everything with it: walls,
+  windows, its doors to the outside, the floors laid in it, its furniture (same ids and settings), lights,
+  camera, and the people standing in it (the engine moves them with the room; `EditResult.shift`). Undo
+  puts it all back, people included. Resizing keeps the contents where they are, moves each door and
+  window with its own wall, lays the room's main floor in new space, and refuses to leave furniture
+  outside the walls. Walls shared with a neighbour stay with the neighbour; doors into another room are
+  taken out when the rooms no longer meet. Rectangular rooms with walls all round (Room tool or wall
+  outline) on maps you build.
+
 ## 2026-12-14 — Occult Set A (20 pieces)
 
 - A new Library pack, **Occult Set A**: obsidian altar, rune obelisk, grand candelabra, scrying orb,

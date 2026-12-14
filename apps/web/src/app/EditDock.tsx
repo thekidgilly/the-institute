@@ -30,7 +30,7 @@ const swatch = (id: string) => {
 };
 
 /** What is in hand: the piece, floor or wall tool being used (null when just tapping pieces). */
-function useCurrent(): { pic: ReactNode; name: string; piece?: boolean } | null {
+function useCurrent(): { pic: ReactNode; name: string; piece?: boolean; room?: string } | null {
   const tool = useEditor((s) => s.tool);
   const item = useEditor((s) => s.item);
   const character = useEditor((s) => s.character);
@@ -38,6 +38,9 @@ function useCurrent(): { pic: ReactNode; name: string; piece?: boolean } | null 
   const room = useEditor((s) => s.room);
   const selectedId = useEditor((s) => s.selectedId);
   const sel = useStore((s) => (selectedId ? s.world?.facility.objects.find((o) => o.id === selectedId) ?? null : null));
+  const roomEdit = useEditor((s) => s.roomEdit);
+  const picked = useStore((s) => (roomEdit ? s.world?.facility.rooms.find((r) => r.id === roomEdit) ?? null : null));
+  if (tool === 'select' && picked) return { pic: WALL_ICONS.room, name: picked.name, room: picked.id };
   if (tool === 'select' && sel) {
     const pic = thumbOf({ id: `sel-${sel.type}-${sel.sprite ?? ''}-${sel.variant ?? ''}-${sel.w}x${sel.h}`, type: sel.type, w: sel.w, h: sel.h, variant: sel.variant, sprite: sel.sprite });
     return { pic: <img src={pic} alt="" />, name: sel.label ?? sel.type.replace(/-/g, ' '), piece: true };
@@ -104,10 +107,11 @@ export function EditDock() {
   const drag = useRef<{ x: number; moved: boolean } | null>(null);
   const current = useCurrent();
   const selectedId = useEditor((s) => s.selectedId);
-  // Tapping a piece on the map brings the strip out, so its picture and tools are right there.
+  const roomEdit = useEditor((s) => s.roomEdit);
+  // Tapping a piece or a room on the map brings the strip out, so its picture and tools are right there.
   useEffect(() => {
-    if (selectedId) setOpenState(true);
-  }, [selectedId]);
+    if (selectedId || roomEdit) setOpenState(true);
+  }, [selectedId, roomEdit]);
   const selected = useStore((s) => (selectedId ? s.world?.facility.objects.find((o) => o.id === selectedId) ?? null : null));
   if (!unlocked || !active) return null;
 
@@ -173,7 +177,14 @@ export function EditDock() {
       </button>
       <div className="edit-dock-tools" aria-hidden={!open}>
         {current &&
-          (current.piece ? (
+          (current.room ? (
+            // A picked room: its picture opens the room's own sheet (name, lights, people).
+            <button className="edit-dock-cur tap" title={`${current.name}: settings`} tabIndex={open ? 0 : -1} onClick={() => useStore.getState().select({ kind: 'room', id: current.room! })}>
+              <span className="pic">{current.pic}</span>
+              <span className="nm">{current.name}</span>
+              <span className="more">Settings</span>
+            </button>
+          ) : current.piece ? (
             // A tapped piece: its picture opens its full settings (name, effects, replace and more).
             <button className="edit-dock-cur tap" title={`${current.name}: settings`} tabIndex={open ? 0 : -1} onClick={() => ed().openItemSheet(!useEditor.getState().itemSheet)}>
               <span className="pic">{current.pic}</span>
@@ -221,12 +232,31 @@ export function EditDock() {
             </button>
           </>
         )}
+        {current?.room && (
+          <>
+            <div className="edit-dock-sep" />
+            <button
+              className="edit-dock-btn danger"
+              title="Take the room down (its furniture stays)"
+              tabIndex={open ? 0 : -1}
+              onClick={() =>
+                void useStore
+                  .getState()
+                  .run({ type: 'editFacility', edit: { op: 'removeRoom', id: current.room! } })
+                  .then((r) => r.ok && ed().editRoom(null))
+              }
+            >
+              <DeleteIcon />
+              <span>Delete</span>
+            </button>
+          </>
+        )}
         <div className="edit-dock-sep" />
         <button className="edit-dock-btn" title="Undo" tabIndex={open ? 0 : -1} onClick={() => void useStore.getState().run({ type: 'undo' }, 'Undone')}>
           <UndoIcon />
           <span>Undo</span>
         </button>
-        {(tool !== 'select' || selected) && (
+        {(tool !== 'select' || selected || roomEdit) && (
           <button
             className="edit-dock-btn"
             title="Done: put down what is in hand"
@@ -234,6 +264,7 @@ export function EditDock() {
             onClick={() => {
               ed().cancel();
               ed().select(null);
+              ed().editRoom(null);
             }}
           >
             <DoneIcon />
