@@ -105,13 +105,6 @@ const FlipIcon = () => svg(<><path d="M12 3v18" strokeDasharray="2 2.2" /><path 
 const DeleteIcon = () => svg(<><path d="M4.5 7h15" /><path d="M9.5 7V4.8h5V7" /><path d="M6.5 7l1 12.2h9l1-12.2" /><path d="M10.3 10.5v5.5M13.7 10.5v5.5" /></>);
 const DragIcon = () => svg(<><path d="M4 18c3-1 4-4 6-6s5-3 10-4" /><rect x="3" y="15" width="4" height="4" rx="1" /><rect x="17" y="5" width="4" height="4" rx="1" /></>);
 const AroundIcon = () => svg(<><rect x="8" y="8" width="8" height="8" rx="1" /><rect x="3.5" y="3.5" width="17" height="17" rx="2" strokeDasharray="2.4 2" /></>);
-/** The handle's mark when nothing is picked: a small set of tools (pencil over a square). */
-const ToolsIcon = () => (
-  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" aria-hidden>
-    <rect x="3.5" y="9" width="11" height="11" rx="2" />
-    <path d="M14 4.5l5.5 5.5-7 7H7v-5.5z" />
-  </svg>
-);
 
 function FillIcon() {
   return (
@@ -197,7 +190,7 @@ export function EditDock() {
   return (
     <div className={`edit-dock ${open ? 'open' : ''} ${gesture ? 'aside' : ''}`} role="toolbar" aria-label="Edit tools">
       <button
-        className="edit-dock-tab"
+        className={`edit-dock-tab ${current ? '' : 'bare'}`}
         aria-label={open ? 'Tuck the edit tools away' : 'Show the edit tools'}
         aria-expanded={open}
         onPointerDown={(e) => {
@@ -224,13 +217,10 @@ export function EditDock() {
         }}
         onPointerCancel={() => (drag.current = null)}
       >
-        {current && !open ? (
+        {/* What is in hand, as a small picture; with nothing in hand, just the arrow. */}
+        {current && (
           <span className="edit-dock-cur-mini" title={current.name} aria-hidden>
             {current.pic}
-          </span>
-        ) : (
-          <span className="edit-dock-icon" aria-hidden>
-            <ToolsIcon />
           </span>
         )}
         <svg className={`edit-dock-chev ${open ? 'in' : ''}`} viewBox="0 0 12 12" width="12" height="12" aria-hidden>

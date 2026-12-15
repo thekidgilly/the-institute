@@ -1003,3 +1003,6 @@ html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%
 .edit-dock-x:not(.on-pic) { position: relative; top: auto; right: auto; margin: 2px auto 4px; }
 @media (max-height: 560px) { .edit-dock-x:not(.on-pic) { grid-column: 1 / -1; } .edit-dock-x.on-pic { right: 20px; } }
 @media (max-width: 760px) { .place-hint { left: 10px; right: 96px; max-width: none; transform: none; border-radius: 16px; } .place-hint.gone { transform: translateY(-6px); } }
+/* Nothing in hand: the handle is just its arrow, a little shorter. */
+.edit-dock-tab.bare { height: 44px; }
+.edit-dock-tab.bare .edit-dock-chev { width: 14px; height: 14px; }
