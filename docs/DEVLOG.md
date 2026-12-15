@@ -2,6 +2,23 @@
 
 Newest entries at the top.
 
+## 2026-12-15 — Proctor: the experiment assistant replaces the Experiments tab
+
+- The footer's Experiments tab is now **Proctor** (`app/sections/ProctorSection.tsx`, `proctor/`).
+  Describe an experiment in chat; Proctor answers with a setup card: participants from the Library
+  (plus two drawn facility looks and the goat), each one's bio, instructions, briefing knowledge and
+  model, the room and run length, all editable. **Set it up** creates the characters in the room
+  (held in place until the run starts), briefs them (memories tagged `briefing`), saves the
+  experiment, and flies the map to the room; then **Start run**. Every step is an ordinary
+  undoable command. Follow-ups ("make the agent more patient") come back as changes to apply.
+- Proctor thinks with Kimi K3.1 Pro through the `kimi-chat` relay (signed in; keys stay server-side).
+  It answers in JSON; `proctor/plan.ts` checks every look, model and room against what exists before
+  showing or running anything. Signed out or offline it uses built-in recipes (`proctor/recipes.ts`;
+  the goat communication study is written out in full) and asks which room with chips.
+- `kimi-chat` reply cap 1200 → 3000 tokens (a full plan), deployed as version 3.
+- The old Experiments screens open from Proctor's Experiments button (and back with ‹ Proctor).
+- The goat's portrait is its own sprite (was a drawn human face).
+
 ## 2026-12-15 — Edits repaint only what they change
 
 - Wall, door, window, floor and room edits repaint only the parts they can change (`front/partial.ts`:

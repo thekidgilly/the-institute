@@ -2,7 +2,7 @@ import type { AIProvider, Character, CommandResult, DirectorCommand, Incident, R
 import { create } from 'zustand';
 import type { ConnectionState, HostMode, SimulationHost } from '../host/types';
 
-export type SectionId = 'facility' | 'people' | 'experiments' | 'cameras' | 'log' | 'editor' | 'settings';
+export type SectionId = 'facility' | 'people' | 'proctor' | 'experiments' | 'cameras' | 'log' | 'editor' | 'settings';
 
 export type Selection = { kind: 'character'; id: string } | { kind: 'room'; id: string } | null;
 

@@ -8,7 +8,8 @@
 const KIMI_URL = Deno.env.get('KIMI_BASE_URL') ?? 'https://api.moonshot.ai/v1';
 // Only these models can be asked for, so a stolen session cannot run up other models.
 const ALLOWED = new Set((Deno.env.get('KIMI_MODELS') ?? 'kimi-k3.1-pro,kimi-k3.1-pro-highspeed,kimi-k3').split(',').map((s) => s.trim()));
-const MAX_TOKENS = 1200;
+// Room for a full experiment plan from the Proctor assistant (characters use far fewer).
+const MAX_TOKENS = 3000;
 const MAX_PROMPT = 60_000;
 
 const cors = {

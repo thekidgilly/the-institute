@@ -926,3 +926,45 @@ html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%
 .edit-dock-cur.tap .pic { border-color: #62a8ff; box-shadow: 0 0 10px rgba(98,168,255,0.35); }
 .edit-dock-cur.tap:active .pic { transform: scale(0.95); }
 .edit-dock-cur .more { font-family: var(--font-mono); font-size: 7px; letter-spacing: 0.8px; text-transform: uppercase; color: var(--amber); }
+
+/* ---- Proctor: the research assistant (chat + setup cards) ---- */
+.proctor { display: flex; flex-direction: column; min-height: 100%; }
+.proctor-head { display: flex; align-items: center; gap: 6px; padding-bottom: 10px; margin-bottom: 8px; border-bottom: 1px solid var(--line); }
+.proctor-name { font-family: var(--font-head); font-weight: 600; letter-spacing: 3px; font-size: 15px; color: var(--phosphor); text-shadow: 0 0 10px rgba(125,255,176,0.25); }
+.proctor-log { flex: 1; display: flex; flex-direction: column; gap: 10px; padding-bottom: 10px; }
+.proctor-msg { max-width: 92%; line-height: 1.45; font-size: 13.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.proctor-them { align-self: flex-start; padding: 9px 11px; background: rgba(125,255,176,0.035); border: 1px solid rgba(125,255,176,0.16); border-left: 2px solid var(--phosphor); }
+.proctor-me { align-self: flex-end; padding: 8px 11px; background: linear-gradient(#2a4f80, #213f68); border: 1px solid #000; outline: 1px solid var(--accent-deep); outline-offset: -1px; color: #f4f8ff; }
+.proctor-chips { margin: 9px 0 0; }
+.proctor-chips .chip { text-transform: none; letter-spacing: 0.2px; font-family: var(--font-body); font-size: 12px; text-align: left; padding: 6px 9px; border-color: rgba(125,255,176,0.28); color: var(--text); }
+.proctor-chips .chip:hover { border-color: var(--phosphor); }
+.proctor-typing { display: flex; gap: 4px; padding: 12px 12px; }
+.proctor-typing i { width: 6px; height: 6px; background: var(--phosphor); opacity: 0.25; animation: proctorDot 1.1s infinite; }
+.proctor-typing i:nth-child(2) { animation-delay: 0.18s; }
+.proctor-typing i:nth-child(3) { animation-delay: 0.36s; }
+@keyframes proctorDot { 0%, 100% { opacity: 0.2; } 40% { opacity: 1; } }
+.proctor-input { position: sticky; bottom: -22px; margin: 0 -14px -22px; padding: 10px 14px calc(12px + env(safe-area-inset-bottom)); display: flex; gap: 6px; align-items: flex-end; background: rgba(10,11,14,0.97); border-top: 1px solid var(--line); }
+.proctor-input textarea { flex: 1; resize: none; min-height: 38px; max-height: 120px; font-size: 14px; field-sizing: content; }
+.plan-card { margin-top: 10px; padding: 10px; background: rgba(0,0,0,0.35); border: 1px solid var(--line-2); white-space: normal; display: flex; flex-direction: column; gap: 8px; }
+.plan-card.done { border-color: rgba(125,255,176,0.35); }
+.plan-title { font-family: var(--font-head); font-size: 16px; font-weight: 600; letter-spacing: 1.4px; text-transform: uppercase; }
+.plan-where { margin: 0; }
+.plan-person { padding: 8px; border: 1px solid var(--line); background: rgba(255,255,255,0.015); display: flex; flex-direction: column; gap: 6px; }
+.plan-row { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.plan-face { width: 40px; height: 48px; flex: none; display: grid; place-items: center; background: #0c0d10; border: 1px solid var(--line); overflow: hidden; }
+.plan-face img { max-width: 36px; max-height: 44px; image-rendering: pixelated; }
+.plan-face .portrait { width: 40px; height: 48px; }
+.plan-name { font-weight: 600; }
+.plan-more { padding: 4px 9px; min-height: 0; }
+.plan-model { margin: 0; }
+.plan-detail { display: flex; flex-direction: column; gap: 6px; }
+.plan-detail textarea { font-size: 12.5px; line-height: 1.4; }
+.plan-goal { line-height: 1.4; }
+.plan-steps { margin: 0; padding: 0; list-style: none; font-size: 12px; display: flex; flex-direction: column; gap: 3px; }
+.plan-steps li::before { content: '○'; display: inline-block; width: 16px; color: var(--muted); }
+.plan-steps li.doing::before { content: '◌'; color: var(--amber); }
+.plan-steps li.done::before { content: '✓'; color: var(--phosphor); }
+.plan-steps li.failed { color: var(--red-2); }
+.plan-steps li.failed::before { content: '✕'; color: var(--red-2); }
+.plan-actions .btn { flex: 1 1 auto; }
+.plan-card .field { margin-bottom: 0; } .plan-detail textarea { width: 100%; }

@@ -1901,7 +1901,7 @@ export class MapEditor {
   }
 
   /** The tiles you can see between the bars (the edit strip on the right included), and their middle. */
-  private viewTiles(): { x0: number; y0: number; x1: number; y1: number; cx: number; cy: number } {
+  viewTiles(): { x0: number; y0: number; x1: number; y1: number; cx: number; cy: number } {
     const scene = this.host.scene;
     const cam = scene.cameras.main;
     const box = scene.game.canvas.getBoundingClientRect();

@@ -267,7 +267,7 @@ function PieceGrid({ items, tile }: { items: CatalogItem[]; tile: (it: CatalogIt
 
 const lookThumbs = new Map<string, string>();
 /** The character standing, facing you, cropped to the figure so every card is filled the same way. */
-const lookThumb = (p: LookPreset) => {
+export const lookThumb = (p: LookPreset) => {
   let src = lookThumbs.get(p.id);
   if (src) return src;
   const sheet = drawIsoCharacterSheet(p.draft.appearance!, p.draft.kind ?? 'subject');

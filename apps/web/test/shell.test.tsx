@@ -64,7 +64,7 @@ describe('director interface (browser mode)', () => {
     expect(useStore.getState().world).toBeTruthy();
     const nav = el.querySelectorAll('nav button');
     expect(nav.length).toBe(5);
-    expect([...nav].map((b) => b.textContent)).toEqual(['Facility', 'Experiments', 'Command Center', 'Library', 'Settings']);
+    expect([...nav].map((b) => b.textContent)).toEqual(['Facility', 'Proctor', 'Command Center', 'Library', 'Settings']);
     for (const b of nav) {
       click(b);
       expect(el.textContent!.length).toBeGreaterThan(50);
@@ -109,8 +109,12 @@ describe('director interface (browser mode)', () => {
     expect(el.textContent).toContain('in the facility');
     expect(byText('.tabs button', 'The Doctor')).toBeUndefined();
     click(nav[2]);
-    // Experiments: a template sets up a draft with people already chosen.
+    // Proctor: the assistant, with starter requests; its Experiments button opens the experiments.
     click(nav[1]);
+    expect(el.querySelector('.proctor-head')?.textContent).toContain('PROCTOR');
+    expect(el.querySelectorAll('.proctor-chips .chip').length).toBeGreaterThan(0);
+    click(byText('.proctor-head button', 'Experiments')!);
+    // Experiments: a template sets up a draft with people already chosen.
     click(el.querySelector('.tpl-card')!);
     await act(async () => {
       await new Promise((r) => setTimeout(r, 100));

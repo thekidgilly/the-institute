@@ -99,6 +99,15 @@ Experimental Lab Equipment Set A adds 18 individually placeable props under Tech
 - Never commit `.env`. The Android signing keystore `apps/web/android/app/institute.keystore` is committed on
   purpose.
 
+## Proctor (experiment assistant)
+
+- `apps/web/src/proctor/`: `plan.ts` (context, plan schema, checks, carrying out), `brain.ts`
+  (system prompt, Kimi via relay, JSON parsing), `recipes.ts` (offline), `store.ts` (chat state,
+  kept in localStorage `institute.proctor.v1`). UI: `app/sections/ProctorSection.tsx`.
+- New things Proctor should be able to set up go in the plan schema + `runPlan`, and in the system
+  prompt's JSON description. Anything the model returns is checked in `checkPlan`/`checkTune`.
+- Browser check script: `fv/audit/proctor.mjs` (phone flow end to end).
+
 ## Checking work
 
 - Building repaints are partial (`front/partial.ts` → `FacilityScene.paintShell`). Anything new the

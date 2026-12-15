@@ -1,3 +1,4 @@
+import { sprite as atlasSprite } from '../../game/licensed';
 import type { Character, DecisionSource } from '@institute/shared';
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import { portraitDataUrl } from '../../game/art/characterArt';
@@ -92,7 +93,29 @@ export function SectionTitle({ children }: { children: ReactNode }) {
   return <div className="section-title">{children}</div>;
 }
 
+/** The goat's portrait: its sprite from the Goat communication pack, on the portrait's backing. */
+let goatPortrait = '';
+function goatFace(): string {
+  if (goatPortrait) return goatPortrait;
+  const g = atlasSprite('ak_goat_experiment_goat');
+  if (!g) return '';
+  const S = 48;
+  const c = document.createElement('canvas');
+  c.width = S;
+  c.height = S;
+  const x = c.getContext('2d')!;
+  x.fillStyle = '#1a1d22';
+  x.fillRect(0, 0, S, S);
+  x.imageSmoothingEnabled = false;
+  const k = Math.min((S - 6) / g.width, (S - 6) / g.height);
+  x.drawImage(g, (S - g.width * k) / 2, (S - g.height * k) / 2, g.width * k, g.height * k);
+  goatPortrait = c.toDataURL();
+  return goatPortrait;
+}
+
 export function Portrait({ c, large }: { c: Character; large?: boolean }) {
+  const goat = c.species === 'goat' ? goatFace() : '';
+  if (goat) return <img className={large ? 'portrait lg' : 'portrait'} src={goat} alt="" />;
   const key = [c.appearance.skinTone, c.appearance.hairStyle, c.appearance.hairColor, c.appearance.face, c.appearance.facialHair, c.appearance.clothing, c.appearance.clothingColor, c.appearance.accentColor, c.appearance.accessories.join('+'), c.kind].join('|');
   return <img className={large ? 'portrait lg' : 'portrait'} src={portraitDataUrl(c.appearance, c.kind, key)} alt="" />;
 }

@@ -12,6 +12,7 @@ import { LogSection } from './sections/LogSection';
 import { CharactersSection } from './sections/CharactersSection';
 import { FacilitySection } from './sections/FacilitySection';
 import { ExperimentsSection } from './sections/ExperimentsSection';
+import { ProctorSection } from './sections/ProctorSection';
 import { CommandCenterSection } from './sections/CommandCenterSection';
 import { useCommand } from '../store/command';
 import { LibrarySection, useEditorKeys } from './sections/LibrarySection';
@@ -28,6 +29,7 @@ import { SettingsSection } from './sections/SettingsSection';
 const TITLES: Record<SectionId, string> = {
   facility: 'Facility',
   people: 'Character',
+  proctor: 'Proctor',
   experiments: 'Experiments',
   cameras: 'Command Center',
   log: 'Log',
@@ -41,6 +43,8 @@ function SectionBody({ id }: { id: SectionId }) {
       return <FacilitySection />;
     case 'people':
       return <CharactersSection />;
+    case 'proctor':
+      return <ProctorSection />;
     case 'experiments':
       return <ExperimentsSection />;
     case 'cameras':
@@ -157,7 +161,7 @@ export function App() {
         {!world && <div className="loading">{connection === 'offline' ? 'Waiting for the Institute server…' : 'Establishing link to Level B-3…'}</div>}
         {connection === 'offline' && <div className="banner">{detail ?? 'Connection lost.'}</div>}
         {!guest && section && (
-          <Panel title={TITLES[section]} code={section === 'people' ? 'NEW OR EDITED CHARACTER' : `SECTION ${SECTIONS.findIndex((s) => s.id === section) + 1} OF ${SECTIONS.length}`} onClose={() => setSection(section)}>
+          <Panel title={TITLES[section]} code={section === 'people' ? 'NEW OR EDITED CHARACTER' : section === 'experiments' ? 'FROM PROCTOR' : `SECTION ${SECTIONS.findIndex((s) => s.id === section) + 1} OF ${SECTIONS.length}`} onClose={() => setSection(section)}>
             <SectionBody id={section} />
           </Panel>
         )}

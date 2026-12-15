@@ -74,6 +74,11 @@ export function ExperimentsSection() {
   const others = experiments.filter((e) => !running.includes(e));
   return (
     <>
+      <div className="btn-row" style={{ marginBottom: 8 }}>
+        <button className="btn ghost" onClick={() => useStore.getState().openSection('proctor')}>
+          ‹ Proctor
+        </button>
+      </div>
       {running.map((e) => (
         <div key={e.id} className="exp-live-card">
           <div className="grow">
