@@ -2,6 +2,18 @@
 
 Newest entries at the top.
 
+## 2026-12-15 — Edits repaint only what they change
+
+- Wall, door, window, floor and room edits repaint only the parts they can change (`front/partial.ts`:
+  the changed tiles plus the whole box of every room or hallway touched, with a wall-height margin),
+  laid into the last picture. The building painter skips work outside its clip and keeps its face
+  map for the clip only (was a full-map grid, ~64 MB on a 256x256 map). Checked pixel for pixel
+  against a whole repaint across 50 edits (fv/audit/partial.mjs) and in `test/partial.test.ts`.
+- Block upload re-checks only blocks touching the painted parts.
+- Repaint after a room / door / window: 111 / 66 / 33 ms (was 116–183 ms each).
+- Fix: restyling a window or wall, or changing a room's wall type, didn't redraw the map (the change
+  detector ignored wall styles, room boxes and windows).
+
 ## 2026-12-14 — Goat communication experiment
 
 The pack adds one live goat and 19 props at 32 art pixels per tile. The private importer appends a shelf to the collection atlas. Select Experiment goat in Packs to create a character, then tap the character to configure its model. The leash anchor travels with an editor move. Autonomous movement stays within two tiles on each axis.

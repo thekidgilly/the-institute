@@ -866,11 +866,23 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
   const tile = (x: number, y: number) => tileAtF(floor, x, y);
   const area = (x: number, y: number) => (x < 0 || y < 0 || x >= W || y >= H ? '' : floor.areas[y * W + x]);
   const kindAt = (x: number, y: number): FloorKind => FLOOR_OF[themes.get(area(x, y)) ?? 'hallway'];
+  // A clipped paint (a part of the picture, after an edit) skips the work it can't show: every
+  // pass below only reads what lies within a few pixels of what it paints, so the clipped picture
+  // is pixel for pixel the same part of the whole one.
+  // The tiles that can reach the part being painted (walls rise above theirs, faces lean past).
+  const TX0 = Math.max(0, Math.floor(cx / T) - 2);
+  const TY0 = Math.max(0, Math.floor(cy / T) - 2);
+  const TX1 = Math.min(W, Math.ceil((cx + cw) / T) + 2);
+  const TY1 = Math.min(H, Math.ceil((cy + ch) / T) + 3);
+  const clipX = cx;
+  const clipY = cy;
+  const hit = (x: number, y: number, w: number, h: number, m = 0) => !clip || (x < cx + cw + m && x + w > cx - m && y < cy + ch + m && y + h > cy - m);
 
   // Floors, pixel by pixel.
   const buf = new PixelBuffer(cw, ch, cx, cy);
-  for (let ty = 0; ty < H; ty++)
-    for (let tx = 0; tx < W; tx++) {
+  for (let ty = TY0; ty < TY1; ty++)
+    for (let tx = TX0; tx < TX1; tx++) {
+      if (!hit(tx * T, ty * T, T, T)) continue;
       const t = tile(tx, ty);
       if (!walkable(t)) continue;
       let kind = kindAt(tx, ty);
@@ -941,8 +953,8 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
       const y0 = room.bounds.y * T;
       const x1 = (room.bounds.x + room.bounds.w) * T;
       const y1 = (room.bounds.y + room.bounds.h) * T;
-      for (let Y = y0; Y < y1; Y++)
-        for (let X = x0; X < x1; X++) {
+      for (let Y = Math.max(y0, clipY), Ye = Math.min(y1, clipY + ch); Y < Ye; Y++)
+        for (let X = Math.max(x0, clipX), Xe = Math.min(x1, clipX + cw); X < Xe; X++) {
           const along = dx ? (dx > 0 ? X / T - (cx + 0.5) : cx - 0.5 - X / T) : dy > 0 ? Y / T - (cy + 0.5) : cy - 0.5 - Y / T;
           if (along < 0 || along > L) continue;
           const across = Math.abs(dx ? Y / T - cy : X / T - cx);
@@ -962,7 +974,14 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
   // ---- Walls. Every room is a box seen from above with its four walls leaning outward, so all
   // their inner faces show: a tall back wall, narrow side walls, a low front wall and mitred
   // corners. A thin light rim runs along the wall tops between rooms; everything is outlined.
-  const label = new Int32Array(PW * PH);
+  // Which room box face covers each pixel, kept for the part being painted and a few pixels round
+  // it (all any pass reads); a whole paint keeps it for the whole map.
+  const LX = Math.max(0, cx - 8);
+  const LY = Math.max(0, cy - 8);
+  const LW = Math.min(PW, cx + cw + 8) - LX;
+  const LH = Math.min(PH, cy + ch + 8) - LY;
+  const label = new Int32Array(LW * LH);
+  const lab = (X: number, Y: number) => (X < LX || Y < LY || X >= LX + LW || Y >= LY + LH ? 0 : label[(Y - LY) * LW + X - LX]);
   // Windows from the Library are drawn over their walls (windows.ts): their glass tiles are painted
   // as the wall they sit in, so the wall shows round each pane. Glass from before styles stays glass.
   const styled = new Set<number>();
@@ -976,9 +995,9 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
     const t = tile(tx, ty);
     return isWall(t) && (openSite || buildingWall(floor, indoor, tx, ty));
   };
-  for (let ty = 0; ty < H; ty++)
-    for (let tx = 0; tx < W; tx++) {
-      if (!buildingAt(tx, ty)) continue;
+  for (let ty = TY0; ty < TY1; ty++)
+    for (let tx = TX0; tx < TX1; tx++) {
+      if (!hit(tx * T, ty * T, T, T) || !buildingAt(tx, ty)) continue;
       const glass = plainGlass(tx, ty);
       // A standalone wall has no room box to draw its face. Show a metal cap
       // and an exposed front panel on the southern edge of each connected run.
@@ -997,9 +1016,14 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
     return (t === TILE.WALL || t === TILE.GLASS || t === TILE.DOOR) && buildingWall(floor, indoor, tx, ty);
   };
   const boxes = boxesOf(facility);
-  boxes.forEach((bx, bi) => paintBox(bx, bi + 1));
+  // A box paints from its wall tops (TH + TALL_EXTRA above) to its front band and floor shadow;
+  // the lines pass reads labels two pixels beyond the clip.
+  boxes.forEach((bx, bi) => {
+    const r = bx.r;
+    if (hit(r.x * T - SF - 1, r.y * T - TH - TALL_EXTRA - 1, r.w * T + 2 * SF + 2, r.h * T + TH + TALL_EXTRA + DROP + BF + 6, 3)) paintBox(bx, bi + 1);
+  });
   // (Tests: which room box's face covers each pixel, box * 4 + face.)
-  opts.faces?.(label, PW);
+  opts.faces?.(label, LW);
 
   function paintBox(bx: Box, id: number): void {
     const r = bx.r;
@@ -1018,7 +1042,7 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
     const glassAt = (X: number, Y: number) => plainGlass(Math.floor(X / T), Math.floor(Y / T));
     const put = (X: number, Y: number, kind: number, c: RGB) => {
       if (X < 0 || Y < 0 || X >= PW || Y >= PH) return;
-      label[Y * PW + X] = id * 4 + kind;
+      if (X >= LX && Y >= LY && X < LX + LW && Y < LY + LH) label[(Y - LY) * LW + X - LX] = id * 4 + kind;
       buf.set(X, Y, c);
     };
     const side = !bx.outdoor;
@@ -1040,7 +1064,7 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
         put(X, Y, 0, glassAt(X, Y - (Y >= y0 ? T : 0)) ? glassPx(X, Y, 0) : backPx(st, X, hp, h + DROP, X >= ix0 && X < ix1));
       }
       // Soft shadow on the floor at the foot of the wall.
-      if (X >= ix0 && X < ix1) for (let k = 0; k < 3; k++) if (!label[(y0 + DROP + k) * PW + X]) buf.scale(X, y0 + DROP + k, 0.74 + k * 0.08);
+      if (X >= ix0 && X < ix1) for (let k = 0; k < 3; k++) if (!lab(X, y0 + DROP + k)) buf.scale(X, y0 + DROP + k, 0.74 + k * 0.08);
     }
     if (!side) return;
     // Side walls.
@@ -1074,7 +1098,7 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
           for (let Y = y0 + DROP; Y < iy1; Y++) {
             if (!has(rowOf(Y))) continue;
             const fxp = dir < 0 ? X + 1 : X - 1;
-            if (!label[Y * PW + fxp]) buf.scale(fxp, Y, 0.8);
+            if (!lab(fxp, Y)) buf.scale(fxp, Y, 0.8);
           }
       }
     }
@@ -1100,7 +1124,7 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
   const lines: [number, RGB][] = [];
   for (let Y = Math.max(0, cy - 1); Y < Math.min(PH, cy + ch + 1); Y++)
     for (let X = Math.max(0, cx - 1); X < Math.min(PW, cx + cw + 1); X++) {
-      const l = label[Y * PW + X];
+      const l = lab(X, Y);
       if (!l) continue;
       let edge = false;
       let seam = false;
@@ -1113,7 +1137,7 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
         const xx = X + dx;
         const yy = Y + dy;
         if (xx < 0 || yy < 0 || xx >= PW || yy >= PH) continue;
-        const n = label[yy * PW + xx];
+        const n = lab(xx, yy);
         if (n === l) continue;
         if (!n || n >> 2 !== l >> 2) edge = true;
         else seam = true;
@@ -1124,19 +1148,20 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
   for (const [i, c] of lines) buf.set(i % PW, Math.floor(i / PW), c);
   // The rim's outer edge (across doorways too, so the building's outline stays whole when a door
   // stands open).
-  for (let ty = 0; ty < H; ty++)
-    for (let tx = 0; tx < W; tx++) {
+  for (let ty = TY0; ty < TY1; ty++)
+    for (let tx = TX0; tx < TX1; tx++) {
+      if (!hit(tx * T, ty * T, T, T, 1)) continue;
       if (!buildingAt(tx, ty) && !(tile(tx, ty) === TILE.DOOR && buildingWall(floor, indoor, tx, ty))) continue;
       for (let v = 0; v < T; v++)
         for (let u = 0; u < T; u++) {
           const X = tx * T + u;
           const Y = ty * T + v;
-          if (label[Y * PW + X]) continue;
+          if (lab(X, Y)) continue;
           const out = (xx: number, yy: number) => {
             if (xx < 0 || yy < 0 || xx >= PW || yy >= PH) return true;
             const ntx = Math.floor(xx / T);
             const nty = Math.floor(yy / T);
-            return !buildingAt(ntx, nty) && !label[yy * PW + xx] && !(tile(ntx, nty) === TILE.DOOR);
+            return !buildingAt(ntx, nty) && !lab(xx, yy) && !(tile(ntx, nty) === TILE.DOOR);
           };
           if (out(X - 1, Y) || out(X + 1, Y) || out(X, Y - 1) || out(X, Y + 1)) buf.set(X, Y, C(OUT));
         }
@@ -1147,6 +1172,9 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
     const dark = C('#262c38');
     const sill = C('#9aa1a9');
     for (const d of facility.doors) {
+      const dx0 = Math.min(...d.tiles.map((p) => p.x)) * T;
+      const dy0 = Math.min(...d.tiles.map((p) => p.y)) * T;
+      if (!hit(dx0 - T, dy0 - T, (d.tiles.length + 2) * T, (d.tiles.length + 2) * T)) continue;
       const look = doorLook(facility, d);
       const footY = (look.ty + 1) * T + DROP - 3;
       for (let j = 0; j < look.h; j++)
@@ -1166,10 +1194,10 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
   s.g.drawImage(base, cx, cy);
 
   // Garden hedges (walls that do not belong to the building).
-  for (let ty = 0; ty < H; ty++)
-    for (let tx = 0; tx < W; tx++) {
+  for (let ty = TY0; ty < TY1; ty++)
+    for (let tx = TX0; tx < TX1; tx++) {
       const t = tile(tx, ty);
-      if (isWall(t) && !buildingAt(tx, ty)) paintHedge(s, tx, ty, walls.face(tx, ty));
+      if (isWall(t) && hit(tx * T, ty * T, T, T, T) && !buildingAt(tx, ty)) paintHedge(s, tx, ty, walls.face(tx, ty));
     }
 
   // A strip along the top of the back wall (the light strip of the standard panel, gold trim on

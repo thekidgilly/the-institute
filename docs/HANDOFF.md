@@ -101,6 +101,11 @@ Experimental Lab Equipment Set A adds 18 individually placeable props under Tech
 
 ## Checking work
 
+- Building repaints are partial (`front/partial.ts` → `FacilityScene.paintShell`). Anything new the
+  building painter draws must depend only on tiles within two of a pixel or on its own room's box,
+  or `shellDirty` must learn about it; `fv/audit/partial.mjs`-style checks compare a partial picture
+  with a whole `paintBuildingFront` pixel for pixel.
+
 - `npx vitest run` (all tests) and `npm run typecheck`. `apps/web/test/updates-native.test.ts` needs the real
   `@capacitor/filesystem` and `fflate` packages; it passes in CI.
 - Browser check: `cd apps/web && npx vite --mode standalone`, open `/?local` with

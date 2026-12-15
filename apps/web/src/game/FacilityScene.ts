@@ -28,7 +28,8 @@ import { useEditor } from '../store/editor';
 import { liveCamera, presetTime, useCamera } from '../store/camera';
 import { useStudio } from '../store/studio';
 import { FACE_H, proj as iso, ROOF_H, SPAN_PX, T, tileBounds, unproj as fromIso } from './front/front';
-import { doorLook, paintBuildingFront, paintBuildingRoof, type BuildingArt } from './front/building';
+import { doorLook, paintBuildingFront, paintBuildingRoof, TALL_EXTRA, type BuildingArt } from './front/building';
+import { shellDirty, snapShell, type ShellSnap } from './front/partial';
 import { refinePixels } from './front/refine32';
 import { guestCharacterId } from '../share/store';
 import { FLAT_TYPES, objectKey, paintFrontObject } from './front/furniture';
@@ -396,8 +397,12 @@ export class FacilityScene extends Phaser.Scene {
     for (let i = 0; i < fl.tiles.length; i++) h = (Math.imul(h, 31) + fl.tiles[i] * (i % 7 + 1)) | 0;
     const lights = f.objects.map((o) => objectLights(o).map((l) => `${l.x},${l.y},${l.radius}`).join(';')).filter(Boolean).join('|');
     const finish = (fl.finish ?? []).map((x, i) => (x ? `${i}=${x}` : '')).filter(Boolean).join(',');
-    const rooms = f.rooms.map((r) => `${r.code}/${r.name}/${r.lighting ? JSON.stringify(r.lighting) : ''}`).join('|');
-    return `${f.ground ?? ''}:${f.ambient ?? ''}:${f.groundsInit ?? 0}:${h}:${f.doors.map((d) => d.id + d.kind + d.tiles.map((t) => `${t.x},${t.y}`).join('.')).join('|')}:${lights}:${finish}:${rooms}`;
+    // Wall types, room boxes and windows show in the picture too (a restyle repaints).
+    const walls = (fl.walls ?? []).map((x, i) => (x ? `${i}=${x}` : '')).filter(Boolean).join(',');
+    for (let i = 0; i < fl.areas.length; i++) if (fl.areas[i]) h = (Math.imul(h, 31) + i + fl.areas[i].length * 7) | 0;
+    const rooms = f.rooms.map((r) => `${r.id}/${r.code}/${r.name}/${r.theme}/${r.wall ?? ''}/${r.outdoor ? 1 : 0}/${r.bounds.x},${r.bounds.y},${r.bounds.w},${r.bounds.h}/${r.lighting ? JSON.stringify(r.lighting) : ''}`).join('|');
+    const windows = (f.windows ?? []).map((w) => w.id + w.kind + w.tiles.map((t) => `${t.x},${t.y}`).join('.')).join('|');
+    return `${f.ground ?? ''}:${f.ambient ?? ''}:${f.groundsInit ?? 0}:${h}:${f.doors.map((d) => d.id + d.kind + d.tiles.map((t) => `${t.x},${t.y}`).join('.')).join('|')}:${lights}:${finish}:${rooms}:${walls}:${windows}:${f.hallways.length}`;
   }
 
   private clearObjects(): void {
@@ -599,7 +604,7 @@ export class FacilityScene extends Phaser.Scene {
    * sharpening looks only at its four neighbours (refine32), so a block cut with a one-pixel
    * margin joins its neighbours without a seam.
    */
-  private buildingBlocks(base: HTMLCanvasElement, cb: { x: number; y: number; w: number; h: number }, fresh: boolean): void {
+  private buildingBlocks(base: HTMLCanvasElement, cb: { x: number; y: number; w: number; h: number }, fresh: boolean, only?: { x: number; y: number; w: number; h: number }[]): void {
     if (fresh) {
       for (const v of this.blocks.values()) {
         v.img.destroy();
@@ -610,9 +615,7 @@ export class FacilityScene extends Phaser.Scene {
     const BP = 16 * T;
     const W = base.width;
     const H = base.height;
-    const got = W && H ? base.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, W, H).data : null;
-    const data = got && got.length >= W * H * 4 ? got : new Uint8ClampedArray(W * H * 4);
-    const u32 = new Uint32Array(data.buffer, data.byteOffset, W * H);
+    const ctx = base.getContext('2d', { willReadFrequently: true })!;
     const seen = new Set<string>();
     for (let by = Math.floor(cb.y / BP); by * BP < cb.y + H; by++)
       for (let bx = Math.floor(cb.x / BP); bx * BP < cb.x + W; bx++) {
@@ -626,25 +629,33 @@ export class FacilityScene extends Phaser.Scene {
         const hy0 = Math.max(0, y0 - 1);
         const hx1 = Math.min(W, x1 + 1);
         const hy1 = Math.min(H, y1 + 1);
+        const k = `${bx},${by}`;
+        // After a partial repaint, blocks away from the parts painted are as they were.
+        if (only && this.blocks.has(k) && !only.some((r) => r.x - cb.x < hx1 && r.x - cb.x + r.w > hx0 && r.y - cb.y < hy1 && r.y - cb.y + r.h > hy0)) {
+          const had = this.blocks.get(k)!;
+          if (had.sig.startsWith(`${cb.x + x0},${cb.y + y0},${x1 - x0}x${y1 - y0},${hx0 - x0},${hy0 - y0},${hx1 - x1},${hy1 - y1}:`)) {
+            seen.add(k);
+            continue;
+          }
+        }
+        const hw = hx1 - hx0;
+        const hh = hy1 - hy0;
+        const got = ctx.getImageData(hx0, hy0, hw, hh).data;
+        const part = got.length >= hw * hh * 4 ? got : new Uint8ClampedArray(hw * hh * 4);
+        const u32 = new Uint32Array(part.buffer, part.byteOffset, hw * hh);
         let h = 0x811c9dc5 | 0;
         let any = 0;
-        for (let y = hy0; y < hy1; y++)
-          for (let i = y * W + hx0, e = y * W + hx1; i < e; i++) {
-            const v = u32[i];
-            any |= v;
-            h = Math.imul(h ^ v, 16777619);
-          }
+        for (let i = 0; i < u32.length; i++) {
+          const v = u32[i];
+          any |= v;
+          h = Math.imul(h ^ v, 16777619);
+        }
         if (!any) continue; // nothing built here
-        const k = `${bx},${by}`;
         const sig = `${cb.x + x0},${cb.y + y0},${x1 - x0}x${y1 - y0},${hx0 - x0},${hy0 - y0},${hx1 - x1},${hy1 - y1}:${h}`;
         seen.add(k);
         const had = this.blocks.get(k);
         if (had?.sig === sig) continue;
         // Sharpen the block with its margin, then keep the block's own part.
-        const hw = hx1 - hx0;
-        const hh = hy1 - hy0;
-        const part = new Uint8ClampedArray(hw * hh * 4);
-        for (let y = 0; y < hh; y++) part.set(data.subarray(((hy0 + y) * W + hx0) * 4, ((hy0 + y) * W + hx1) * 4), y * hw * 4);
         const big = document.createElement('canvas');
         big.width = hw * 2;
         big.height = hh * 2;
@@ -668,6 +679,60 @@ export class FacilityScene extends Phaser.Scene {
         this.textures.remove(v.key);
         this.blocks.delete(k);
       }
+  }
+
+  /** The last whole building picture and what it was painted from (paintShell). */
+  private shell: { snap: ShellSnap; cb: { x: number; y: number; w: number; h: number }; base: HTMLCanvasElement; emissive: HTMLCanvasElement } | null = null;
+  private shellParts: { x: number; y: number; w: number; h: number }[] | null = null;
+  /** For tests: what the last repaint did ('full', or how many parts it painted). */
+  lastPaint = '';
+
+  /**
+   * The building picture for this edit: after a small edit only the parts it can change are
+   * painted again (shellDirty) and laid into the last picture; anything else paints it whole.
+   */
+  private paintShell(facility: Facility, floor: FacilityFloor, cb: { x: number; y: number; w: number; h: number }, open: boolean, roof: boolean, newWorld: boolean): BuildingArt {
+    const snap = snapShell(facility);
+    const prev = this.shell;
+    const dirty = !newWorld && !roof && open && prev ? shellDirty(prev.snap, snap, cb) : null;
+    if (!dirty || !prev) {
+      const b = paintBuildingFront(facility, floor, open ? cb : undefined, { roof });
+      this.shell = { snap, cb: { ...cb }, base: b.base, emissive: b.emissive };
+      this.lastPaint = 'full';
+      this.shellParts = null;
+      return b;
+    }
+    // The building box moved or grew: carry the old picture over into the new box.
+    const rebase = (c: HTMLCanvasElement) => {
+      if (prev.cb.x === cb.x && prev.cb.y === cb.y && c.width === cb.w && c.height === cb.h) return c;
+      const n = document.createElement('canvas');
+      n.width = cb.w;
+      n.height = cb.h;
+      n.getContext('2d')!.drawImage(c, prev.cb.x - cb.x, prev.cb.y - cb.y);
+      return n;
+    };
+    const base = rebase(prev.base);
+    const emissive = rebase(prev.emissive);
+    const gb = base.getContext('2d', { willReadFrequently: true })!;
+    const ge = emissive.getContext('2d')!;
+    // (A painted picture's context is still shifted to its world position: lay parts in plainly.)
+    gb.setTransform(1, 0, 0, 1, 0, 0);
+    ge.setTransform(1, 0, 0, 1, 0, 0);
+    for (const r of dirty) {
+      const part = paintBuildingFront(facility, floor, r, { roof: false });
+      const x = r.x - cb.x;
+      const y = r.y - cb.y;
+      gb.clearRect(x, y, r.w, r.h);
+      gb.drawImage(part.base, x, y);
+      ge.clearRect(x, y, r.w, r.h);
+      ge.drawImage(part.emissive, x, y);
+    }
+    this.shell = { snap, cb: { ...cb }, base, emissive };
+    this.lastPaint = `parts:${dirty.length}`;
+    this.shellParts = dirty;
+    const one = document.createElement('canvas');
+    one.width = one.height = 1;
+    return { base, emissive, roof: one, roofNight: one, roofGlow: one, rect: { x: 0, y: -TALL_EXTRA, w: floor.width * T, h: floor.height * T + TALL_EXTRA } };
   }
 
   private roofTimer?: Phaser.Time.TimerEvent;
@@ -796,7 +861,7 @@ export class FacilityScene extends Phaser.Scene {
     const cb = open ? contentBox(floor) : { x: 0, y: 0, w: floor.width * T, h: floor.height * T };
     // After an edit the far-view exterior is painted a moment later (refreshRoof): it only shows
     // zoomed far out, and leaving it out keeps the edit itself quick.
-    const b = paintBuildingFront(facility, floor, open ? cb : undefined, { roof: newWorld || !this.roof.length });
+    const b = this.paintShell(facility, floor, cb, open, newWorld || !this.roof.length, newWorld);
     const outdoorRooms = new Set(facility.rooms.filter((r) => r.outdoor).map((r) => r.id));
     this.outdoorAreas = new Set([...outdoorRooms, ...facility.hallways.filter((h) => h.outdoor).map((h) => h.id)]);
 
@@ -805,7 +870,7 @@ export class FacilityScene extends Phaser.Scene {
     if (newWorld) this.clearObjects();
     this.buildObjects(facility);
     // Floors and walls at 32 px per tile (shown at half size), in blocks: only changed ones are redone.
-    this.buildingBlocks(b.base, cb, newWorld);
+    this.buildingBlocks(b.base, cb, newWorld, this.shellParts ?? undefined);
     this.cutawayEm = this.add.image(cb.x, cb.y, this.addTexture(ASSET_KEYS.buildingEmissive, b.emissive)).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.9);
     this.staticLayer.push(this.cutawayEm);
     if (newWorld || !this.roof.length) this.setRoof(b, cb);
