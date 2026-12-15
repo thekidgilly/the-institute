@@ -2,6 +2,12 @@
 
 Newest entries at the top.
 
+## 2026-12-15 — Tapping open ground no longer lights the whole map
+
+- Open ground is stored as one outdoor "room" covering the map, so a tap on it flashed the blue
+  room glow over everything (and a double tap opened it). Taps there now count as outside any room,
+  and the room glow never draws for open ground.
+
 ## 2026-12-15 — Effects polished to the 32 px look
 
 - `game/fxPolish.ts`: each effect is redrawn at twice the detail the first time it is used (Scale2x

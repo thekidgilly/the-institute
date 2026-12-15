@@ -1959,7 +1959,9 @@ export class FacilityScene extends Phaser.Scene {
     }
     if (right) return;
     const area = areaAt(this.floor, tx, ty);
-    const room = st.world?.facility.rooms.find((r) => r.id === area);
+    // Open ground is stored as one big outdoor "room" covering the whole map: a tap there is a tap
+    // outside any room (no blue glow over the whole map).
+    const room = area === OPEN_GROUND ? undefined : st.world?.facility.rooms.find((r) => r.id === area);
     if (!room) {
       // Corridors and outside: show the signs, or put them away.
       if (sel?.kind === 'room') st.select(null);
@@ -2035,7 +2037,7 @@ export class FacilityScene extends Phaser.Scene {
     if (!g) return;
     g.clear();
     const gr = this.glowRoom;
-    const room = gr && this.facility?.rooms.find((r) => r.id === gr.id);
+    const room = gr && gr.id !== OPEN_GROUND ? this.facility?.rooms.find((r) => r.id === gr.id) : undefined;
     if (!gr || !room) return;
     const age = time - gr.t0;
     const ping = gr.mode === 'ping';
