@@ -5,7 +5,7 @@
  */
 import { DOOR_STYLES, FLOOR_FINISHES, WALL_STYLES, WINDOW_STYLES, type FacilityObject } from '@institute/shared';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { facilityCollection, GROUPS, searchCatalog, type CatalogItem } from '../../editor/catalog';
+import { facilityCollection, fxCatalog, GROUPS, searchCatalog, type CatalogItem } from '../../editor/catalog';
 import { lookPresets, type LookPreset } from '../../editor/looks';
 import { cellOf, characterPreview, drawIsoCharacterSheet } from '../../game/iso/isoCharacters';
 import { paintFrontObject } from '../../game/front/furniture';
@@ -257,13 +257,51 @@ const TOP: { id: string; icon: string }[] = [
   { id: 'Characters', icon: '☺' },
 ];
 
+/**
+ * Every piece in the list, all at once (no "Show more"): the tiles are cheap, and each one paints
+ * its picture only as it scrolls near the screen (LazyThumb), so long lists open instantly.
+ */
 function PieceGrid({ items, tile }: { items: CatalogItem[]; tile: (it: CatalogItem) => ReactNode }) {
-  const [limit, setLimit] = useState(48);
-  return <>
-    <div className="lib-grid">{items.slice(0, limit).map(tile)}</div>
-    {items.length > limit && <button className="btn menu-wide" onClick={() => setLimit(limit + 48)}>Show more ({items.length - limit})</button>}
-  </>;
+  return <div className="lib-grid">{items.map(tile)}</div>;
 }
+
+/** One shared watcher for every tile's picture (painted when within a screen of view). */
+let thumbWatch: IntersectionObserver | null = null;
+const thumbWake = new Map<Element, () => void>();
+function watchThumb(el: Element, wake: () => void): () => void {
+  if (typeof IntersectionObserver === 'undefined') {
+    wake();
+    return () => {};
+  }
+  thumbWatch ??= new IntersectionObserver(
+    (entries) => {
+      for (const e of entries)
+        if (e.isIntersecting) {
+          thumbWake.get(e.target)?.();
+          thumbWake.delete(e.target);
+          thumbWatch!.unobserve(e.target);
+        }
+    },
+    { rootMargin: '600px 0px' },
+  );
+  thumbWake.set(el, wake);
+  thumbWatch.observe(el);
+  return () => {
+    thumbWake.delete(el);
+    thumbWatch?.unobserve(el);
+  };
+}
+
+function LazyThumb({ it }: { it: CatalogItem }) {
+  const ref = useRef<HTMLImageElement>(null);
+  const [src, setSrc] = useState(() => thumbs.get(it.id) ?? '');
+  useEffect(() => {
+    if (src || !ref.current) return;
+    return watchThumb(ref.current, () => setSrc(thumbOf(it)));
+  }, [it, src]);
+  return <img ref={ref} src={src || BLANK} alt="" />;
+}
+const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
 
 const lookThumbs = new Map<string, string>();
 /** The character standing, facing you, cropped to the figure so every card is filled the same way. */
@@ -405,9 +443,11 @@ export function LibrarySection() {
   // Pieces removed from the library (Manage → ✕); they can be put back at the bottom.
   const [hidden, setHidden] = useState<string[]>(readHidden);
   const [manage, setManage] = useState(false);
-  const [all, setAll] = useState(facilityCollection);
+  // The packs' pieces and the special effects (the effects come in their own sheet, public/fx).
+  const collect = () => [...facilityCollection(), ...fxCatalog()];
+  const [all, setAll] = useState(collect);
   useEffect(() => {
-    const refresh = () => setAll(facilityCollection());
+    const refresh = () => setAll(collect());
     window.addEventListener("facility-art-ready", refresh);
     refresh();
     return () => window.removeEventListener("facility-art-ready", refresh);
@@ -456,7 +496,7 @@ export function LibrarySection() {
       title={manage ? `Remove ${it.name} from the library` : `${it.name} · ${it.w}×${it.h} tiles`}
     >
       {manage && <b className="lib-x" aria-hidden>✕</b>}
-      <img src={thumbOf(it)} alt="" />
+      <LazyThumb it={it} />
       <span>{it.name}</span>
     </button>
   );

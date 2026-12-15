@@ -45,6 +45,23 @@ EFFECTS = [
     ('telegraphs/aoe-circle-loop', 'Warning circle', 'Alerts'), ('telegraphs/lock-on-reticle', 'Lock-on reticle', 'Alerts'),
     ('telegraphs/danger-exclamation', 'Danger sign', 'Alerts'),
     ('explosions/firework-burst', 'Firework', 'Alerts'), ('explosions/big-explosion', 'Explosion', 'Alerts'),
+    # 2026-12-15: thirty more.
+    ('ambient/snowfall', 'Snowfall', 'Atmosphere'), ('ambient/underwater-caustics', 'Water caustics', 'Atmosphere'),
+    ('smoke/smoke-bomb', 'Smoke bomb', 'Smoke & steam'), ('nature/spore-burst', 'Spore burst', 'Smoke & steam'),
+    ('lightning/storm-field', 'Storm field', 'Tech & energy'), ('lightning/lightning-strike', 'Lightning strike', 'Tech & energy'),
+    ('lightning/chain-lightning', 'Chain lightning', 'Tech & energy'), ('lightning/static-burst', 'Static burst', 'Tech & energy'),
+    ('scifi/warp-jump', 'Warp jump', 'Tech & energy'), ('scifi/laser-beam', 'Laser beam', 'Tech & energy'),
+    ('explosions/lightning-explosion', 'Lightning blast', 'Tech & energy'),
+    ('arcane/time-stop', 'Time stop', 'Ritual & arcane'), ('arcane/arcane-rain', 'Arcane rain', 'Ritual & arcane'),
+    ('arcane/dispel', 'Dispel', 'Ritual & arcane'), ('holy/sanctuary', 'Sanctuary', 'Ritual & arcane'),
+    ('holy/resurrect', 'Resurrection', 'Ritual & arcane'), ('holy/holy-nova', 'Holy nova', 'Ritual & arcane'),
+    ('shadow/shadow-tendrils', 'Shadow tendrils', 'Shadow'), ('shadow/void-implosion', 'Void implosion', 'Shadow'),
+    ('shadow/doom-mark', 'Doom mark', 'Shadow'), ('shadow/grave-rise', 'Grave rise', 'Shadow'),
+    ('shadow/soul-harvest', 'Soul harvest', 'Shadow'),
+    ('telegraphs/aoe-circle-warn', 'Warning zone', 'Alerts'), ('telegraphs/ground-crack-warn', 'Ground crack', 'Alerts'),
+    ('ui/waypoint-beacon', 'Waypoint beacon', 'Alerts'), ('explosions/implosion', 'Implosion', 'Alerts'),
+    ('ice/frozen-ground', 'Frozen ground', 'Ice & water'), ('ice/freeze-encase', 'Freeze encase', 'Ice & water'),
+    ('water/whirlpool', 'Whirlpool', 'Ice & water'), ('water/water-geyser', 'Geyser', 'Ice & water'),
 ]
 
 frames_out = []  # (key, image)
@@ -70,7 +87,8 @@ for eid, name, group in EFFECTS:
     meta[slug] = {'name': name, 'group': group, 'loop': m['loop_mode'] == 'loop', 'size': m['source_size'], 'pivot': m['pivot'], 'frames': kept}
 
 # Shelf-pack.
-W = 1024
+# 2048 wide keeps the sheet under 4096 px tall (the texture limit of many phones).
+W = 2048
 pos = {}
 x = y = rowh = 0
 for key, im in sorted(frames_out, key=lambda t: -t[1].size[1]):

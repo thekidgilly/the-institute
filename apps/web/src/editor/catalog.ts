@@ -717,8 +717,12 @@ export function catalog(): CatalogItem[] {
   const lic = hasLicensed();
   // Licensed trees and cars need the atlas; without it their painted versions stand in.
   const grounds = GROUNDS_ITEMS.filter((i) => lic || !/^g:(tree|car:veh_)/.test(i.sprite ?? ''));
-  // Animated special effects (they start out playing all the time; tap one on the map to change when).
-  const fx: CatalogItem[] = Object.entries(fxEffects()).map(([id, e]) => ({
+  return [...PAINTED, ...grounds, ...(lic ? LICENSED.filter((i) => sprite(i.sprite!)).map((i) => fitFootprint(RENAME[i.id] ? { ...i, name: RENAME[i.id], category: 'Seating' } : i)) : []), ...fxCatalog()].map(recategorise).map(walkThrough);
+}
+
+/** Animated special effects (they start out playing all the time; tap one on the map to change when). */
+export function fxCatalog(): CatalogItem[] {
+  return Object.entries(fxEffects()).map(([id, e]) => ({
     id: `fx-${id}`,
     name: e.name,
     category: 'Special effects' as CatalogCategory,
@@ -728,7 +732,6 @@ export function catalog(): CatalogItem[] {
     tags: `effect animated animation ${e.group}`,
     group: e.group,
   }));
-  return [...PAINTED, ...grounds, ...(lic ? LICENSED.filter((i) => sprite(i.sprite!)).map((i) => fitFootprint(RENAME[i.id] ? { ...i, name: RENAME[i.id], category: 'Seating' } : i)) : []), ...fx].map(recategorise).map(walkThrough);
 }
 
 export function searchCatalog(items: CatalogItem[], q: string, category: CatalogCategory | 'All'): CatalogItem[] {

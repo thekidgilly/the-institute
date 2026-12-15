@@ -2,6 +2,23 @@
 
 Newest entries at the top.
 
+## 2026-12-15 — 30 more special effects; the Effects tab works; no "Show more"
+
+- 30 effects added from PVFX Foundry (CC0), chosen for the facility: storm field, lightning strike,
+  chain lightning, static burst, warp jump, laser beam, lightning blast; time stop, arcane rain,
+  dispel, sanctuary, resurrection, holy nova; shadow tendrils, void implosion, doom mark, grave
+  rise, soul harvest; warning zone, ground crack, waypoint beacon, implosion; frozen ground, freeze
+  encase, whirlpool, geyser (new group Ice & water); snowfall, water caustics; smoke bomb, spore
+  burst. 88 in all. The sheet is now 2048 wide (2048x2055) to stay under phones' 4096 px limit.
+- The Library's Effects tab was empty (the Library listed only the packs' collection): the effects
+  are in it now, and `loadFx` tells the Library when they arrive.
+- Library grids show every piece (no "Show more"); each tile paints its picture as it nears the
+  screen (`LazyThumb`).
+- An effect's still (Library, dock) is its fullest frame, not its largest.
+- Placing and triggering is the existing flow: tap in the Library → on the map with the glow →
+  drag → Settings: Always / Every… / At night / During events / During experiments / Only when I
+  play it, speed, and Play now.
+
 ## 2026-12-15 — Proctor: the experiment assistant replaces the Experiments tab
 
 - The footer's Experiments tab is now **Proctor** (`app/sections/ProctorSection.tsx`, `proctor/`).
