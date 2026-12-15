@@ -2,6 +2,16 @@
 
 Newest entries at the top.
 
+## 2026-12-15 — Effects polished to the 32 px look
+
+- `game/fxPolish.ts`: each effect is redrawn at twice the detail the first time it is used (Scale2x
+  edges) and shown at half size, like the furniture. Glowing effects get a hot white core, a gloss
+  line along their top edges and a soft bloom; solid ones (ice, smoke, shadow, water) get a
+  selective outline in a deep shade of their own colour, a top highlight and a bottom shade.
+- The map plays each effect from its own polished texture (`FacilityScene.fxSprite`); Library and
+  dock pictures polish just their fullest frame. Effects that aren't used cost nothing, so phone
+  memory stays as it was (the 2x sheet for all 88 would have been four times the size).
+
 ## 2026-12-15 — 30 more special effects; the Effects tab works; no "Show more"
 
 - 30 effects added from PVFX Foundry (CC0), chosen for the facility: storm field, lightning strike,

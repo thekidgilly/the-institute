@@ -22,7 +22,8 @@ import { CINEMATIC_KEY, CinematicPipeline } from './CinematicPipeline';
 import { PERSPECTIVE_KEY, PerspectivePipeline } from './PerspectivePipeline';
 import { mountedCameraPresets, buildPresets, clamp, evalPreset, lerpPose, SPAN_MAX, SPAN_MIN, trackPose, type CameraPreset, type CamPose } from './camera/shots';
 import { CURSOR, MapEditor } from './MapEditor';
-import { fxEffect, fxEffects, fxFootprint, fxGlows, fxImage } from './fx';
+import { fxEffect, fxFootprint, fxGlows, fxImage } from './fx';
+import { polishedFx } from './fxPolish';
 import { groundFx } from './front/groundsArt';
 import { useEditor } from '../store/editor';
 import { liveCamera, presetTime, useCamera } from '../store/camera';
@@ -432,11 +433,10 @@ export class FacilityScene extends Phaser.Scene {
         const e = fxEffect(id);
         if (e) {
           const c = iso(o.x + o.w / 2, o.y + o.h / 2);
-          const sp = this.add.sprite(c.x, c.y, 'fx-atlas', `${id}#0`).setOrigin(e.pivot[0] / e.size[0], e.pivot[1] / e.size[1]).setDepth(10 + (o.y + o.h) * T - 0.4).setVisible(false);
+          const sp = this.fxSprite(id, c.x, c.y).setDepth(10 + (o.y + o.h) * T - 0.4).setVisible(false);
           // A bigger footprint plays the effect bigger (a roaring fire, a wide mist).
           const fp = fxFootprint(e);
-          sp.setScale(Math.max(1, Math.min(4, Math.min(o.w / fp.w, o.h / fp.h))));
-          if (fxGlows(e)) sp.setBlendMode(Phaser.BlendModes.ADD);
+          sp.setScale(0.5 * Math.max(1, Math.min(4, Math.min(o.w / fp.w, o.h / fp.h))));
           this.fxViews.get(o.id)?.sprite.destroy();
           this.fxViews.set(o.id, { sprite: sp, next: 0, stopAt: 0, playAt: 0 });
           this.objViews.set(o.id, { sig, imgs: [sp] });
@@ -492,8 +492,7 @@ export class FacilityScene extends Phaser.Scene {
           const e = fxEffect(g.effect);
           if (!e) return;
           const c = iso(o.x + o.w / 2 + g.dx, o.y + o.h / 2 + g.dy);
-          const sp = this.add.sprite(c.x, c.y, 'fx-atlas', `${g.effect}#0`).setOrigin(e.pivot[0] / e.size[0], e.pivot[1] / e.size[1]).setScale(g.scale).setDepth(10 + (o.y + o.h) * T - 0.3 + i * 0.01).setVisible(false);
-          if (fxGlows(e)) sp.setBlendMode(Phaser.BlendModes.ADD);
+          const sp = this.fxSprite(g.effect, c.x, c.y).setScale(0.5 * g.scale).setDepth(10 + (o.y + o.h) * T - 0.3 + i * 0.01).setVisible(false);
           const key = `${o.id}~fx${i}`;
           this.fxViews.get(key)?.sprite.destroy();
           this.fxViews.set(key, { sprite: sp, next: 0, stopAt: 0, playAt: 0, obj: o.id, effect: g.effect });
@@ -510,17 +509,27 @@ export class FacilityScene extends Phaser.Scene {
       }
   }
 
-  /** The effects atlas as a Phaser texture, with one animation per effect. */
+  /** The effects can be drawn (their sheet has loaded). */
   private ensureFx(): boolean {
-    if (this.textures.exists('fx-atlas')) return true;
-    const im = fxImage();
-    if (!im) return false;
-    const tex = this.textures.addImage('fx-atlas', im)!;
-    for (const [id, e] of Object.entries(fxEffects())) {
-      e.frames.forEach((f, i) => tex.add(`${id}#${i}`, 0, f.x, f.y, f.w, f.h)!.setTrim(e.size[0], e.size[1], f.ox, f.oy, f.w, f.h));
-      if (!this.anims.exists(`fx-${id}`)) this.anims.create({ key: `fx-${id}`, frames: e.frames.map((f, i) => ({ key: 'fx-atlas', frame: `${id}#${i}`, duration: f.ms })), frameRate: 1000, repeat: e.loop ? -1 : 0 });
+    return !!fxImage();
+  }
+
+  /**
+   * An effect's sprite, polished to the 32 px detail of the furniture (fxPolish.ts) the first time
+   * the effect is used: its own texture and animation, at twice the pixels, shown at half size.
+   */
+  private fxSprite(id: string, x: number, y: number): Phaser.GameObjects.Sprite {
+    const key = `fxp:${id}`;
+    const p = polishedFx(id)!;
+    if (!this.textures.exists(key)) {
+      const tex = this.textures.addCanvas(key, p.canvas)!;
+      p.frames.forEach((f, i) => tex.add(String(i), 0, f.x, f.y, f.w, f.h)!.setTrim(p.size[0], p.size[1], f.ox, f.oy, f.w, f.h));
+      const e = fxEffect(id)!;
+      if (!this.anims.exists(`fxp-${id}`)) this.anims.create({ key: `fxp-${id}`, frames: p.frames.map((f, i) => ({ key, frame: String(i), duration: f.ms })), frameRate: 1000, repeat: e.loop ? -1 : 0 });
     }
-    return true;
+    const sp = this.add.sprite(x, y, key, '0').setOrigin(p.pivot[0] / p.size[0], p.pivot[1] / p.size[1]);
+    if (fxGlows(fxEffect(id)!)) sp.setBlendMode(Phaser.BlendModes.ADD);
+    return sp;
   }
 
   /** Play the special effect now (its settings' Play button). */
@@ -571,17 +580,17 @@ export class FacilityScene extends Phaser.Scene {
         v.next = time + every;
         v.playAt = 0;
         v.stopAt = time + (e.loop ? Math.max(clip, 3000) : clip + 50);
-        sp.setVisible(true).play(`fx-${eid}`, false);
+        sp.setVisible(true).play(`fxp-${eid}`, false);
       }
       if (on) {
         if (e.loop) {
-          if (!sp.anims.isPlaying) sp.setVisible(true).play(`fx-${eid}`, true);
+          if (!sp.anims.isPlaying) sp.setVisible(true).play(`fxp-${eid}`, true);
           v.stopAt = Infinity;
         } else if (time >= v.next) {
           // One-shot effects repeat with a short pause between.
           v.next = time + clip + 1800;
           v.stopAt = time + clip + 50;
-          sp.setVisible(true).play(`fx-${eid}`, false);
+          sp.setVisible(true).play(`fxp-${eid}`, false);
         }
       } else if (v.stopAt === Infinity) v.stopAt = time;
       if (time >= v.stopAt && sp.visible) {

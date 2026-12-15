@@ -7,7 +7,8 @@
  * the screen over whatever stands behind them. The scene places the image at
  * (o.x * T - ox, o.y * T - oy) and sorts it by its footprint's bottom edge.
  */
-import { fxEffect, fxStill } from '../fx';
+import { fxEffect } from '../fx';
+import { polishedStill } from '../fxPolish';
 import { paintGroundPiece } from './groundsArt';
 import { artDensity, hasLicensed, sprite } from '../licensed';
 const OUT_DARK = '#11111a';
@@ -1357,8 +1358,10 @@ export function paintFrontObject(o: FacilityObject): ObjectArt {
   if (o.type === 'fx') {
     // The effect's busiest frame, its pivot on the middle of the footprint (the map animates it).
     const e = fxEffect((o.sprite ?? '').slice(3));
-    const still = e && fxStill((o.sprite ?? '').slice(3));
-    const art: ObjectArt = still && e ? { base: still, emissive: null, ox: e.pivot[0] - (o.w * 16) / 2, oy: e.pivot[1] - (o.h * 16) / 2, scale: 1 } : fallback(o);
+    // Polished at 32 px detail (fxPolish.ts): twice the pixels and a margin, shown at half size.
+    const still = e && polishedStill((o.sprite ?? '').slice(3));
+    const pad = still && e ? (still.width - e.size[0] * 2) / 2 : 0;
+    const art: ObjectArt = still && e ? { base: still, emissive: null, ox: e.pivot[0] * 2 + pad - o.w * 16, oy: e.pivot[1] * 2 + pad - o.h * 16, scale: 0.5 } : fallback(o);
     cache.set(key, art);
     return art;
   }
