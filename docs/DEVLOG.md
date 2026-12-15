@@ -2,6 +2,12 @@
 
 Newest entries at the top.
 
+## 2026-12-14 — Goat communication experiment
+
+The pack adds one live goat and 19 props at 32 art pixels per tile. The private importer appends a shelf to the collection atlas. Select Experiment goat in Packs to create a character, then tap the character to configure its model. The leash anchor travels with an editor move. Autonomous movement stays within two tiles on each axis.
+
+The experiment camera uses the door editor’s wall hit testing. Drag it to an exposed wall face to mount it and aim its surveillance preset. Drag it onto the floor to detach it.
+
 ## 2026-12-14 — Windows like doors; characters drop in; editing audit fixes
 
 - Library: Doors and Windows are separate tabs; all 25 doors in one list (no wall-type groups).

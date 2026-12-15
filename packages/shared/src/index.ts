@@ -18,3 +18,4 @@ export * from './archive';
 export * from './facility/edit';
 export * from './facility/extras';
 export * from './facility/blank';
+export * from './facility/mounted-camera';

@@ -695,6 +695,7 @@ export class Simulation {
     kind: ActivityKind,
     o: { roomId?: string; targetCharacterId?: string; durationMin?: number; source: CharacterActivity['source']; priority?: number; tile?: Vec2 },
   ): CharacterActivity | string {
+    if (c.leashAnchor && !o.tile && !o.targetCharacterId && !['idle','converse','socialize'].includes(kind)) kind = 'wander';
     const spec = ACTIVITIES[kind];
     const here = areaAt(this.grid.floor, rt.tile.x, rt.tile.y);
     let goal: Vec2 | null = null;
@@ -729,7 +730,7 @@ export class Simulation {
         const spot = this.findSpot(room, kind, rt);
         const tile = spot ? spot.tile : this.freeTileInRoom(room, rt);
         if (!tile) continue;
-        const path = tile.x === rt.tile.x && tile.y === rt.tile.y ? [] : this.grid.findPath(rt.tile, tile, { clearance: c.clearance });
+        const path = tile.x === rt.tile.x && tile.y === rt.tile.y ? [] : this.grid.findPath(rt.tile, tile, { clearance: c.clearance, leash: c.leashAnchor });
         if (!path) continue;
         const preferred = (kind === 'sleep' && room.id === c.residenceRoomId) || ((kind === 'work' || kind === 'experiment') && room.id === c.workRoomId);
         const len = path.length - (preferred ? 1000 : 0) + this.rng.next() * 6 + this.openAirBias(c, room, kind);
@@ -750,7 +751,7 @@ export class Simulation {
       }
     }
 
-    const path = goal.x === rt.tile.x && goal.y === rt.tile.y ? [] : this.grid.findPath(rt.tile, goal, { clearance: c.clearance });
+    const path = goal.x === rt.tile.x && goal.y === rt.tile.y ? [] : this.grid.findPath(rt.tile, goal, { clearance: c.clearance, leash: c.leashAnchor });
     if (!path) return `No authorised route to ${areaName(this.world.facility, roomId)}`;
 
     // Commit: end the previous activity, reserve the spot, set the path.
@@ -884,6 +885,15 @@ export class Simulation {
   }
 
   private randomWanderTile(c: Character, rt: Runtime, patrol: boolean): Vec2 | null {
+    if (c.leashAnchor) {
+      for (let attempt = 0; attempt < 32; attempt++) {
+        const x = c.leashAnchor.x + this.rng.int(-2, 2);
+        const y = c.leashAnchor.y + this.rng.int(-2, 2);
+        if ((x !== rt.tile.x || y !== rt.tile.y) && this.isFreeStandTile(x,y,c.id) &&
+            this.grid.findPath(rt.tile,{x,y},{clearance:c.clearance, leash:c.leashAnchor})) return {x,y};
+      }
+      return null;
+    }
     const halls = this.world.facility.hallways;
     for (let attempt = 0; attempt < 30; attempt++) {
       let tile: Vec2 | null = null;
@@ -913,7 +923,7 @@ export class Simulation {
       if (a.phase !== 'perform') this.arrive(c, rt);
       return;
     }
-    const path = this.grid.findPath(rt.tile, goal, { clearance: c.clearance });
+    const path = this.grid.findPath(rt.tile, goal, { clearance: c.clearance, leash: c.leashAnchor });
     if (!path) return this.completeActivity(c, rt);
     a.phase = 'travel';
     a.targetTile = goal;
@@ -1024,6 +1034,10 @@ export class Simulation {
         return;
       }
       const cand = rt.path[0];
+      if (c.leashAnchor && Math.max(Math.abs(cand.x-c.leashAnchor.x),Math.abs(cand.y-c.leashAnchor.y)) > 2) {
+        this.clearMovement(rt);
+        return;
+      }
       if (!this.grid.passable(cand.x, cand.y, c.clearance)) {
         return this.repath(c, rt, false);
       }
@@ -1106,7 +1120,7 @@ export class Simulation {
     }
     const blocked = new Set<number>();
     if (avoidPeople) for (const [i, id] of this.occupancy) if (id !== c.id) blocked.add(i);
-    const path = this.grid.findPath(rt.tile, rt.goal, { clearance: c.clearance, blocked });
+    const path = this.grid.findPath(rt.tile, rt.goal, { clearance: c.clearance, blocked, leash: c.leashAnchor });
     if (path) rt.path = path;
     else if (!avoidPeople) {
       rt.path = [];
@@ -1799,7 +1813,7 @@ function pickRel(r: CharacterRelationship): RelationshipValues {
 
 export function appearanceKey(c: Character): string {
   const a = c.appearance;
-  return [a.skinTone, a.hairStyle, a.hairColor, a.face, a.facialHair, a.clothing, a.clothingColor, a.accentColor, a.accessories.join('+'), a.build, a.frame, a.shirtColor, a.pantsColor, a.shoes, a.spriteUrl ? hashString(a.spriteUrl) : '', a.look ?? '', c.kind].join('|');
+  return [c.species ?? 'human', a.skinTone, a.hairStyle, a.hairColor, a.face, a.facialHair, a.clothing, a.clothingColor, a.accentColor, a.accessories.join('+'), a.build, a.frame, a.shirtColor, a.pantsColor, a.shoes, a.spriteUrl ? hashString(a.spriteUrl) : '', a.look ?? '', c.kind].join('|');
 }
 
 function activityLabel(sim: Simulation, kind: ActivityKind, roomId?: string, targetId?: string): string {

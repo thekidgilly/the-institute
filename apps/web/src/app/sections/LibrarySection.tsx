@@ -429,6 +429,15 @@ export function LibrarySection() {
   const tabs = replacing ? TOP.filter((t) => GROUPS.some((g) => g.id === t.id)) : TOP;
   const choose = (it: CatalogItem) => {
     const ed = getScene()?.mapEditor;
+    if (it.sprite === 'ak_goat_experiment_goat') {
+      closeLibrary();
+      void ed?.dropCharacter({
+        species: 'goat', firstName: 'Experiment', lastName: 'Goat', occupation: 'Goat communication subject',
+        background: 'A curious tethered goat. Communicate with bleats, pauses, gaze and body language. Respond consistently to learned cues.',
+        ai: { providerId:'local', modelId:'', customInstructions:'Respond as a goat using observable signals.', memoryDepth:8, responseStyle:'conversational', decisionFrequency:'normal' }
+      }, 'Experiment goat');
+      return;
+    }
     if (replacing && selectedId) {
       void ed?.replaceSelected(it);
       closeLibrary();

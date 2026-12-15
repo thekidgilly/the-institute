@@ -1,3 +1,4 @@
+import { CAMERA_SPRITE, CAMERA_FACES } from '@institute/shared';
 /**
  * Camera shots for the cinematic camera (and later Institute Studios and the surveillance wall).
  *
@@ -509,8 +510,16 @@ function detailPresets(facility: Facility): CameraPreset[] {
 }
 
 /** Every built-in preset: B-roll, detail close-ups and at least eight positions per room. */
+export function mountedCameraPresets(facility: Facility): CameraPreset[] {
+  return facility.objects.filter(o => o.sprite === CAMERA_SPRITE && o.variant && CAMERA_FACES[o.variant]).map(o => {
+    const [dx,dy] = CAMERA_FACES[o.variant!];
+    const pose = {x:o.x+.5+3*dx,y:o.y+.5+3*dy,span:8,pitch:.52,roll:headingRoll(dx,dy)};
+    return {id:`mounted-${o.id}`,name:o.label ?? 'Security camera',group:'room',kind:'security',roomId:o.roomId,cctv:true,end:'hold',keys:still(pose)};
+  });
+}
+
 export function buildPresets(facility: Facility, site: SitePlan, grid: { w: number; h: number }): CameraPreset[] {
-  return [...brollPresets(facility, site, grid), ...detailPresets(facility), ...facility.rooms.flatMap((r) => roomPresets(r, facility))];
+  return [...mountedCameraPresets(facility), ...brollPresets(facility, site, grid), ...detailPresets(facility), ...facility.rooms.flatMap((r) => roomPresets(r, facility))];
 }
 
 // ------------------------------------------------------------------ character shots

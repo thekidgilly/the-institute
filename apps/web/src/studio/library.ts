@@ -42,7 +42,7 @@ export interface SessionData {
   /** ms since the session started, and the frame published at that moment. */
   frames: { t: number; f: RenderFrame }[];
   /** Everyone who appears, as they looked then (sprites and names). */
-  cast: Pick<Character, 'id' | 'firstName' | 'lastName' | 'title' | 'kind' | 'subjectNumber' | 'appearance'>[];
+  cast: Pick<Character, 'id' | 'firstName' | 'lastName' | 'title' | 'kind' | 'subjectNumber' | 'appearance' | 'species' | 'leashAnchor'>[];
   incidents: Incident[];
 }
 export type SessionMeta = Omit<SessionData, 'frames' | 'cast' | 'incidents'> & { frameCount: number; incidentCount: number };

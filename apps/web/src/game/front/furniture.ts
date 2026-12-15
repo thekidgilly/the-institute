@@ -1174,6 +1174,7 @@ const cache = new Map<string, ObjectArt>();
 
 /** Texture key for a piece: pieces that look the same share one. */
 export function objectKey(o: FacilityObject): string {
+  if (o.sprite === 'ak_goat_security_camera' && o.variant) return `wall-camera-${o.variant}`;
   if (o.type === 'fx') return `front-fx-${o.sprite}-${o.w}x${o.h}`;
   if (o.type === 'grounds') return `front-g-${o.sprite}-${o.w}x${o.h}`;
   const seed = Math.round(o.x * 31 + o.y * 17);
@@ -1327,6 +1328,32 @@ export function paintFrontObject(o: FacilityObject): ObjectArt {
   const key = objectKey(o);
   const hit = cache.get(key);
   if (hit) return hit;
+  if (o.sprite === 'ak_goat_security_camera' && o.variant) {
+    const src = sprite(o.sprite);
+    if (src) {
+      const base = document.createElement('canvas');
+      base.width=32; base.height=32;
+      const g=base.getContext('2d')!;
+      g.imageSmoothingEnabled=false;
+      const face=o.variant;
+      if (face===3 || face===4) {
+        if (face===3) { g.translate(32,0); g.scale(-1,1); }
+        g.drawImage(src,2,2,28,28);
+      } else {
+        // Looking along the barrel: the wall plate is behind the housing on the back wall.
+        const top=face===1?3:9;
+        g.fillStyle='#11111a'; g.fillRect(10,face===1?1:22,12,8); g.fillRect(6,top,20,18);
+        g.fillStyle='#555d69'; g.fillRect(8,top+2,16,14);
+        g.fillStyle='#89929c'; g.fillRect(8,top+2,16,3);
+        g.fillStyle='#222934'; g.fillRect(10,top+7,12,8);
+        if(face===1){g.fillStyle='#458c99';g.fillRect(13,top+8,6,6);g.fillStyle='#b4efef';g.fillRect(14,top+8,2,2);}
+        else {g.fillStyle='#6c7480';g.fillRect(12,top+8,8,2);}
+      }
+      const art={base,emissive:null,ox:0,oy:face===2?0:8,scale:.5};
+      cache.set(key,art);
+      return art;
+    }
+  }
   if (o.type === 'fx') {
     // The effect's busiest frame, its pivot on the middle of the footprint (the map animates it).
     const e = fxEffect((o.sprite ?? '').slice(3));
