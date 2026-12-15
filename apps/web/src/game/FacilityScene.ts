@@ -28,7 +28,7 @@ import { groundFx } from './front/groundsArt';
 import { useEditor } from '../store/editor';
 import { liveCamera, presetTime, useCamera } from '../store/camera';
 import { useStudio } from '../store/studio';
-import { FACE_H, proj as iso, ROOF_H, SPAN_PX, T, tileBounds, unproj as fromIso } from './front/front';
+import { FACE_DROP, FACE_H, proj as iso, ROOF_H, SPAN_PX, T, tileBounds, unproj as fromIso } from './front/front';
 import { doorLook, paintBuildingFront, paintBuildingRoof, TALL_EXTRA, type BuildingArt } from './front/building';
 import { shellDirty, snapShell, type ShellSnap } from './front/partial';
 import { refinePixels } from './front/refine32';
@@ -772,6 +772,37 @@ export class FacilityScene extends Phaser.Scene {
     });
   }
 
+  /**
+   * How far (world px) a character standing on each tile is drawn lower so its feet are on the
+   * floor and not on a wall. A wall's face hangs FACE_DROP px down over the tile in front of
+   * (below) it, past the middle of the tile where feet are drawn: on those tiles the feet go just
+   * below the face's bottom edge. Rebuilt with the walls.
+   */
+  private faceLift = new Uint8Array(0);
+  private buildFaceLift(floor: FacilityFloor): void {
+    const W = floor.width;
+    const lift = new Uint8Array(W * floor.height);
+    const shift = Math.max(0, FACE_DROP + 2 - T / 2);
+    for (let y = 1; y < floor.height; y++)
+      for (let x = 0; x < W; x++) {
+        const above = floor.tiles[(y - 1) * W + x];
+        if (above === TILE.WALL || above === TILE.GLASS || above === TILE.DOOR) lift[y * W + x] = shift;
+      }
+    this.faceLift = lift;
+  }
+  /** The lift at a character's (centre-based, fractional) tile position, blended between rows. */
+  private liftAt(tx: number, ty: number): number {
+    const fl = this.floor;
+    if (!fl || this.faceLift.length !== fl.width * fl.height) return 0;
+    const x = Math.floor(tx);
+    if (x < 0 || x >= fl.width) return 0;
+    const yy = ty - 0.5;
+    const a = Math.floor(yy);
+    const f = yy - a;
+    const at = (y: number) => (y < 0 || y >= fl.height ? 0 : this.faceLift[y * fl.width + x]);
+    return at(a) * (1 - f) + at(a + 1) * f;
+  }
+
   private buildStatic(facility: Facility, fresh = true): void {
     for (const o of this.staticLayer) o.destroy();
     this.staticLayer = [];
@@ -791,6 +822,7 @@ export class FacilityScene extends Phaser.Scene {
     this.facility = facility;
     const floor = facility.floors[0];
     this.floor = floor;
+    this.buildFaceLift(floor);
     this.presets = new Map(buildPresets(facility, siteOf(facility), { w: floor.width, h: floor.height }).map((p) => [p.id, p]));
 
     // The campus around the building (cut into chunks: GPU textures have size limits), and its
@@ -1377,7 +1409,9 @@ export class FacilityScene extends Phaser.Scene {
     const zoom = this.cameras.main.zoom;
     for (const v of this.chars.values()) {
       v.tile = { x: v.from.x + (v.to.x - v.from.x) * alpha, y: v.from.y + (v.to.y - v.from.y) * alpha };
-      const p = iso(v.tile.x, v.tile.y);
+      const p0 = iso(v.tile.x, v.tile.y);
+      // Feet on the floor, never on the face of the wall behind (see buildFaceLift).
+      const p = { x: p0.x, y: p0.y + this.liftAt(v.tile.x, v.tile.y) };
       const row = FACINGS.indexOf(v.frame.facing);
       const f = v.frame;
       const moving = f.moving && f.autonomy !== 'frozen' && !this.lastFrame?.paused;
@@ -1393,7 +1427,7 @@ export class FacilityScene extends Phaser.Scene {
       const col = moving ? WALK[Math.floor((time + phase) / 110) % WALK.length] : asleep ? POSE.lie : seated ? POSE.sit : IDLE[Math.floor((time + phase) / 280) % IDLE.length];
       // Seated and sleeping people sit on the chair or bed they face.
       const reach = onBed ? 0.85 : seated ? 0.3 : 0;
-      const pp = reach ? iso(v.tile.x + dir[0] * reach, v.tile.y + dir[1] * reach) : p;
+      const pp = reach ? (() => { const q = iso(v.tile.x + dir[0] * reach, v.tile.y + dir[1] * reach); return { x: q.x, y: q.y + this.liftAt(v.tile.x + dir[0] * reach, v.tile.y + dir[1] * reach) }; })() : p;
       const x = Math.round(pp.x);
       const y = Math.round(pp.y) - (onBed ? 6 : 0);
       const depth = 10 + pp.y + (reach ? 4 : 0);

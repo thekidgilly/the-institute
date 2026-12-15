@@ -2,6 +2,16 @@
 
 Newest entries at the top.
 
+## 2026-12-15 — Characters no longer stand on walls
+
+- A wall's face hangs FACE_DROP (13) px down over the tile in front of it, past the middle of the
+  tile where feet are drawn, so anyone on a room's top floor row (or just south of any wall,
+  window or door) looked like they stood on the wall. Those tiles now draw characters 7 px lower,
+  feet just below the face, blended as they walk (`FacilityScene.buildFaceLift` / `liftAt`).
+  Navigation is unchanged (one-tile hallways and doorways still work).
+- Checked with a character on every side of a room (inside and out, corners) and of free-standing
+  horizontal, vertical and L-shaped walls: only the tiles south of a wall were wrong, and are fixed.
+
 ## 2026-12-15 — Edit toolbar: short handle, scrolls on short screens, no banner
 
 - The edit toolbar's tall thin strip is now a short rounded handle on its top-left corner: just an
