@@ -4,7 +4,7 @@
  */
 import { getScene } from '../game/PhaserGame';
 import { fxEffect } from '../game/fx';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { DOOR_STYLES, WINDOW_STYLES, type FacilityObject, type FxSettings } from '@institute/shared';
 import { doorSwatch } from '../game/front/doors';
 import { windowSwatch } from '../game/front/windows';
@@ -233,8 +233,6 @@ export function PlaceBar() {
   const doorKind = useEditor((s) => s.doorKind);
   const windowKind = useEditor((s) => s.windowKind);
   const finishMode = useEditor((s) => s.finishMode);
-  const ringWidth = useEditor((s) => s.ringWidth);
-  const setFinishMode = useEditor((s) => s.setFinishMode);
   if (tool === 'select') return null;
   const what = roomTpl
     ? roomTpl.wall !== undefined
@@ -261,30 +259,21 @@ export function PlaceBar() {
           : tool === 'erase'
             ? 'Eraser · tap or drag over walls and floors'
             : 'Remove wall · drag over walls';
-  // Drawing tools stay ready for the next stroke or room: Undo, and Done to finish.
-  const painting = tool === 'wall' || tool === 'floor' || tool === 'finish' || tool === 'erase' || !!roomTpl;
+  // No banner: a small note at the top of the map says what is in hand and how to use it, then
+  // fades; warnings show the same way. Done, Undo and the floor modes are on the edit toolbar.
+  return <PlaceHint text={what} warn={hint} />;
+}
+
+function PlaceHint({ text, warn }: { text: string; warn: string }) {
+  const [shown, setShown] = useState(true);
+  useEffect(() => {
+    setShown(true);
+    const t = setTimeout(() => setShown(false), warn ? 4200 : 3200);
+    return () => clearTimeout(t);
+  }, [text, warn]);
   return (
-    <div className="place-bar">
-      <span className="grow">
-        {what}
-        {hint && <b className="warn"> · {hint}</b>}
-      </span>
-      {finish && (
-        <span className="seg place-seg" role="group" aria-label="How to lay the floor">
-          <button className={finishMode === 'drag' ? 'on' : ''} onClick={() => setFinishMode('drag')}>
-            Drag
-          </button>
-          {[1, 2, 3].map((w) => (
-            <button key={w} className={finishMode === 'around' && ringWidth === w ? 'on' : ''} title={`Hallway ${w} tile${w === 1 ? '' : 's'} wide round a room`} onClick={() => setFinishMode('around', w)}>
-              {w === 1 ? 'Around ×1' : `×${w}`}
-            </button>
-          ))}
-        </span>
-      )}
-      {/* Undo is on the edit toolbar (top right of the map). */}
-      <button className="btn" onClick={() => useEditor.getState().cancel()}>
-        {painting ? 'Done' : 'Cancel'}
-      </button>
+    <div className={`place-hint ${shown ? '' : 'gone'} ${warn ? 'warn' : ''}`} role="status" aria-live="polite">
+      {warn || text}
     </div>
   );
 }

@@ -1,7 +1,9 @@
 /**
- * The floating edit toolbar: a thin strip snapped to the top-right edge of the map while the map is
- * being edited (the map editor unlocked). Pull it out (tap the tab, or drag it left) for the tools;
- * push it back (or tap) to tuck it away to a slim tab.
+ * The floating edit toolbar on the right edge of the map while the map is being edited. A short
+ * handle sits on its top-left corner: tap it (or pull it left) for the tools, tap it (or push it
+ * right) to tuck them away. The tools column never runs past the bottom of the map: it scrolls
+ * (with a fade showing there is more), and on short screens (a phone on its side) the buttons sit
+ * two to a row.
  *
  *   Eraser  tap or drag over walls to open them, or over laid floor to take it up
  *   Fill    with a floor picked in the Library, a tap on a room lays it over the whole room
@@ -101,7 +103,15 @@ const UndoIcon = () => svg(<><path d="M9 7L4.5 11.5 9 16" /><path d="M5 11.5h9a5
 const DuplicateIcon = () => svg(<><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2" /></>);
 const FlipIcon = () => svg(<><path d="M12 3v18" strokeDasharray="2 2.2" /><path d="M9 7L3.5 17H9z" /><path d="M15 7l5.5 10H15z" fill="currentColor" fillOpacity="0.25" /></>);
 const DeleteIcon = () => svg(<><path d="M4.5 7h15" /><path d="M9.5 7V4.8h5V7" /><path d="M6.5 7l1 12.2h9l1-12.2" /><path d="M10.3 10.5v5.5M13.7 10.5v5.5" /></>);
-const DoneIcon = () => svg(<path d="M5 12.5l4.5 4.5L19 7.5" />);
+const DragIcon = () => svg(<><path d="M4 18c3-1 4-4 6-6s5-3 10-4" /><rect x="3" y="15" width="4" height="4" rx="1" /><rect x="17" y="5" width="4" height="4" rx="1" /></>);
+const AroundIcon = () => svg(<><rect x="8" y="8" width="8" height="8" rx="1" /><rect x="3.5" y="3.5" width="17" height="17" rx="2" strokeDasharray="2.4 2" /></>);
+/** The handle's mark when nothing is picked: a small set of tools (pencil over a square). */
+const ToolsIcon = () => (
+  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" aria-hidden>
+    <rect x="3.5" y="9" width="11" height="11" rx="2" />
+    <path d="M14 4.5l5.5 5.5-7 7H7v-5.5z" />
+  </svg>
+);
 
 function FillIcon() {
   return (
@@ -124,6 +134,29 @@ export function EditDock() {
   const [open, setOpenState] = useState(readOpen);
   const drag = useRef<{ x: number; moved: boolean } | null>(null);
   const current = useCurrent();
+  // Whether the tools column has more above or below (it scrolls on short screens): drawn as fades.
+  const toolsRef = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState({ up: false, down: false });
+  const measure = () => {
+    const el = toolsRef.current;
+    if (!el) return;
+    const up = el.scrollTop > 2;
+    const down = el.scrollTop + el.clientHeight < el.scrollHeight - 2;
+    setMore((m) => (m.up === up && m.down === down ? m : { up, down }));
+  };
+  useEffect(() => {
+    const el = toolsRef.current;
+    if (!el) return;
+    measure();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    ro?.observe(el);
+    for (const c of Array.from(el.children)) ro?.observe(c);
+    window.addEventListener('resize', measure);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  });
   const selectedId = useEditor((s) => s.selectedId);
   const roomEdit = useEditor((s) => s.roomEdit);
   const doorId = useEditor((s) => s.doorId);
@@ -145,6 +178,16 @@ export function EditDock() {
   };
   const ed = () => useEditor.getState();
   const toggleEraser = () => ed().setTool(tool === 'erase' ? 'select' : 'erase');
+  const finishMode = useEditor((s) => s.finishMode);
+  const ringWidth = useEditor((s) => s.ringWidth);
+  const done = () => {
+    ed().cancel();
+    ed().select(null);
+    ed().editRoom(null);
+    ed().selectDoor(null);
+    ed().selectWindow(null);
+    ed().pickChar(null);
+  };
   const toggleFill = () => {
     const on = !fill;
     ed().setFill(on);
@@ -181,21 +224,29 @@ export function EditDock() {
         }}
         onPointerCancel={() => (drag.current = null)}
       >
-        {current && (
+        {current && !open ? (
           <span className="edit-dock-cur-mini" title={current.name} aria-hidden>
             {current.pic}
           </span>
+        ) : (
+          <span className="edit-dock-icon" aria-hidden>
+            <ToolsIcon />
+          </span>
         )}
-        <span className="grip" aria-hidden>
-          <i />
-          <i />
-          <i />
-        </span>
-        <span className="chev" aria-hidden>
-          {open ? '›' : '‹'}
-        </span>
+        <svg className={`edit-dock-chev ${open ? 'in' : ''}`} viewBox="0 0 12 12" width="12" height="12" aria-hidden>
+          <path d="M7.5 2.5 4 6l3.5 3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
       </button>
-      <div className="edit-dock-tools" aria-hidden={!open}>
+      <div ref={toolsRef} className={`edit-dock-tools ${more.up ? 'more-up' : ''} ${more.down ? 'more-down' : ''}`} aria-hidden={!open} onScroll={measure}>
+        {/* Put down what is in hand (stop drawing or placing, let go of the piece): a small x on
+            the corner of its picture, or at the top when nothing is pictured. */}
+        {(tool !== 'select' || selected || roomEdit || current?.door || current?.window) && (
+          <button className={`edit-dock-x ${current ? 'on-pic' : ''}`} title="Done: put it down" aria-label="Done: put it down" tabIndex={open ? 0 : -1} onClick={done}>
+            <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden>
+              <path d="M3 3l6 6M9 3L3 9" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+            </svg>
+          </button>
+        )}
         {current &&
           (current.room ? (
             // A picked room: its picture opens the room's own sheet (name, lights, people).
@@ -231,6 +282,24 @@ export function EditDock() {
               <span className="nm">{current.name}</span>
             </div>
           ))}
+        {/* Laying a floor: drag it tile by tile, or lay a hallway round a room (1 to 3 wide). */}
+        {finish && (
+          <>
+            <button className={`edit-dock-btn ${finishMode === 'drag' ? 'on' : ''}`} title="Drag to lay the floor" tabIndex={open ? 0 : -1} onClick={() => ed().setFinishMode('drag')}>
+              <DragIcon />
+              <span>Drag</span>
+            </button>
+            <button
+              className={`edit-dock-btn ${finishMode === 'around' ? 'on' : ''}`}
+              title="A hallway round a room: tap again for wider"
+              tabIndex={open ? 0 : -1}
+              onClick={() => ed().setFinishMode('around', finishMode === 'around' ? (ringWidth % 3) + 1 : ringWidth || 1)}
+            >
+              <AroundIcon />
+              <span>{finishMode === 'around' ? `Around ×${ringWidth}` : 'Around'}</span>
+            </button>
+          </>
+        )}
         <button className={`edit-dock-btn ${tool === 'erase' ? 'on' : ''}`} onClick={toggleEraser} title="Eraser" aria-pressed={tool === 'erase'} tabIndex={open ? 0 : -1}>
           <EraserIcon />
           <span>Erase</span>
@@ -328,24 +397,6 @@ export function EditDock() {
           <UndoIcon />
           <span>Undo</span>
         </button>
-        {(tool !== 'select' || selected || roomEdit || current?.door || current?.window) && (
-          <button
-            className="edit-dock-btn"
-            title="Done: put down what is in hand"
-            tabIndex={open ? 0 : -1}
-            onClick={() => {
-              ed().cancel();
-              ed().select(null);
-              ed().editRoom(null);
-              ed().selectDoor(null);
-              ed().selectWindow(null);
-              ed().pickChar(null);
-            }}
-          >
-            <DoneIcon />
-            <span>Done</span>
-          </button>
-        )}
       </div>
     </div>
   );

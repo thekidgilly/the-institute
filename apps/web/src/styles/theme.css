@@ -863,14 +863,8 @@ html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%
 .loupe.ar .loupe-label { left: auto; right: -2px; transform: none; }
 
 /* The floating edit toolbar (map editor unlocked): a thin strip snapped to the map's top-right edge. */
-.edit-dock { position: absolute; top: 58px; right: 0; z-index: 31; display: flex; align-items: stretch; transform: translateX(calc(100% - 18px)); transition: transform 0.22s cubic-bezier(.2,.8,.2,1); filter: drop-shadow(0 6px 16px rgba(0,0,0,0.55)); }
 .edit-dock.open { transform: translateX(0); }
 /* A finger is drawing or dragging on the map: the toolbar steps aside (its slim tab stays) and comes back on release. */
-.edit-dock.aside { transform: translateX(calc(100% - 18px)); opacity: 0.45; pointer-events: none; transition: transform 0.16s cubic-bezier(.2,.8,.2,1), opacity 0.16s; }
-.edit-dock-tab { width: 18px; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: rgba(8,12,14,0.94); border: 1px solid #000; border-right: 0; outline: 1px solid rgba(98,168,255,0.45); outline-offset: -1px; color: rgba(98,168,255,0.85); cursor: pointer; touch-action: none; }
-.edit-dock-tab .grip { display: flex; flex-direction: column; gap: 3px; }
-.edit-dock-tab .grip i { display: block; width: 8px; height: 1px; background: rgba(98,168,255,0.6); }
-.edit-dock-tab .chev { font-size: 14px; line-height: 1; }
 .edit-dock-tools { display: flex; flex-direction: column; gap: 4px; padding: 6px 5px; background: rgba(8,12,14,0.94); border: 1px solid #000; outline: 1px solid rgba(98,168,255,0.45); outline-offset: -1px; backdrop-filter: blur(6px); }
 .edit-dock-btn { width: 46px; padding: 6px 0 4px; display: flex; flex-direction: column; align-items: center; gap: 3px; background: transparent; border: 1px solid transparent; color: #cfd6d4; cursor: pointer; }
 .edit-dock-btn span { font-family: var(--font-mono); font-size: 8.5px; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
@@ -878,10 +872,6 @@ html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%
 .edit-dock-btn.on { color: #62a8ff; border-color: rgba(98,168,255,0.7); background: rgba(98,168,255,0.12); box-shadow: inset 0 0 10px rgba(98,168,255,0.15), 0 0 10px rgba(98,168,255,0.2); }
 .edit-dock-btn.on span { color: #62a8ff; }
 @media (max-height: 500px) and (orientation: landscape) { .edit-dock { top: 44px; } }
-.edit-dock-tab { gap: 5px; padding: 4px 0; }
-.edit-dock-cur-mini { width: 14px; height: 14px; display: grid; place-items: center; overflow: hidden; border: 1px solid rgba(98,168,255,0.6); background: #05090a; }
-.edit-dock-cur-mini img, .edit-dock-cur-mini svg { width: 14px; height: 14px; object-fit: contain; image-rendering: pixelated; }
-.edit-dock-cur-mini .glyph { font-size: 10px; line-height: 1; }
 .edit-dock-cur { width: 46px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding-bottom: 5px; margin-bottom: 2px; border-bottom: 1px solid rgba(98,168,255,0.25); }
 .edit-dock-cur .pic { width: 38px; height: 38px; display: grid; place-items: center; overflow: hidden; border: 1px solid rgba(98,168,255,0.7); background: #05090a; box-shadow: 0 0 8px rgba(98,168,255,0.2); }
 .edit-dock-cur .pic img, .edit-dock-cur .pic svg { width: 34px; height: 34px; object-fit: contain; image-rendering: pixelated; }
@@ -907,10 +897,8 @@ html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%
 .bar .track > * { border-radius: 99px; }
 .panel.inspector { border-radius: var(--r-lg) 0 0 var(--r-lg); overflow: hidden; }
 .panel:not(.inspector) { border-radius: 0 var(--r-lg) var(--r-lg) 0; overflow: hidden; }
-.edit-dock-tab { border-radius: var(--r) 0 0 var(--r); }
 .edit-dock-tools { border-radius: var(--r) 0 0 var(--r); }
 .edit-dock-btn, .edit-dock-cur .pic { border-radius: var(--r-sm); }
-.edit-dock-cur-mini { border-radius: 3px; }
 @media (max-width: 760px) {
   .panel.inspector, .panel:not(.inspector) { border-radius: var(--r-lg) var(--r-lg) 0 0; }
 }
@@ -968,3 +956,50 @@ html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%
 .plan-steps li.failed::before { content: '✕'; color: var(--red-2); }
 .plan-actions .btn { flex: 1 1 auto; }
 .plan-card .field { margin-bottom: 0; } .plan-detail textarea { width: 100%; }
+
+/* ---- Edit dock frame: a short handle on the top-left corner, a tools column that never runs past
+   the bottom of the map (it scrolls, with fades), two buttons a row on short screens. The frame
+   spans the map's height but lets taps through; only the handle and the tools take them. ---- */
+.edit-dock { --dock-tab: 30px; position: absolute; top: 58px; bottom: calc(12px + env(safe-area-inset-bottom)); right: 0; z-index: 31; display: flex; align-items: flex-start; pointer-events: none; transform: translateX(calc(100% - var(--dock-tab))); transition: transform 0.24s cubic-bezier(.2,.8,.2,1); filter: drop-shadow(0 6px 16px rgba(0,0,0,0.55)); }
+.edit-dock.aside { transform: translateX(calc(100% - var(--dock-tab))); opacity: 0.45; transition: transform 0.16s cubic-bezier(.2,.8,.2,1), opacity 0.16s; }
+.edit-dock.aside > * { pointer-events: none !important; }
+.edit-dock > * { pointer-events: auto; }
+.edit-dock-tab { flex: none; width: var(--dock-tab); height: 56px; margin-top: 10px; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: linear-gradient(180deg, rgba(20,30,42,0.97), rgba(8,12,16,0.97)); border: 1px solid #000; border-right: 0; border-radius: 12px 0 0 12px; box-shadow: inset 1px 0 0 rgba(98,168,255,0.55), inset 0 1px 0 rgba(98,168,255,0.35), inset 0 -1px 0 rgba(98,168,255,0.25), -3px 0 12px rgba(98,168,255,0.18); color: #8cc0ff; cursor: pointer; touch-action: none; }
+.edit-dock-tab:active { transform: scale(0.96); }
+.edit-dock-icon { display: grid; place-items: center; opacity: 0.95; }
+.edit-dock-chev { transition: transform 0.24s cubic-bezier(.2,.8,.2,1); opacity: 0.9; }
+.edit-dock-chev.in { transform: rotate(180deg); }
+.edit-dock-cur-mini { width: 20px; height: 20px; display: grid; place-items: center; overflow: hidden; border: 1px solid rgba(98,168,255,0.7); border-radius: 5px; background: #05090a; box-shadow: 0 0 6px rgba(98,168,255,0.35); }
+.edit-dock-cur-mini img, .edit-dock-cur-mini svg { width: 18px; height: 18px; object-fit: contain; image-rendering: pixelated; }
+.edit-dock-cur-mini .glyph { font-size: 12px; line-height: 1; }
+.edit-dock-tools { max-height: 100%; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.edit-dock-tools::-webkit-scrollbar { display: none; }
+.edit-dock-tools.more-down { -webkit-mask-image: linear-gradient(#000 calc(100% - 34px), transparent); mask-image: linear-gradient(#000 calc(100% - 34px), transparent); }
+.edit-dock-tools.more-up { -webkit-mask-image: linear-gradient(transparent, #000 34px); mask-image: linear-gradient(transparent, #000 34px); }
+.edit-dock-tools.more-up.more-down { -webkit-mask-image: linear-gradient(transparent, #000 34px, #000 calc(100% - 34px), transparent); mask-image: linear-gradient(transparent, #000 34px, #000 calc(100% - 34px), transparent); }
+.edit-dock-tools > * { flex: none; }
+/* Short screens (a phone on its side): two buttons a row, the picked piece across the top. */
+@media (max-height: 560px) {
+  .edit-dock { top: 44px; }
+  .edit-dock-tools { display: grid; grid-template-columns: repeat(2, 44px); gap: 3px; align-content: start; }
+  .edit-dock-cur, .edit-dock-sep { grid-column: 1 / -1; width: auto; }
+  .edit-dock-cur .nm { max-width: 90px; }
+  .edit-dock-btn { width: 44px; }
+  .edit-dock-tab { margin-top: 6px; }
+}
+
+/* What is in hand, said once at the top of the map (no banner): fades after a few seconds and
+   never takes taps. Warnings show the same way, in amber. */
+.place-hint { position: absolute; top: 62px; left: 50%; z-index: 30; transform: translateX(-50%); max-width: min(78%, 460px); padding: 7px 13px; font-size: 12.5px; line-height: 1.35; text-align: center; color: #dfe9f6; background: rgba(8,12,16,0.88); border: 1px solid #000; border-radius: 99px; box-shadow: inset 0 0 0 1px rgba(98,168,255,0.38), 0 6px 18px rgba(0,0,0,0.5); pointer-events: none; opacity: 1; transition: opacity 0.5s ease, transform 0.5s ease; }
+.place-hint.warn { color: #ffd08a; box-shadow: inset 0 0 0 1px rgba(255,180,80,0.5), 0 6px 18px rgba(0,0,0,0.5); }
+.place-hint.gone { opacity: 0; transform: translate(-50%, -6px); }
+@media (max-height: 560px) { .place-hint { top: 50px; } }
+/* Done: a small x on the corner of the picture of what is in hand (a bigger invisible tap area). */
+.edit-dock-tools { position: relative; }
+.edit-dock-x { position: absolute; top: 2px; right: 1px; z-index: 2; width: 20px; height: 20px; padding: 0; display: grid; place-items: center; background: #0b1118; border: 1px solid rgba(98,168,255,0.85); border-radius: 50%; color: #d6e8ff; cursor: pointer; box-shadow: 0 0 0 2px rgba(8,12,16,0.94), 0 0 8px rgba(98,168,255,0.45); }
+.edit-dock-x::before { content: ''; position: absolute; inset: -9px; }
+.edit-dock-x:active { transform: scale(0.9); background: rgba(98,168,255,0.25); }
+/* Nothing pictured (the eraser): the x sits in its own row at the top. */
+.edit-dock-x:not(.on-pic) { position: relative; top: auto; right: auto; margin: 2px auto 4px; }
+@media (max-height: 560px) { .edit-dock-x:not(.on-pic) { grid-column: 1 / -1; } .edit-dock-x.on-pic { right: 20px; } }
+@media (max-width: 760px) { .place-hint { left: 10px; right: 96px; max-width: none; transform: none; border-radius: 16px; } .place-hint.gone { transform: translateY(-6px); } }

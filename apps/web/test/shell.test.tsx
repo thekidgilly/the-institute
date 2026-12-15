@@ -88,7 +88,7 @@ describe('director interface (browser mode)', () => {
     click(el.querySelector('.wall-grid .lib-item')!);
     expect(useEditor.getState().room?.id).toBe('empty');
     expect(useEditor.getState().room?.wall).toBe('panel');
-    expect(el.querySelector('.place-bar')?.textContent).toContain('both ways for a room');
+    expect(el.querySelector('.place-hint')?.textContent).toContain('both ways for a room');
     act(() => useEditor.getState().cancel());
     click(nav[3]);
     click(tab('Flooring'));

@@ -2,6 +2,17 @@
 
 Newest entries at the top.
 
+## 2026-12-15 — Edit toolbar: short handle, scrolls on short screens, no banner
+
+- The edit toolbar's tall thin strip is now a short rounded handle on its top-left corner (the
+  piece in hand shows on it when tucked away). The tools column stops above the map's bottom edge
+  and scrolls, with fades for more above or below; on short screens (a phone on its side) the
+  buttons sit two to a row, so everything fits.
+- No banner at the bottom while using a piece or tool: what is in hand is said once in a small note
+  at the top of the map that fades after ~3 s (warnings show the same way, in amber).
+- Done is a small x on the corner of the picture of what is in hand (or its own row for the
+  eraser). The floor modes (Drag, Around ×1–3, tap again for wider) moved onto the toolbar.
+
 ## 2026-12-15 — Tapping open ground no longer lights the whole map
 
 - Open ground is stored as one outdoor "room" covering the map, so a tap on it flashed the blue

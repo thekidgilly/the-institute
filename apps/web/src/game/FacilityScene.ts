@@ -1342,7 +1342,7 @@ export class FacilityScene extends Phaser.Scene {
     const k = this.scale.height / Math.max(1, canvas.height);
     c.top = 0;
     c.bottom = this.cameras.main.height;
-    for (const el of document.querySelectorAll('.place-bar, .sheet')) {
+    for (const el of document.querySelectorAll('.sheet')) {
       const r = (el as HTMLElement).getBoundingClientRect();
       // A bar over the lower part of the map (not a full-height panel).
       if (!r.height || r.top <= canvas.top + canvas.height / 3 || r.top >= canvas.bottom) continue;
