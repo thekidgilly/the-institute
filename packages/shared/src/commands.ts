@@ -49,14 +49,16 @@ export type DirectorCommand =
   | { type: 'setFacilityFrozen'; frozen: boolean }
   | { type: 'setAIEnabled'; enabled: boolean }
   // Characters
-  | { type: 'createCharacter'; draft: CharacterDraft; roomId?: ID; id?: ID }
+  /** tile: bring them in at (or as near as there is free floor to) this tile, instead of a room. */
+  | { type: 'createCharacter'; draft: CharacterDraft; roomId?: ID; id?: ID; tile?: Vec2 }
   | { type: 'updateCharacter'; id: ID; patch: CharacterDraft }
   | { type: 'deleteCharacter'; id: ID }
   | { type: 'duplicateCharacter'; id: ID; newId?: ID }
   | { type: 'archiveCharacter'; id: ID }
   | { type: 'restoreCharacter'; id: ID }
   | { type: 'setAutonomy'; id: ID; mode: AutonomyMode }
-  | { type: 'teleport'; id: ID; roomId?: ID; tile?: Vec2 }
+  /** quiet: a move made in the map editor (no memory of it, no mystery). */
+  | { type: 'teleport'; id: ID; roomId?: ID; tile?: Vec2; quiet?: boolean }
   | { type: 'moveTo'; id: ID; tile: Vec2 }
   | { type: 'issueObjective'; id: ID; objective: Pick<CharacterObjective, 'description' | 'activity' | 'targetRoomId' | 'targetCharacterId'> }
   | { type: 'clearObjective'; id: ID }

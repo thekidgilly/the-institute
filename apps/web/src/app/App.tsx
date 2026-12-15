@@ -15,7 +15,7 @@ import { ExperimentsSection } from './sections/ExperimentsSection';
 import { CommandCenterSection } from './sections/CommandCenterSection';
 import { useCommand } from '../store/command';
 import { LibrarySection, useEditorKeys } from './sections/LibrarySection';
-import { DoorPanel, ItemPanel, PlaceBar } from './ItemPanel';
+import { DoorPanel, ItemPanel, PlaceBar, WindowPanel } from './ItemPanel';
 import { useEditor } from '../store/editor';
 import { StudioFrame } from './StudioFrame';
 import { useStudio } from '../store/studio';
@@ -82,6 +82,7 @@ export function App() {
   const itemSelected = useEditor((s) => !!s.selectedId);
   const itemSheet = useEditor((s) => s.itemSheet);
   const doorSelected = useEditor((s) => !!s.doorId && s.tool === 'select' && s.doorSheet);
+  const windowSelected = useEditor((s) => !!s.windowId && s.tool === 'select' && s.windowSheet);
   const replacing = useEditor((s) => s.replacing);
   useEditorKeys();
   // Map editing (tap a piece, place from the Library) pauses while a camera view owns the screen.
@@ -174,7 +175,7 @@ export function App() {
         )}
         {!wallOpen && !streamOpen && !(cine && hideUi) && <WatchHud />}
         {!wallOpen && !streamOpen && !cine && <EditDock />}
-        {!guest && (doorSelected && !selection ? <DoorPanel /> : itemSelected && !selection ? itemSheet && !(replacing && section === 'editor') && <ItemPanel /> : <Inspector />)}
+        {!guest && (doorSelected && !selection ? <DoorPanel /> : windowSelected && !selection ? <WindowPanel /> : itemSelected && !selection ? itemSheet && !(replacing && section === 'editor') && <ItemPanel /> : <Inspector />)}
         {!guest && !wallOpen && !streamOpen && <PlaceBar />}
         <ChatBox />
         {!wallOpen && <div className="hint hide-sm">Drag to pan · scroll to zoom · click a person or room · space to pause</div>}

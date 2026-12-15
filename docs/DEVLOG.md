@@ -2,6 +2,29 @@
 
 Newest entries at the top.
 
+## 2026-12-14 — Windows like doors; characters drop in; editing audit fixes
+
+- Library: Doors and Windows are separate tabs; all 25 doors in one list (no wall-type groups).
+- 25 window styles (`WINDOW_STYLES`, `FacilityWindow`, `facility.windows`): set into one to three wall
+  tiles (glass, so still see-through walls), drawn flush on every face of their wall like doors
+  (front/windows.ts on the shared view machinery in front/openings.ts) with the pane as a fine glass
+  line on the wall top. New edits `addWindow`, `moveWindow`, `removeWindow`, `restoreWindow`,
+  `setWindowKind`; the eraser takes a window out whole (undo restores it), windows travel with their
+  wall when a room is moved or resized, and any window whose glass is gone is dropped. Same flow as
+  doors: drop from the Library, drag onto any wall (snaps and turns), tap a wall, pick and drag to
+  move, settings sheet (style grid, Move, Remove), Delete on the toolbar.
+- Characters: tapping one in the Library brings them onto the map where you are looking (nearest free
+  floor; a clear message on a bare map), picked with the furniture's LED glow. Drag them to another
+  spot (quiet `teleport`, no "teleported" memory); tap them for their sheet (settings, mind and model).
+  New command fields: `createCharacter.tile`, `teleport.quiet`.
+- The edit toolbar steps aside (slim tab only) while a finger drags or draws on the map.
+- A room or wall just drawn stays outlined until the map shows it (no blank moment).
+- A piece placed by tapping (e.g. a copy) is picked afterwards, so Flip/Delete/Copy are right there.
+- Fixed dark specks along bright floors next to wall lines (the 2x refinement treated the floor's edge
+  pixel as a thin line beside the outline).
+- Measured: editor work per frame while dragging ~2 ms; repaint after a wall/door/window edit
+  ~70-180 ms here (mostly painting the walls and floors).
+
 ## 2026-12-14 — Doors sit flush in their walls, on all four sides; drag them in from the Library
 
 - Doors no longer stick out. Each door is drawn only inside the wall it is in, on every inner face

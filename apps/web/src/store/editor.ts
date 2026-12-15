@@ -10,7 +10,7 @@ import { create } from 'zustand';
 import type { CatalogItem } from '../editor/catalog';
 
 /** select: tap pieces. place: the next tap adds `item` or `character`. wall/floor: paint walls. */
-export type EditorTool = 'select' | 'place' | 'wall' | 'floor' | 'finish' | 'door' | 'door-move' | 'room' | 'window' | 'erase';
+export type EditorTool = 'select' | 'place' | 'wall' | 'floor' | 'finish' | 'door' | 'door-move' | 'room' | 'window' | 'window-move' | 'erase';
 
 interface EditorState {
   /** Off only while the cinematic camera or a full-screen view owns the map. */
@@ -36,6 +36,21 @@ interface EditorState {
   /** The picked door's settings sheet (opened from its picture on the edit toolbar). */
   doorSheet: boolean;
   openDoorSheet(open: boolean): void;
+  /** A window tapped on the map (picked: drag it to another wall, or change it from the toolbar). */
+  windowId: string | null;
+  selectWindow(id: string | null): void;
+  /** The window style in hand (Library → Windows): dragged onto a wall, or a tap on a wall. */
+  windowKind: string | null;
+  pickWindow(kind: string | null): void;
+  /** The picked window's settings sheet. */
+  windowSheet: boolean;
+  openWindowSheet(open: boolean): void;
+  /** A character just brought in or tapped while editing: glowing, ready to drag to another spot. */
+  charId: string | null;
+  pickChar(id: string | null): void;
+  /** A finger is drawing or dragging on the map (the edit toolbar steps aside meanwhile). */
+  gesture: boolean;
+  setGesture(on: boolean): void;
   /** Building unlocked: furniture can be tapped, moved and changed. Locked by default. */
   unlocked: boolean;
   setUnlocked(on: boolean): void;
@@ -93,14 +108,24 @@ export const useEditor = create<EditorState>((set) => ({
   roomEdit: null,
   room: null,
   furnish: true,
-  pickRoom: (room) => set({ ...unlock(!!room), room, tool: room ? 'room' : 'select', item: null, character: null, finish: null, selectedId: null, doorId: null, hint: '', fill: false, roomEdit: null }),
+  pickRoom: (room) => set({ ...unlock(!!room), room, tool: room ? 'room' : 'select', item: null, character: null, finish: null, selectedId: null, doorId: null, windowId: null, charId: null, hint: '', fill: false, roomEdit: null }),
   setFurnish: (furnish) => set({ furnish }),
   doorId: null,
-  selectDoor: (doorId) => set((s) => ({ doorId, doorSheet: doorId !== null && doorId === s.doorId ? s.doorSheet : false, ...(doorId ? { selectedId: null, roomEdit: null, itemSheet: false } : {}) })),
+  selectDoor: (doorId) => set((s) => ({ doorId, doorSheet: doorId !== null && doorId === s.doorId ? s.doorSheet : false, ...(doorId ? { selectedId: null, roomEdit: null, itemSheet: false, windowId: null, windowSheet: false, charId: null } : {}) })),
   doorKind: null,
-  pickDoor: (doorKind) => set({ ...unlock(!!doorKind), doorKind, tool: doorKind ? 'door' : 'select', item: null, character: null, finish: null, room: null, selectedId: null, doorId: null, doorSheet: false, hint: '', fill: false, roomEdit: null }),
+  pickDoor: (doorKind) => set({ ...unlock(!!doorKind), doorKind, tool: doorKind ? 'door' : 'select', item: null, character: null, finish: null, room: null, selectedId: null, doorId: null, doorSheet: false, windowId: null, windowSheet: false, windowKind: null, charId: null, hint: '', fill: false, roomEdit: null }),
   doorSheet: false,
   openDoorSheet: (doorSheet) => set({ doorSheet }),
+  windowId: null,
+  selectWindow: (windowId) => set((s) => ({ windowId, windowSheet: windowId !== null && windowId === s.windowId ? s.windowSheet : false, ...(windowId ? { selectedId: null, roomEdit: null, itemSheet: false, doorId: null, doorSheet: false, charId: null } : {}) })),
+  windowKind: null,
+  pickWindow: (windowKind) => set({ ...unlock(!!windowKind), windowKind, tool: windowKind ? 'window' : 'select', item: null, character: null, finish: null, room: null, selectedId: null, doorId: null, doorSheet: false, windowId: null, windowSheet: false, doorKind: null, charId: null, hint: '', fill: false, roomEdit: null }),
+  windowSheet: false,
+  openWindowSheet: (windowSheet) => set({ windowSheet }),
+  charId: null,
+  pickChar: (charId) => set({ charId, ...(charId ? { selectedId: null, roomEdit: null, itemSheet: false, doorId: null, doorSheet: false, windowId: null, windowSheet: false } : {}) }),
+  gesture: false,
+  setGesture: (gesture) => set({ gesture }),
   unlocked: readUnlocked(),
   setUnlocked: (unlocked) => {
     try {
@@ -115,17 +140,17 @@ export const useEditor = create<EditorState>((set) => ({
   replacing: false,
   hint: '',
   setActive: (active) => set({ active, hint: '', ...(active ? {} : { item: null, character: null, tool: 'select' as EditorTool, selectedId: null, roomEdit: null }) }),
-  setTool: (tool) => set({ ...unlock(tool !== 'select'), tool, ...(tool !== 'door' ? { doorKind: null } : {}), ...(tool !== 'finish' ? { fill: false } : {}), ...(tool !== 'place' ? { item: null, character: null } : {}), ...(tool !== 'finish' ? { finish: null } : {}), ...(tool !== 'room' ? { room: null } : {}), hint: '', selectedId: null, roomEdit: null }),
-  pick: (item) => set({ ...unlock(!!item), item, character: null, tool: item ? 'place' : 'select', selectedId: null, replacing: false, hint: '', fill: false, roomEdit: null }),
-  hold: (selectedId) => set({ unlocked: true, tool: 'select', item: null, character: null, finish: null, room: null, fill: false, hint: '', selectedId, replacing: false, itemSheet: false, doorId: null, roomEdit: null }),
+  setTool: (tool) => set({ ...unlock(tool !== 'select'), tool, ...(tool !== 'door' ? { doorKind: null } : {}), ...(tool !== 'window' ? { windowKind: null } : {}), ...(tool !== 'finish' ? { fill: false } : {}), ...(tool !== 'place' ? { item: null, character: null } : {}), ...(tool !== 'finish' ? { finish: null } : {}), ...(tool !== 'room' ? { room: null } : {}), hint: '', selectedId: null, roomEdit: null }),
+  pick: (item) => set({ ...unlock(!!item), item, character: null, tool: item ? 'place' : 'select', selectedId: null, replacing: false, hint: '', fill: false, roomEdit: null, windowId: null, charId: null }),
+  hold: (selectedId) => set({ unlocked: true, tool: 'select', item: null, character: null, finish: null, room: null, fill: false, hint: '', selectedId, replacing: false, itemSheet: false, doorId: null, windowId: null, charId: null, roomEdit: null }),
   pickCharacter: (character) => set({ character, item: null, tool: character ? 'place' : 'select', selectedId: null, replacing: false, hint: '', fill: false, roomEdit: null }),
   // A tapped piece shows on the edit toolbar; its settings sheet opens from there.
-  select: (selectedId) => set((s) => ({ selectedId, replacing: false, itemSheet: selectedId !== null && selectedId === s.selectedId ? s.itemSheet : false, ...(selectedId ? { doorId: null, doorSheet: false, roomEdit: null } : {}) })),
-  editRoom: (roomEdit) => set({ roomEdit, ...(roomEdit ? { selectedId: null, doorId: null, doorSheet: false, itemSheet: false } : {}) }),
+  select: (selectedId) => set((s) => ({ selectedId, replacing: false, itemSheet: selectedId !== null && selectedId === s.selectedId ? s.itemSheet : false, ...(selectedId ? { doorId: null, doorSheet: false, roomEdit: null, windowId: null, windowSheet: false, charId: null } : {}) })),
+  editRoom: (roomEdit) => set({ roomEdit, ...(roomEdit ? { selectedId: null, doorId: null, doorSheet: false, itemSheet: false, windowId: null, windowSheet: false, charId: null } : {}) }),
   setReplacing: (replacing) => set({ replacing }),
   pickFinish: (finish) => set({ ...unlock(!!finish), finish, lastLaid: null, tool: finish ? 'finish' : 'select', item: null, character: null, selectedId: null, hint: '', roomEdit: null }),
   setHint: (hint) => set({ hint }),
-  cancel: () => set({ tool: 'select', item: null, character: null, finish: null, room: null, doorKind: null, hint: '', fill: false }),
+  cancel: () => set({ tool: 'select', item: null, character: null, finish: null, room: null, doorKind: null, windowKind: null, hint: '', fill: false }),
   fill: false,
   setFill: (fill) => set({ fill }),
   itemSheet: false,

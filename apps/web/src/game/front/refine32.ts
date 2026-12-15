@@ -11,12 +11,19 @@
 const same = (d: Uint8ClampedArray, i: number, j: number) => d[i] === d[j] && d[i + 1] === d[j + 1] && d[i + 2] === d[j + 2] && d[i + 3] === d[j + 3];
 
 const lum = (d: Uint8ClampedArray, i: number) => d[i] * 3 + d[i + 1] * 6 + d[i + 2];
-/** A one-pixel line across this axis: darker or lighter than the pixels on both sides. */
+/** The outline's near-black (OUT and its kin). */
+const INK = 300;
+/**
+ * A one-pixel line across this axis: darker or lighter than the pixels on both sides. A pixel
+ * beside an outline is the edge of an area, not a line: halving it would let the outline bleed
+ * into it (dark specks along a bright floor's edge where the walls begin).
+ */
 function extreme(d: Uint8ClampedArray, p: number, a: number, b: number): boolean {
   if (same(d, p, a) || same(d, p, b)) return false;
   const l = lum(d, p);
   const la = lum(d, a);
   const lb = lum(d, b);
+  if (l > INK && (la < INK || lb < INK)) return false;
   return (l < la && l < lb) || (l > la && l > lb);
 }
 

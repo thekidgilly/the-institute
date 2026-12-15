@@ -865,6 +865,8 @@ html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%
 /* The floating edit toolbar (map editor unlocked): a thin strip snapped to the map's top-right edge. */
 .edit-dock { position: absolute; top: 58px; right: 0; z-index: 31; display: flex; align-items: stretch; transform: translateX(calc(100% - 18px)); transition: transform 0.22s cubic-bezier(.2,.8,.2,1); filter: drop-shadow(0 6px 16px rgba(0,0,0,0.55)); }
 .edit-dock.open { transform: translateX(0); }
+/* A finger is drawing or dragging on the map: the toolbar steps aside (its slim tab stays) and comes back on release. */
+.edit-dock.aside { transform: translateX(calc(100% - 18px)); opacity: 0.45; pointer-events: none; transition: transform 0.16s cubic-bezier(.2,.8,.2,1), opacity 0.16s; }
 .edit-dock-tab { width: 18px; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: rgba(8,12,14,0.94); border: 1px solid #000; border-right: 0; outline: 1px solid rgba(98,168,255,0.45); outline-offset: -1px; color: rgba(98,168,255,0.85); cursor: pointer; touch-action: none; }
 .edit-dock-tab .grip { display: flex; flex-direction: column; gap: 3px; }
 .edit-dock-tab .grip i { display: block; width: 8px; height: 1px; background: rgba(98,168,255,0.6); }

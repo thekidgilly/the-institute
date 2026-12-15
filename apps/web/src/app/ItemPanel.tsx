@@ -5,8 +5,9 @@
 import { getScene } from '../game/PhaserGame';
 import { fxEffect } from '../game/fx';
 import { useState } from 'react';
-import { DOOR_STYLES, type FacilityObject, type FxSettings } from '@institute/shared';
+import { DOOR_STYLES, WINDOW_STYLES, type FacilityObject, type FxSettings } from '@institute/shared';
 import { doorSwatch } from '../game/front/doors';
+import { windowSwatch } from '../game/front/windows';
 import { useEditor } from '../store/editor';
 import { useStore } from '../store/store';
 import { Panel } from './components/ui';
@@ -48,6 +49,46 @@ export function DoorPanel() {
             onClick={() => d.kind !== k.id && void run({ type: 'editFacility', edit: { op: 'setDoorKind', id: d.id, kind: k.id } })}
           >
             <img src={doorSwatch(k.id)} alt="" />
+            <span>{k.name}</span>
+          </button>
+        ))}
+      </div>
+    </Panel>
+  );
+}
+
+/** Settings for a window picked on the map: its style, move it or take it out. */
+export function WindowPanel() {
+  const id = useEditor((s) => s.windowId);
+  const world = useStore((s) => s.world);
+  const run = useStore((s) => s.run);
+  const w = id ? (world?.facility.windows ?? []).find((x) => x.id === id) : undefined;
+  if (!world || !w) return null;
+  const style = WINDOW_STYLES.find((s) => s.id === w.kind);
+  const close = () => useEditor.getState().openWindowSheet(false);
+  return (
+    <Panel side="right" title={style?.name ?? 'Window'} code={`WINDOW · ${w.tiles.length} WIDE`} onClose={close}>
+      <div className="btn-row">
+        <button className="btn" onClick={() => useEditor.getState().setTool('window-move')} title="Then tap the wall it should go in (or drag the window on the map)">
+          Move
+        </button>
+        <button
+          className="btn danger"
+          onClick={() => void run({ type: 'editFacility', edit: { op: 'removeWindow', id: w.id } }, 'Window removed').then((r) => r.ok && useEditor.getState().selectWindow(null))}
+        >
+          Remove window
+        </button>
+      </div>
+      <div className="section-title" style={{ marginTop: 12 }}>Style</div>
+      <div className="door-styles">
+        {WINDOW_STYLES.map((k) => (
+          <button
+            key={k.id}
+            className={`door-style ${w.kind === k.id ? 'on' : ''}`}
+            title={k.name}
+            onClick={() => w.kind !== k.id && void run({ type: 'editFacility', edit: { op: 'setWindowKind', id: w.id, kind: k.id } })}
+          >
+            <img src={windowSwatch(k.id)} alt="" />
             <span>{k.name}</span>
           </button>
         ))}
@@ -190,6 +231,7 @@ export function PlaceBar() {
   const finish = useEditor((s) => s.finish);
   const roomTpl = useEditor((s) => s.room);
   const doorKind = useEditor((s) => s.doorKind);
+  const windowKind = useEditor((s) => s.windowKind);
   const finishMode = useEditor((s) => s.finishMode);
   const ringWidth = useEditor((s) => s.ringWidth);
   const setFinishMode = useEditor((s) => s.setFinishMode);
@@ -206,7 +248,10 @@ export function PlaceBar() {
         ? finishMode === 'around'
           ? `${finish.name} · tap a room for a hallway round it`
           : `${finish.name} · drag to lay flooring`
-        : tool === 'window' ? 'Tap a wall to add glass, or glass to remove it'
+        : tool === 'window'
+          ? `${WINDOW_STYLES.find((w) => w.id === windowKind)?.name ?? 'Window'} · drag it onto a wall`
+          : tool === 'window-move'
+            ? 'Tap the wall the window should go in'
         : tool === 'door'
           ? `${DOOR_STYLES.find((d) => d.id === doorKind)?.name ?? 'Door'} · drag it onto a wall`
           : tool === 'door-move'

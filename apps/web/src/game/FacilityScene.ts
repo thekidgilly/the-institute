@@ -33,6 +33,7 @@ import { refinePixels } from './front/refine32';
 import { guestCharacterId } from '../share/store';
 import { FLAT_TYPES, objectKey, paintFrontObject } from './front/furniture';
 import { paintDoor } from './front/doors';
+import { paintWindow } from './front/windows';
 import { outlineSheet } from './front/paint';
 
 interface CharView {
@@ -178,6 +179,11 @@ export class FacilityScene extends Phaser.Scene {
   private doors = new Map<string, DoorView>();
   /** Doors lifted out by the map editor (being dragged to another wall): picture and light hidden. */
   private hiddenDoors = new Set<string>();
+  /** People being dragged to another spot in the map editor (shown faint where they stood). */
+  private hiddenChars = new Set<string>();
+  /** Windows' pictures, and those lifted out by the map editor (being dragged to another wall). */
+  private windowImgs = new Map<string, Phaser.GameObjects.Image>();
+  private hiddenWindows = new Set<string>();
   private staticLayer: Phaser.GameObjects.GameObject[] = [];
   private lighting?: FacilityLighting;
   private lightTex?: Phaser.Textures.CanvasTexture;
@@ -253,6 +259,34 @@ export class FacilityScene extends Phaser.Scene {
       scene: this,
       facility: () => this.facility ?? null,
       setHidden: (id, h) => this.setObjectHidden(id, h),
+      charSprite: (id) => this.chars.get(id)?.sprite ?? null,
+      focus: (x, y) => this.focus({ x, y }),
+      charAt: (wx, wy) => {
+        // The person under the finger: their picture (the nearest one, front-most first).
+        let best: string | null = null;
+        let bd = Infinity;
+        for (const v of this.chars.values()) {
+          const b = v.sprite.getBounds();
+          if (!v.sprite.visible || wx < b.x || wx > b.right || wy < b.y || wy > b.bottom) continue;
+          const d = Math.hypot(wx - v.sprite.x, wy - (b.y + b.bottom) / 2) - v.sprite.y * 0.001;
+          if (d < bd) {
+            bd = d;
+            best = v.id;
+          }
+        }
+        return best;
+      },
+      setCharHidden: (id, h) => {
+        const v = this.chars.get(id);
+        if (h) this.hiddenChars.add(id);
+        else this.hiddenChars.delete(id);
+        v?.sprite.setAlpha(h ? 0.25 : 1);
+      },
+      setWindowHidden: (id, h) => {
+        if (h) this.hiddenWindows.add(id);
+        else this.hiddenWindows.delete(id);
+        this.windowImgs.get(id)?.setVisible(!h);
+      },
       setDoorHidden: (id, h) => {
         const d = this.doors.get(id);
         if (h) this.hiddenDoors.add(id);
@@ -665,6 +699,8 @@ export class FacilityScene extends Phaser.Scene {
     this.staticLayer = [];
     for (const d of this.doors.values()) d.img.destroy(), d.light.destroy();
     this.doors.clear();
+    for (const w of this.windowImgs.values()) w.destroy();
+    this.windowImgs.clear();
     // People stay put through a repaint of the same world (no blink after every edit).
     if (fresh) for (const id of [...this.chars.keys()]) this.removeChar(id);
     for (const g of [...this.glow, ...this.emergencyGlow]) g.destroy();
@@ -791,6 +827,16 @@ export class FacilityScene extends Phaser.Scene {
       // Still in the editor's hands (being dragged, or settling into its new place).
       if (this.hiddenDoors.has(d.id)) img.setVisible(false);
       this.doors.set(d.id, { img, light });
+    }
+    // Windows: flush in their walls the same way, on every face the wall shows.
+    for (const w of facility.windows ?? []) {
+      const look = doorLook(facility, w);
+      const key = `front-window-${w.kind}-${look.key}`;
+      const art = paintWindow(w.kind, look);
+      if (!this.textures.exists(key)) this.textures.addCanvas(key, art.base);
+      const img = this.add.image(look.x, look.y, key).setOrigin(0, 0).setScale(art.scale ?? 1).setDepth(look.depth);
+      if (this.hiddenWindows.has(w.id)) img.setVisible(false);
+      this.windowImgs.set(w.id, img);
     }
 
     this.buildLighting(facility, floor);
@@ -920,6 +966,10 @@ export class FacilityScene extends Phaser.Scene {
     sprite.setInteractive({ useHandCursor: true, pixelPerfect: false });
     sprite.on('pointerup', (ptr: Phaser.Input.Pointer) => {
       if (this.drag.moved || ptr.rightButtonReleased()) return;
+      // Just dragged to another spot in the map editor: that was a move, not a tap.
+      if (this.mapEditor?.swallowCharTap(cf.id)) return;
+      // Editing: tapping someone picks them too (glowing, ready to drag to another spot).
+      if (useEditor.getState().unlocked && useEditor.getState().active) useEditor.getState().pickChar(cf.id);
       const st = useStore.getState();
       const already = st.selection?.kind === 'character' && st.selection.id === cf.id;
       // On a touch screen, follow straight away so they stay in view above the sheet.

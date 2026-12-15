@@ -18,7 +18,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { finishSwatch } from '../game/front/finishes';
 import { doorSwatch } from '../game/front/doors';
-import { DOOR_STYLES } from '@institute/shared';
+import { windowSwatch } from '../game/front/windows';
+import { DOOR_STYLES, WINDOW_STYLES } from '@institute/shared';
 import { useEditor } from '../store/editor';
 import { useStore } from '../store/store';
 import { getScene } from '../game/PhaserGame';
@@ -32,7 +33,7 @@ const swatch = (id: string) => {
 };
 
 /** What is in hand: the piece, floor or wall tool being used (null when just tapping pieces). */
-function useCurrent(): { pic: ReactNode; name: string; piece?: boolean; room?: string; door?: string } | null {
+function useCurrent(): { pic: ReactNode; name: string; piece?: boolean; room?: string; door?: string; window?: string } | null {
   const tool = useEditor((s) => s.tool);
   const item = useEditor((s) => s.item);
   const character = useEditor((s) => s.character);
@@ -45,10 +46,17 @@ function useCurrent(): { pic: ReactNode; name: string; piece?: boolean; room?: s
   const doorId = useEditor((s) => s.doorId);
   const doorKind = useEditor((s) => s.doorKind);
   const door = useStore((s) => (doorId ? s.world?.facility.doors.find((d) => d.id === doorId) ?? null : null));
+  const windowId = useEditor((s) => s.windowId);
+  const windowKind = useEditor((s) => s.windowKind);
+  const win = useStore((s) => (windowId ? (s.world?.facility.windows ?? []).find((w) => w.id === windowId) ?? null : null));
   const doorPic = (kind: string) => <img src={doorSwatch(kind)} alt="" style={{ imageRendering: 'pixelated', objectFit: 'cover' }} />;
   const doorName = (kind: string) => DOOR_STYLES.find((d) => d.id === kind)?.name ?? 'Door';
+  const windowPic = (kind: string) => <img src={windowSwatch(kind)} alt="" style={{ imageRendering: 'pixelated', objectFit: 'cover' }} />;
+  const windowName = (kind: string) => WINDOW_STYLES.find((w) => w.id === kind)?.name ?? 'Window';
   if (tool === 'select' && door) return { pic: doorPic(door.kind), name: doorName(door.kind), door: door.id };
   if (tool === 'door' && doorKind) return { pic: doorPic(doorKind), name: doorName(doorKind) };
+  if (tool === 'select' && win) return { pic: windowPic(win.kind), name: windowName(win.kind), window: win.id };
+  if (tool === 'window' && windowKind) return { pic: windowPic(windowKind), name: windowName(windowKind) };
   if (tool === 'select' && picked) return { pic: WALL_ICONS.room, name: picked.name, room: picked.id };
   if (tool === 'select' && sel) {
     const pic = thumbOf({ id: `sel-${sel.type}-${sel.sprite ?? ''}-${sel.variant ?? ''}-${sel.w}x${sel.h}`, type: sel.type, w: sel.w, h: sel.h, variant: sel.variant, sprite: sel.sprite });
@@ -61,7 +69,7 @@ function useCurrent(): { pic: ReactNode; name: string; piece?: boolean; room?: s
   if (tool === 'wall') return { pic: WALL_ICONS.wall, name: 'Wall' };
   if (tool === 'erase') return { pic: WALL_ICONS.erase, name: 'Eraser' };
   if (tool === 'door' || tool === 'door-move') return { pic: <span className="glyph">▯</span>, name: 'Door' };
-  if (tool === 'window') return { pic: <span className="glyph">▭</span>, name: 'Window' };
+  if (tool === 'window' || tool === 'window-move') return { pic: <span className="glyph">▭</span>, name: 'Window' };
   return null;
 }
 
@@ -112,16 +120,18 @@ export function EditDock() {
   const tool = useEditor((s) => s.tool);
   const fill = useEditor((s) => s.fill);
   const finish = useEditor((s) => s.finish);
+  const gesture = useEditor((s) => s.gesture);
   const [open, setOpenState] = useState(readOpen);
   const drag = useRef<{ x: number; moved: boolean } | null>(null);
   const current = useCurrent();
   const selectedId = useEditor((s) => s.selectedId);
   const roomEdit = useEditor((s) => s.roomEdit);
   const doorId = useEditor((s) => s.doorId);
-  // Tapping a piece, a room or a door on the map brings the strip out, so its picture and tools are right there.
+  const windowId = useEditor((s) => s.windowId);
+  // Tapping a piece, a room, a door or a window on the map brings the strip out, so its picture and tools are right there.
   useEffect(() => {
-    if (selectedId || roomEdit || doorId) setOpenState(true);
-  }, [selectedId, roomEdit, doorId]);
+    if (selectedId || roomEdit || doorId || windowId) setOpenState(true);
+  }, [selectedId, roomEdit, doorId, windowId]);
   const selected = useStore((s) => (selectedId ? s.world?.facility.objects.find((o) => o.id === selectedId) ?? null : null));
   if (!unlocked || !active) return null;
 
@@ -142,7 +152,7 @@ export function EditDock() {
   };
 
   return (
-    <div className={`edit-dock ${open ? 'open' : ''}`} role="toolbar" aria-label="Edit tools">
+    <div className={`edit-dock ${open ? 'open' : ''} ${gesture ? 'aside' : ''}`} role="toolbar" aria-label="Edit tools">
       <button
         className="edit-dock-tab"
         aria-label={open ? 'Tuck the edit tools away' : 'Show the edit tools'}
@@ -190,6 +200,13 @@ export function EditDock() {
           (current.room ? (
             // A picked room: its picture opens the room's own sheet (name, lights, people).
             <button className="edit-dock-cur tap" title={`${current.name}: settings`} tabIndex={open ? 0 : -1} onClick={() => useStore.getState().select({ kind: 'room', id: current.room! })}>
+              <span className="pic">{current.pic}</span>
+              <span className="nm">{current.name}</span>
+              <span className="more">Settings</span>
+            </button>
+          ) : current.window ? (
+            // A picked window: its picture opens its settings (style, move, remove).
+            <button className="edit-dock-cur tap" title={`${current.name}: settings`} tabIndex={open ? 0 : -1} onClick={() => ed().openWindowSheet(!useEditor.getState().windowSheet)}>
               <span className="pic">{current.pic}</span>
               <span className="nm">{current.name}</span>
               <span className="more">Settings</span>
@@ -268,6 +285,25 @@ export function EditDock() {
             </button>
           </>
         )}
+        {current?.window && (
+          <>
+            <div className="edit-dock-sep" />
+            <button
+              className="edit-dock-btn danger"
+              title="Take the window out (the wall closes)"
+              tabIndex={open ? 0 : -1}
+              onClick={() =>
+                void useStore
+                  .getState()
+                  .run({ type: 'editFacility', edit: { op: 'removeWindow', id: current.window! } }, 'Window removed')
+                  .then((r) => r.ok && ed().selectWindow(null))
+              }
+            >
+              <DeleteIcon />
+              <span>Delete</span>
+            </button>
+          </>
+        )}
         {current?.room && (
           <>
             <div className="edit-dock-sep" />
@@ -292,7 +328,7 @@ export function EditDock() {
           <UndoIcon />
           <span>Undo</span>
         </button>
-        {(tool !== 'select' || selected || roomEdit || current?.door) && (
+        {(tool !== 'select' || selected || roomEdit || current?.door || current?.window) && (
           <button
             className="edit-dock-btn"
             title="Done: put down what is in hand"
@@ -302,6 +338,8 @@ export function EditDock() {
               ed().select(null);
               ed().editRoom(null);
               ed().selectDoor(null);
+              ed().selectWindow(null);
+              ed().pickChar(null);
             }}
           >
             <DoneIcon />

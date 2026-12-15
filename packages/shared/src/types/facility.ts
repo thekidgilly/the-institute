@@ -208,6 +208,49 @@ export const DOOR_STYLES = [
 ] as const;
 export type DoorKind = (typeof DOOR_STYLES)[number]['id'];
 
+/**
+ * A window set into a wall: a pane of one of the Library's styles across one to three wall tiles
+ * (glass tiles: walls that can be seen through). Like a door it shows on every face of its wall.
+ */
+export interface FacilityWindow {
+  id: ID;
+  floorId: ID;
+  tiles: Vec2[];
+  /** horizontal: in a wall running across (a back or front wall); vertical: in a side wall. */
+  orientation: 'horizontal' | 'vertical';
+  kind: WindowKind;
+}
+
+/** Window styles in the Library (Windows). w: tiles wide where the wall allows it. */
+export const WINDOW_STYLES = [
+  { id: 'lab-window', name: 'Lab window', w: 1 },
+  { id: 'observation', name: 'Observation glass', w: 3 },
+  { id: 'porthole', name: 'Porthole', w: 1 },
+  { id: 'blast-window', name: 'Blast window', w: 1 },
+  { id: 'control', name: 'Control-room glass', w: 2 },
+  { id: 'sash', name: 'Sash window', w: 1 },
+  { id: 'casement', name: 'Casement window', w: 1 },
+  { id: 'leaded', name: 'Leaded library window', w: 1 },
+  { id: 'arched-window', name: 'Arched window', w: 1 },
+  { id: 'picture', name: 'Picture window', w: 2 },
+  { id: 'factory', name: 'Factory grid window', w: 2 },
+  { id: 'clerestory', name: 'Clerestory strip', w: 3 },
+  { id: 'barred', name: 'Barred window', w: 1 },
+  { id: 'glass-block', name: 'Glass block window', w: 1 },
+  { id: 'frosted', name: 'Frosted window', w: 1 },
+  { id: 'viewing', name: 'Clean-room viewing panel', w: 2 },
+  { id: 'blinds', name: 'Window with blinds', w: 1 },
+  { id: 'cell-slot', name: 'Cell slot', w: 1 },
+  { id: 'wired', name: 'Wired-glass window', w: 1 },
+  { id: 'bunker-slit', name: 'Bunker slit', w: 2 },
+  { id: 'shuttered', name: 'Shuttered window', w: 1 },
+  { id: 'boarded', name: 'Boarded-up window', w: 1 },
+  { id: 'stained', name: 'Stained glass', w: 1 },
+  { id: 'rose', name: 'Rose window', w: 1 },
+  { id: 'lancet', name: 'Gothic lancet', w: 1 },
+] as const;
+export type WindowKind = (typeof WINDOW_STYLES)[number]['id'];
+
 export type FacilityObjectType =
   /** An animated special effect (sprite: 'fx:<effect>'; settings in FacilityObject.fx). */
   | 'fx'
@@ -366,6 +409,8 @@ export interface Facility {
   rooms: Room[];
   hallways: Hallway[];
   doors: Door[];
+  /** Windows from the Library, set into walls (maps from before windows had styles have none). */
+  windows?: FacilityWindow[];
   objects: FacilityObject[];
   cameras: SurveillanceCamera[];
   /** Bumped by every map edit, so renderers know to repaint. */

@@ -3,7 +3,7 @@
  * character) and then tap the map where it should go. Pieces already on the map are edited by
  * tapping them on the map (ItemPanel); people by tapping them (the inspector).
  */
-import { DOOR_STYLES, FLOOR_FINISHES, WALL_STYLES, type FacilityObject } from '@institute/shared';
+import { DOOR_STYLES, FLOOR_FINISHES, WALL_STYLES, WINDOW_STYLES, type FacilityObject } from '@institute/shared';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { facilityCollection, GROUPS, searchCatalog, type CatalogItem } from '../../editor/catalog';
 import { lookPresets, type LookPreset } from '../../editor/looks';
@@ -12,6 +12,7 @@ import { paintFrontObject } from '../../game/front/furniture';
 import { finishSwatch } from '../../game/front/finishes';
 import { wallSwatch } from '../../game/front/building';
 import { doorSwatch } from '../../game/front/doors';
+import { windowSwatch } from '../../game/front/windows';
 import { getScene } from '../../game/PhaserGame';
 import { useEditor } from '../../store/editor';
 import { useStore } from '../../store/store';
@@ -179,12 +180,10 @@ function Walls() {
 }
 
 /**
- * Doors & windows: the door styles, grouped by the wall type each is made for, and the window tool.
- * Pick a door: it drops into the middle of the map, glowing, ready to drag onto any wall (it turns
- * to that wall's view as it snaps in). A tap on a wall puts it straight in there.
+ * Doors: all 25 door styles. Pick one: it drops into the middle of the map, glowing, ready to drag
+ * onto any wall (it turns to that wall's view as it snaps in). A tap on a wall puts it straight in.
  */
-function Openings() {
-  const setTool = useEditor((s) => s.setTool);
+function Doors() {
   const pickDoor = useEditor((s) => s.pickDoor);
   const drop = (id: string) => {
     // Close first, so the door drops into the middle of the whole map you can see.
@@ -195,30 +194,39 @@ function Openings() {
   };
   return (
     <>
-      <button className="btn" onClick={() => { setTool('window'); closeLibrary(); }}>Add or remove window</button>
-      {WALL_STYLES.map((w) => {
-        const list = DOOR_STYLES.filter((d) => d.wall === w.id);
-        return (
-          <div key={w.id}>
-            <div className="lib-sub">
-              For {w.name.toLowerCase()} <span className="muted">{list.length}</span>
-            </div>
-            <div className="lib-grid door-grid">
-              {list.map((d) => (
-                <button
-                  key={d.id}
-                  className="lib-item"
-                  onClick={() => drop(d.id)}
-                >
-                  <img src={doorSwatch(d.id)} alt="" style={{ imageRendering: 'pixelated' }} />
-                  <span>{d.name}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        );
-      })}
+      <div className="lib-grid door-grid">
+        {DOOR_STYLES.map((d) => (
+          <button key={d.id} className="lib-item" onClick={() => drop(d.id)}>
+            <img src={doorSwatch(d.id)} alt="" style={{ imageRendering: 'pixelated' }} />
+            <span>{d.name}</span>
+          </button>
+        ))}
+      </div>
       <p className="small muted">Pick a door and drag it onto any wall: it turns to face the way that wall does. Tap a door on the map to pick it: drag it to another wall to move it, or use the edit toolbar to change it or take it out.</p>
+    </>
+  );
+}
+
+/** Windows: all 25 window styles, placed and moved exactly like doors. */
+function Windows() {
+  const pickWindow = useEditor((s) => s.pickWindow);
+  const drop = (id: string) => {
+    closeLibrary();
+    const ed = getScene()?.mapEditor;
+    if (ed) ed.dropWindow(id);
+    else pickWindow(id);
+  };
+  return (
+    <>
+      <div className="lib-grid door-grid">
+        {WINDOW_STYLES.map((w) => (
+          <button key={w.id} className="lib-item" onClick={() => drop(w.id)}>
+            <img src={windowSwatch(w.id)} alt="" style={{ imageRendering: 'pixelated' }} />
+            <span>{w.name}</span>
+          </button>
+        ))}
+      </div>
+      <p className="small muted">Pick a window and drag it onto any wall: it turns to face the way that wall does. Tap a window on the map to pick it: drag it to another wall to move it, or use the edit toolbar to change it or take it out.</p>
     </>
   );
 }
@@ -243,7 +251,8 @@ const TOP: { id: string; icon: string }[] = [
   { id: 'Packs', icon: '▤' },
   { id: 'Walls', icon: '▦' },
   { id: 'Flooring', icon: '⌗' },
-  { id: 'Doors & windows', icon: '▥' },
+  { id: 'Doors', icon: '▥' },
+  { id: 'Windows', icon: '⊞' },
   ...GROUPS.map((g) => ({ id: g.id, icon: g.icon })),
   { id: 'Characters', icon: '☺' },
 ];
@@ -317,8 +326,12 @@ function Characters() {
                   className="look-card"
                   onClick={() => {
                     const d = l.draft;
-                    pickCharacter({ draft: d, name: `${d.title ? d.title + ' ' : ''}${d.firstName} ${d.lastName}`.trim() });
+                    const name = `${d.title ? d.title + ' ' : ''}${d.firstName} ${d.lastName}`.trim();
+                    // Close first, so they come in where you are looking at the map.
                     closeLibrary();
+                    const ed = getScene()?.mapEditor;
+                    if (ed) void ed.dropCharacter(d, name);
+                    else pickCharacter({ draft: d, name });
                   }}
                 >
                   <span className="look-art">
@@ -334,7 +347,7 @@ function Characters() {
           </div>
         </div>
       ))}
-      <p className="small muted">Tap a character, then tap a room to bring them in. Tap them on the map to change their name, story and mind.</p>
+      <p className="small muted">Tap a character: they come onto the map where you are looking, glowing, ready to drag to another spot. Tap them on the map for their settings: name, story, mind and model.</p>
     </>
   );
 }
@@ -484,8 +497,10 @@ export function LibrarySection() {
         )
       ) : tab === 'Characters' ? (
         <Characters />
-      ) : tab === 'Walls' ? <Walls /> : tab === 'Flooring' ? <Flooring /> : tab === 'Doors & windows' ? (
-        <Openings />
+      ) : tab === 'Walls' ? <Walls /> : tab === 'Flooring' ? <Flooring /> : tab === 'Doors' ? (
+        <Doors />
+      ) : tab === 'Windows' ? (
+        <Windows />
       ) : group ? (
         group.id === 'Effects' ? (
           [...new Set(items.filter((i) => i.category === 'Special effects').map((i) => i.group ?? ''))].map((g) => {

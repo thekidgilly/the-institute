@@ -15,7 +15,7 @@ import type { ActivityKind } from '../types/character';
 import type { Facing, ID } from '../types/core';
 import { grownOpenMap, OPEN_GROUND, ROOM_TEMPLATES, roomLights } from './blank';
 import type { Rect, Vec2 } from '../types/core';
-import { DOOR_STYLES, GROUNDS, TILE, WALL_STYLES, type Door, type FxSettings, type Facility, type FacilityFloor, type FacilityObject, type FacilityObjectType, type InteractionSpot, type Room, type RoomLighting } from '../types/facility';
+import { DOOR_STYLES, GROUNDS, TILE, WALL_STYLES, WINDOW_STYLES, type Door, type FxSettings, type Facility, type FacilityFloor, type FacilityObject, type FacilityObjectType, type FacilityWindow, type InteractionSpot, type Room, type RoomLighting, type WindowKind } from '../types/facility';
 
 export interface NewObject {
   id?: ID;
@@ -57,6 +57,16 @@ export type FacilityEdit =
   | { op: 'removeDoor'; id: ID }
   | { op: 'restoreDoor'; door: Door }
   | { op: 'setDoorKind'; id: ID; kind: Door['kind'] }
+  /**
+   * Set a window into a wall (Library → Windows): one to three wall tiles along the wall, as wide as
+   * its style where the wall allows. Its tiles become glass (walls you can see through).
+   */
+  | { op: 'addWindow'; x: number; y: number; kind?: WindowKind; id?: ID; width?: 1 | 2 | 3 }
+  /** Move a window to another wall (style and id go with it). `exact`: put it back just as it was (undo). */
+  | { op: 'moveWindow'; id: ID; x: number; y: number; exact?: FacilityWindow }
+  | { op: 'removeWindow'; id: ID }
+  | { op: 'restoreWindow'; window: FacilityWindow }
+  | { op: 'setWindowKind'; id: ID; kind: WindowKind }
   /** Swap in a whole map (new blank map, loading a saved one; undo swaps back). `shift` moves the people standing in a rectangle (undoing a room move). */
   | { op: 'replace'; facility: Facility; label?: string; shift?: RoomShift }
   /** Move a room with everything in it (walls, windows, doors to the outside, floors, furniture, lights, people). */
@@ -72,8 +82,8 @@ export type FacilityEdit =
   | { op: 'setAmbient'; ambient: 'day' | 'dusk' | 'night' | null }
   /** Eraser: walls, floors and doors back to bare ground (black on a black map) as one undo step. */
   | { op: 'erase'; cells: { x: number; y: number }[] }
-  /** Undo of an erase: the tiles as they were, and any rooms and doors it took away. */
-  | { op: 'unerase'; cells: { x: number; y: number; tile: number; area: string; finish: string; wall?: string }[]; rooms: Room[]; doors: Door[] };
+  /** Undo of an erase: the tiles as they were, and any rooms, doors and windows it took away. */
+  | { op: 'unerase'; cells: { x: number; y: number; tile: number; area: string; finish: string; wall?: string }[]; rooms: Room[]; doors: Door[]; windows?: FacilityWindow[] };
 
 /** People standing inside this rectangle move by dx, dy (a room moved, with them in it). */
 export interface RoomShift {
@@ -343,7 +353,57 @@ let counter = 0;
 const freshId = () => `obj-${Date.now().toString(36)}-${(counter++).toString(36)}`;
 
 /** Apply one edit. Throws FacilityEditError with a reason a person can read. */
+/**
+ * Apply one edit. Windows are kept true to their walls afterwards: one whose glass is gone (a wall
+ * opened, a room taken down) goes with it.
+ */
 export function applyFacilityEdit(facility: Facility, e: FacilityEdit): EditResult {
+  const r = applyEdit(facility, e);
+  return { ...r, facility: keepWindowsTrue(r.facility) };
+}
+
+/** Windows whose tiles are all still glass (the rest are dropped). */
+function keepWindowsTrue(f: Facility): Facility {
+  if (!f.windows?.length) return f;
+  const fl = f.floors[0];
+  const ok = f.windows.filter((w) => w.tiles.every((t) => t.x >= 0 && t.y >= 0 && t.x < fl.width && t.y < fl.height && fl.tiles[t.y * fl.width + t.x] === TILE.GLASS));
+  return ok.length === f.windows.length ? f : { ...f, windows: ok };
+}
+
+/**
+ * Where a window fits round wall tile (x, y): which way the wall runs there and the tiles it takes
+ * (as many of `want` as the wall allows, centred on the tile where it can be), or why not.
+ */
+function windowFit(facility: Facility, x: number, y: number, want: number, ignore?: ID): { orientation: FacilityWindow['orientation']; tiles: Vec2[] } | string {
+  const floor = facility.floors[0];
+  const W = floor.width;
+  const at = (xx: number, yy: number) => (xx < 0 || yy < 0 || xx >= W || yy >= floor.height ? -1 : yy * W + xx);
+  const t = (i: number) => (i < 0 ? TILE.ROCK : floor.tiles[i]);
+  const open = (i: number) => (t(i) === TILE.FLOOR || t(i) === TILE.HALL) && !!floor.areas[i];
+  const solid = (i: number) => t(i) === TILE.WALL || t(i) === TILE.GLASS || t(i) === TILE.DOOR;
+  // Along a wall running across (floor above or below it, wall either side) or down it.
+  const across = (xx: number, yy: number) => (open(at(xx, yy - 1)) || open(at(xx, yy + 1))) && !solid(at(xx, yy - 1)) && !solid(at(xx, yy + 1)) && solid(at(xx - 1, yy)) && solid(at(xx + 1, yy));
+  const down = (xx: number, yy: number) => (open(at(xx - 1, yy)) || open(at(xx + 1, yy))) && !solid(at(xx - 1, yy)) && !solid(at(xx + 1, yy)) && solid(at(xx, yy - 1)) && solid(at(xx, yy + 1));
+  const taken = (xx: number, yy: number) => (facility.windows ?? []).some((w) => w.id !== ignore && w.tiles.some((p) => p.x === xx && p.y === yy));
+  const i0 = at(x, y);
+  if (t(i0) === TILE.GLASS) return taken(x, y) ? 'There is already a window here' : 'That is glass already';
+  if (t(i0) !== TILE.WALL) return 'Windows go in walls: drag it onto a wall';
+  const orientation = across(x, y) ? 'horizontal' : down(x, y) ? 'vertical' : null;
+  if (!orientation) return 'Windows go along a wall, not at a corner or the end of one';
+  const [dx, dy] = orientation === 'horizontal' ? [1, 0] : [0, 1];
+  const fits = (xx: number, yy: number) => t(at(xx, yy)) === TILE.WALL && (orientation === 'horizontal' ? across(xx, yy) : down(xx, yy)) && !taken(xx, yy);
+  for (let n = Math.max(1, Math.min(3, want)); n >= 1; n--) {
+    // The run of n tiles holding (x, y): centred on it first.
+    const starts = Array.from({ length: n }, (_, k) => -k).sort((p, q) => Math.abs(p + (n - 1) / 2) - Math.abs(q + (n - 1) / 2));
+    for (const a of starts) {
+      const tiles = Array.from({ length: n }, (_, k) => ({ x: x + (a + k) * dx, y: y + (a + k) * dy }));
+      if (tiles.every((p) => fits(p.x, p.y))) return { orientation, tiles };
+    }
+  }
+  return 'Windows go along a wall, not at a corner or the end of one';
+}
+
+function applyEdit(facility: Facility, e: FacilityEdit): EditResult {
   const floor = facility.floors[0];
   const next = (objects: FacilityObject[], fl: FacilityFloor = floor): Facility => ({ ...facility, floors: [fl, ...facility.floors.slice(1)], objects, rev: (facility.rev ?? 0) + 1, edited: true });
   const fail = (m: string): never => {
@@ -455,6 +515,48 @@ export function applyFacilityEdit(facility: Facility, e: FacilityEdit): EditResu
       const d = facility.doors.find((x) => x.id === e.id) ?? fail('No such door');
       return { facility: { ...next(facility.objects), doors: facility.doors.map((x) => (x.id === d.id ? { ...x, kind: e.kind } : x)) }, inverse: { op: 'setDoorKind', id: d.id, kind: d.kind }, summary: `Door changed to ${DOOR_STYLES.find((s) => s.id === e.kind)?.name ?? e.kind}`, tiles: [] };
     }
+    case 'addWindow': {
+      if (e.kind && !WINDOW_STYLES.some((st) => st.id === e.kind)) fail('No such window');
+      const kind = e.kind ?? 'lab-window';
+      if (e.id && (facility.windows ?? []).some((w) => w.id === e.id)) fail('That window is already in');
+      const fit = windowFit(facility, e.x, e.y, e.width ?? WINDOW_STYLES.find((st) => st.id === kind)?.w ?? 1);
+      if (typeof fit === 'string') fail(fit);
+      const { orientation, tiles: at } = fit as Exclude<typeof fit, string>;
+      const tiles = [...floor.tiles];
+      for (const p of at) tiles[p.y * floor.width + p.x] = TILE.GLASS;
+      const win: FacilityWindow = { id: e.id ?? freshId().replace('obj-', 'window-'), floorId: floor.id, tiles: at, orientation, kind };
+      return { facility: { ...next(facility.objects, { ...floor, tiles }), windows: [...(facility.windows ?? []), win] }, inverse: { op: 'removeWindow', id: win.id }, summary: `Added a ${WINDOW_STYLES.find((st) => st.id === kind)?.name.toLowerCase() ?? 'window'}`, tiles: [] };
+    }
+    case 'removeWindow': {
+      const w = (facility.windows ?? []).find((x) => x.id === e.id) ?? fail('No such window');
+      const tiles = [...floor.tiles];
+      for (const p of w.tiles) if (tiles[p.y * floor.width + p.x] === TILE.GLASS) tiles[p.y * floor.width + p.x] = TILE.WALL;
+      return { facility: { ...next(facility.objects, { ...floor, tiles }), windows: (facility.windows ?? []).filter((x) => x.id !== w.id) }, inverse: { op: 'restoreWindow', window: w }, summary: 'Took a window out', tiles: [] };
+    }
+    case 'restoreWindow': {
+      const w = e.window;
+      if ((facility.windows ?? []).some((x) => x.id === w.id)) fail('That window is already in');
+      const tiles = [...floor.tiles];
+      for (const p of w.tiles) {
+        const i = p.y * floor.width + p.x;
+        if (p.x < 0 || p.y < 0 || p.x >= floor.width || p.y >= floor.height || tiles[i] !== TILE.WALL) fail('The wall there has changed');
+        tiles[i] = TILE.GLASS;
+      }
+      return { facility: { ...next(facility.objects, { ...floor, tiles }), windows: [...(facility.windows ?? []), w] }, inverse: { op: 'removeWindow', id: w.id }, summary: 'Put a window back', tiles: [] };
+    }
+    case 'moveWindow': {
+      const w = (facility.windows ?? []).find((x) => x.id === e.id) ?? fail('No such window');
+      const tiles = [...floor.tiles];
+      for (const p of w.tiles) tiles[p.y * floor.width + p.x] = TILE.WALL;
+      const without: Facility = { ...facility, floors: [{ ...floor, tiles }, ...facility.floors.slice(1)], windows: (facility.windows ?? []).filter((x) => x.id !== w.id) };
+      const put = e.exact ? applyEdit(without, { op: 'restoreWindow', window: { ...e.exact, id: w.id, kind: w.kind } }) : applyEdit(without, { op: 'addWindow', x: e.x, y: e.y, kind: w.kind, id: w.id });
+      return { facility: { ...put.facility, rev: (facility.rev ?? 0) + 1 }, inverse: { op: 'moveWindow', id: w.id, x: w.tiles[0].x, y: w.tiles[0].y, exact: w }, summary: 'Moved a window', tiles: [] };
+    }
+    case 'setWindowKind': {
+      if (!WINDOW_STYLES.some((st) => st.id === e.kind)) fail('No such window');
+      const w = (facility.windows ?? []).find((x) => x.id === e.id) ?? fail('No such window');
+      return { facility: { ...next(facility.objects), windows: (facility.windows ?? []).map((x) => (x.id === w.id ? { ...x, kind: e.kind } : x)) }, inverse: { op: 'setWindowKind', id: w.id, kind: w.kind }, summary: `Window changed to ${WINDOW_STYLES.find((st) => st.id === e.kind)?.name ?? e.kind}`, tiles: [] };
+    }
     case 'replace': {
       const f = e.facility;
       if (!f?.floors?.[0]?.tiles?.length || !Array.isArray(f.rooms) || !Array.isArray(f.objects)) fail('That map is damaged');
@@ -488,6 +590,15 @@ export function applyFacilityEdit(facility: Facility, e: FacilityEdit): EditResu
       const areas = [...floor.areas];
       const fin = floor.finish ? [...floor.finish] : new Array<string>(W * H).fill('');
       const before: { x: number; y: number; tile: number; area: string; finish: string; wall?: string }[] = [];
+      // A window touched by the eraser comes out whole: the glass it leaves behind is wall again.
+      const windowsOut = (facility.windows ?? []).filter((w) => w.tiles.some((t) => want.has(t.y * W + t.x)));
+      for (const w of windowsOut)
+        for (const t of w.tiles) {
+          const i = t.y * W + t.x;
+          if (want.has(i) || tiles[i] !== TILE.GLASS) continue;
+          before.push({ x: t.x, y: t.y, tile: TILE.GLASS, area: areas[i], finish: fin[i] ?? '', ...(floor.walls?.[i] ? { wall: floor.walls[i] } : {}) });
+          tiles[i] = TILE.WALL;
+        }
       for (const i of want) {
         const bare = tiles[i] === TILE.FLOOR && areas[i] === OPEN_GROUND && (fin[i] === '' || (fin[i] === 'void' && facility.ground === 'void'));
         if (bare) continue;
@@ -497,7 +608,7 @@ export function applyFacilityEdit(facility: Facility, e: FacilityEdit): EditResu
         areas[i] = OPEN_GROUND;
         fin[i] = '';
       }
-      if (!before.length) fail('Nothing to erase there');
+      if (!before.some((b) => want.has(b.y * W + b.x))) fail('Nothing to erase there');
       // Rooms with nothing left of them go too.
       const left = new Set(areas);
       const roomsOut = facility.rooms.filter((r) => r.id !== OPEN_GROUND && !r.outdoor && !left.has(r.id) && before.some((b) => b.area === r.id));
@@ -507,8 +618,9 @@ export function applyFacilityEdit(facility: Facility, e: FacilityEdit): EditResu
           ...next(facility.objects, { ...floor, tiles, areas, finish: fin }),
           rooms: facility.rooms.filter((r) => !gone.has(r.id)),
           doors: facility.doors.filter((d) => !doorsOut.includes(d)),
+          ...(windowsOut.length ? { windows: (facility.windows ?? []).filter((w) => !windowsOut.includes(w)) } : {}),
         },
-        inverse: { op: 'unerase', cells: before, rooms: roomsOut, doors: doorsOut },
+        inverse: { op: 'unerase', cells: before, rooms: roomsOut, doors: doorsOut, ...(windowsOut.length ? { windows: windowsOut } : {}) },
         summary: `Erased ${before.length} tile${before.length === 1 ? '' : 's'}`,
         tiles: before.map((b) => ({ x: b.x, y: b.y })),
       };
@@ -529,11 +641,13 @@ export function applyFacilityEdit(facility: Facility, e: FacilityEdit): EditResu
       }
       const have = new Set(facility.rooms.map((r) => r.id));
       const haveDoor = new Set(facility.doors.map((d) => d.id));
+      const haveWindow = new Set((facility.windows ?? []).map((w) => w.id));
       return {
         facility: {
           ...next(facility.objects, { ...floor, tiles, areas, finish: fin, ...(walls ? { walls } : {}) }),
           rooms: [...facility.rooms, ...e.rooms.filter((r) => !have.has(r.id))],
           doors: [...facility.doors, ...e.doors.filter((d) => !haveDoor.has(d.id))],
+          ...(e.windows?.length || facility.windows ? { windows: [...(facility.windows ?? []), ...(e.windows ?? []).filter((w) => !haveWindow.has(w.id))] } : {}),
         },
         inverse: { op: 'erase', cells: e.cells.map((c) => ({ x: c.x, y: c.y })) },
         summary: 'Put back what was erased',
@@ -595,6 +709,9 @@ export function applyFacilityEdit(facility: Facility, e: FacilityEdit): EditResu
     }
     case 'setWindow': {
       const i = e.y * floor.width + e.x;
+      // Glass that is part of a window from the Library: the window comes out whole.
+      const styled = !e.glazed ? (facility.windows ?? []).find((w) => w.tiles.some((t) => t.x === e.x && t.y === e.y)) : undefined;
+      if (styled) return applyEdit(facility, { op: 'removeWindow', id: styled.id });
       if (!Number.isInteger(e.x) || !Number.isInteger(e.y) || e.x < 0 || e.x >= floor.width || e.y < 0 || e.y >= floor.height ||
           floor.tiles[i] !== (e.glazed ? TILE.WALL : TILE.GLASS)) fail('Tap a wall or window');
       const tiles = [...floor.tiles];
@@ -1058,6 +1175,20 @@ function reshapeRoom(facility: Facility, room: Room, N: Rect, dx: number, dy: nu
     const t = ringTile(N, wdw.side, wdw.along + shiftAlong(wdw.side));
     if (t && tiles[at(t.x, t.y)] === TILE.WALL) tiles[at(t.x, t.y)] = TILE.GLASS;
   }
+  // Windows from the Library go the same way, each as a whole; one in a wall another room keeps
+  // stays there with it (and leaves no copy in the new wall).
+  const movedWindows = new Map<string, FacilityWindow>();
+  for (const w of facility.windows ?? []) {
+    const sides = w.tiles.map((p) => ringSide(O, p.x, p.y));
+    if (!sides.every((q) => q && q.side === sides[0]!.side)) continue;
+    const side = sides[0]!.side;
+    const to = sides.map((q) => ringTile(N, side, q!.along + shiftAlong(side)));
+    if (w.tiles.every((p) => tiles[at(p.x, p.y)] === TILE.GLASS)) {
+      if (moving) for (const t of to) if (t && !w.tiles.some((p) => p.x === t.x && p.y === t.y) && tiles[at(t.x, t.y)] === TILE.GLASS) tiles[at(t.x, t.y)] = TILE.WALL;
+      continue;
+    }
+    if (to.every((t) => t && tiles[at(t.x, t.y)] === TILE.GLASS)) movedWindows.set(w.id, { ...w, tiles: to as Vec2[] });
+  }
   // Its doors move with their walls; each is kept if it still opens between two different areas.
   const floorish = (i: number) => i >= 0 && (tiles[i] === TILE.FLOOR || tiles[i] === TILE.HALL) && !!areas[i];
   const idx = (x: number, y: number) => (x < 0 || y < 0 || x >= W || y >= H ? -1 : at(x, y));
@@ -1103,6 +1234,7 @@ function reshapeRoom(facility: Facility, room: Room, N: Rect, dx: number, dy: nu
     floors: [{ ...floor, tiles, areas, finish: fin }, ...facility.floors.slice(1)],
     rooms: facility.rooms.map((r) => (r.id === id ? nr : r)),
     doors,
+    ...(facility.windows ? { windows: facility.windows.map((w) => movedWindows.get(w.id) ?? w) } : {}),
     cameras: facility.cameras.map((c) => (c.roomId === id ? { ...c, center: { x: nb.x + nb.w / 2, y: nb.y + nb.h / 2 } } : c)),
     rev: (facility.rev ?? 0) + 1,
     edited: true,

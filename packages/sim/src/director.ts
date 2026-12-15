@@ -177,20 +177,33 @@ function handle(sim: Simulation, cmd: DirectorCommand): Outcome {
     case 'createCharacter': {
       if (cmd.id && sim.character(cmd.id)) fail('A character with that id already exists');
       const c = buildCharacter(cmd.draft, cmd.id ?? newId(), sim.realNow());
+      // Brought in at a spot on the map (the Library drops them where you are looking): the
+      // nearest floor someone can stand on.
+      const at = cmd.tile ? (sim.isFreeStandTile(cmd.tile.x, cmd.tile.y) ? { x: cmd.tile.x, y: cmd.tile.y } : sim.findFreeTileNear(cmd.tile, 24)) : null;
+      if (cmd.tile && !at) fail('People need floor to stand on: build a room or lay a floor here first');
+      const spot = at ? sim.room(w.facility.floors[0].areas[sim.grid.idx(at.x, at.y)]) : undefined;
+      const home = cmd.roomId ?? (spot && !spot.outdoor ? spot.id : undefined);
       // Ready-made people name rooms of the original facility: on a map without them, they live
       // where they are brought in.
-      if (c.residenceRoomId && !sim.room(c.residenceRoomId)) c.residenceRoomId = cmd.roomId && sim.room(cmd.roomId) ? cmd.roomId : undefined;
+      if (c.residenceRoomId && !sim.room(c.residenceRoomId)) c.residenceRoomId = home && sim.room(home) ? home : undefined;
       if (c.workRoomId && !sim.room(c.workRoomId)) c.workRoomId = undefined;
       validateCharacter(sim, c);
-      const roomId = cmd.roomId ?? c.residenceRoomId ?? 'res-a';
-      const room = sim.room(roomId);
-      if (!room) fail('Unknown room');
-      const tile = sim.freeTileInRoom(room);
-      if (!tile) fail(`${room.name} has no free space`);
-      c.position = tile;
+      let where: string;
+      if (at) {
+        c.position = at;
+        where = spot?.name ?? 'the map';
+      } else {
+        const roomId = cmd.roomId ?? c.residenceRoomId ?? 'res-a';
+        const room = sim.room(roomId);
+        if (!room) fail('Unknown room');
+        const tile = sim.freeTileInRoom(room);
+        if (!tile) fail(`${room.name} has no free space`);
+        c.position = tile;
+        where = room.name;
+      }
       w.characters.push(c);
       sim.ensureRuntime(c);
-      return { summary: `Created ${displayName(c)} in ${room.name}`, createdId: c.id, inverse: { type: 'deleteCharacter', id: c.id } };
+      return { summary: `Created ${displayName(c)} in ${where}`, createdId: c.id, inverse: { type: 'deleteCharacter', id: c.id } };
     }
     case 'updateCharacter': {
       const c = need(sim, cmd.id);
@@ -308,6 +321,8 @@ function handle(sim: Simulation, cmd: DirectorCommand): Outcome {
       c.position = { ...tile! };
       sim.occupancy.set(sim.grid.idx(tile!.x, tile!.y), c.id);
       rt.lastArea = sim.world.facility.floors[0].areas[sim.grid.idx(tile!.x, tile!.y)];
+      // Moved in the map editor: set down there, nothing to remember.
+      if (cmd.quiet) return { summary: `Moved ${displayName(c)} to ${where}`, inverse: { type: 'teleport', id: c.id, tile: from, quiet: true } };
       sim.addMemory({
         characterId: c.id,
         category: 'important_event',

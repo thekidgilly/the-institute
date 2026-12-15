@@ -73,6 +73,8 @@ Experimental Lab Equipment Set A adds 18 individually placeable props under Tech
   turned, mirror images; the doorway on the wall top between). `doorLook` (front/building.ts) says which view goes at
   each pixel, from the walls' own geometry; `paintDoor` (front/doors.ts) fills it. From the Library a door drops into
   the middle of the view and is dragged onto any wall (snaps and turns as it goes); off the walls it stays in hand.
+- **Windows**: 25 styles, records in `facility.windows` on glass tiles; drawn like doors (front/windows.ts,
+  front/openings.ts). Characters come in from the Library at the view's middle (`createCharacter.tile`).
 - **Art standard**: 32 × 32 px per tile shown at half size (one tile = 16 world px), dark outline `#11111a`,
   four-tone shading lit from the upper left, premium secret-facility style.
 - **People**: World Build body/hair layers from the private atlas; the Head Doctor uses the `chr_doctor` sheet

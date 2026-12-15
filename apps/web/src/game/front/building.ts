@@ -690,7 +690,7 @@ function boxesOf(facility: Facility): Box[] {
  * there (DOOR_VIEW). Worked out from the same walls the building paints, so the door fills exactly
  * the faces round it, cut at the corners like them, and nothing hangs outside the wall.
  */
-export function doorLook(facility: Facility, d: Door): DoorLook {
+export function doorLook(facility: Facility, d: Pick<Door, 'tiles' | 'orientation' | 'floorId'>): DoorLook {
   const floor = facility.floors.find((f) => f.id === d.floorId) ?? facility.floors[0];
   const indoor = indoorAreaSet(facility);
   const env: FaceEnv = {
@@ -963,6 +963,11 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
   // their inner faces show: a tall back wall, narrow side walls, a low front wall and mitred
   // corners. A thin light rim runs along the wall tops between rooms; everything is outlined.
   const label = new Int32Array(PW * PH);
+  // Windows from the Library are drawn over their walls (windows.ts): their glass tiles are painted
+  // as the wall they sit in, so the wall shows round each pane. Glass from before styles stays glass.
+  const styled = new Set<number>();
+  for (const w of facility.windows ?? []) for (const t of w.tiles) styled.add(t.y * W + t.x);
+  const plainGlass = (tx: number, ty: number) => tile(tx, ty) === TILE.GLASS && !styled.has(ty * W + tx);
   const RIM = C('#b4bcc5');
   const RIM_GLASS = C('#bfe6f6');
   const RIM_SEAM = C('#98a1ab');
@@ -974,7 +979,7 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
   for (let ty = 0; ty < H; ty++)
     for (let tx = 0; tx < W; tx++) {
       if (!buildingAt(tx, ty)) continue;
-      const glass = tile(tx, ty) === TILE.GLASS;
+      const glass = plainGlass(tx, ty);
       // A standalone wall has no room box to draw its face. Show a metal cap
       // and an exposed front panel on the southern edge of each connected run.
       const freestanding = openSite && !buildingWall(floor, indoor, tx, ty);
@@ -1010,7 +1015,7 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
     const left = (ty: number) => solid(r.x - 1, ty);
     const right = (ty: number) => solid(r.x + r.w, ty);
     const th = (tx: number) => (tile(tx, r.y - 2) === TILE.ROCK ? TH + TALL_EXTRA : TH);
-    const glassAt = (X: number, Y: number) => tile(Math.floor(X / T), Math.floor(Y / T)) === TILE.GLASS;
+    const glassAt = (X: number, Y: number) => plainGlass(Math.floor(X / T), Math.floor(Y / T));
     const put = (X: number, Y: number, kind: number, c: RGB) => {
       if (X < 0 || Y < 0 || X >= PW || Y >= PH) return;
       label[Y * PW + X] = id * 4 + kind;
@@ -1175,7 +1180,7 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
     const r = bx.r;
     if (st.kind !== 'panel' || !st.stripe) continue;
     for (let tx = r.x; tx < r.x + r.w; tx++) {
-      if (!solid(tx, r.y - 1) || tile(tx, r.y - 1) === TILE.DOOR || tile(tx, r.y - 1) === TILE.GLASS) continue;
+      if (!solid(tx, r.y - 1) || tile(tx, r.y - 1) === TILE.DOOR || plainGlass(tx, r.y - 1)) continue;
       const h = tile(tx, r.y - 2) === TILE.ROCK ? TH + TALL_EXTRA : TH;
       // Painted into the wall itself (not the glow layer), so furniture in front of the wall covers it.
       s.r(tx * T, r.y * T - h + 2, T, 1, st.stripe);
