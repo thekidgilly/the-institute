@@ -20,6 +20,7 @@ import type { FacilityEdit } from './facility/edit';
 export type CharacterDraft = Partial<
   Pick<
     Character,
+    | 'species'
     | 'kind'
     | 'firstName'
     | 'lastName'

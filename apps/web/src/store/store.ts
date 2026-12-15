@@ -221,10 +221,10 @@ export const frameBus = {
 };
 
 /** People seen in a replay who are no longer (or not yet) in the live world. */
-export const replayCast = new Map<string, Pick<Character, 'id' | 'firstName' | 'lastName' | 'title' | 'kind' | 'subjectNumber' | 'appearance'>>();
+export const replayCast = new Map<string, Pick<Character, 'id' | 'firstName' | 'lastName' | 'title' | 'kind' | 'subjectNumber' | 'appearance' | 'species' | 'leashAnchor'>>();
 
 /** A character by id: the live world first, then the cast of the replay being shown. */
-export function castMember(id: string): Pick<Character, 'id' | 'firstName' | 'lastName' | 'title' | 'kind' | 'subjectNumber' | 'appearance'> | undefined {
+export function castMember(id: string): Pick<Character, 'id' | 'firstName' | 'lastName' | 'title' | 'kind' | 'subjectNumber' | 'appearance' | 'species' | 'leashAnchor'> | undefined {
   if (frameBus.replaying && replayCast.has(id)) return replayCast.get(id);
   return useStore.getState().world?.characters.find((c) => c.id === id) ?? replayCast.get(id);
 }

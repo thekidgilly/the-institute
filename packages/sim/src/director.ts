@@ -201,6 +201,7 @@ function handle(sim: Simulation, cmd: DirectorCommand): Outcome {
         c.position = tile;
         where = room.name;
       }
+      if (c.species === 'goat') c.leashAnchor = { ...c.position };
       w.characters.push(c);
       sim.ensureRuntime(c);
       return { summary: `Created ${displayName(c)} in ${where}`, createdId: c.id, inverse: { type: 'deleteCharacter', id: c.id } };
@@ -283,6 +284,7 @@ function handle(sim: Simulation, cmd: DirectorCommand): Outcome {
       if (!tile) fail('Build a room first');
       c.status = 'active';
       c.position = tile;
+      if (c.species === 'goat') c.leashAnchor = { ...tile };
       c.activity = null;
       sim.ensureRuntime(c);
       return { summary: `Restored ${displayName(c)} from the archive`, inverse: { type: 'archiveCharacter', id: c.id } };
@@ -319,6 +321,7 @@ function handle(sim: Simulation, cmd: DirectorCommand): Outcome {
       rt.tile = { ...tile! };
       rt.prev = { ...tile! };
       c.position = { ...tile! };
+      if (c.species === 'goat') c.leashAnchor = { ...tile! };
       sim.occupancy.set(sim.grid.idx(tile!.x, tile!.y), c.id);
       rt.lastArea = sim.world.facility.floors[0].areas[sim.grid.idx(tile!.x, tile!.y)];
       // Moved in the map editor: set down there, nothing to remember.
@@ -596,6 +599,7 @@ function snapshotOf(sim: Simulation, id: string): { character: Character; memori
 }
 
 const DRAFT_KEYS: (keyof CharacterDraft)[] = [
+  'species',
   'kind',
   'firstName',
   'lastName',
@@ -631,6 +635,7 @@ export function buildCharacter(draft: CharacterDraft, id: string, createdAt: str
   const d = sanitizeDraft(draft);
   return {
     id,
+    ...(d.species === 'goat' ? { species: d.species } : {}),
     kind: d.kind ?? 'subject',
     firstName: d.firstName ?? 'New',
     lastName: d.lastName ?? 'Subject',

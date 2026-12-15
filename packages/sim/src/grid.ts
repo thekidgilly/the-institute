@@ -6,6 +6,7 @@
 import { DECOR_TYPES, isVoidTile, TILE, type Door, type Facility, type FacilityFloor, type Vec2 } from '@institute/shared';
 
 export interface PathOptions {
+  leash?: Vec2;
   clearance: number;
   /** Extra tiles to treat as blocked (e.g. other characters) except the goal. */
   blocked?: Set<number>;
@@ -111,6 +112,7 @@ export class NavGrid {
         const nx = cx + DX[k];
         const ny = cy + DY[k];
         if (!this.inBounds(nx, ny)) continue;
+        if (opts.leash && Math.max(Math.abs(nx-opts.leash.x), Math.abs(ny-opts.leash.y)) > 2) continue;
         const ni = ny * W + nx;
         if (closed[ni]) continue;
         if (!this.passable(nx, ny, opts.clearance)) continue;

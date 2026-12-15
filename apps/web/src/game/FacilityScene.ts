@@ -1,4 +1,4 @@
-import { collectionAnimation } from './licensed';
+import { collectionAnimation, sprite as atlasSprite } from './licensed';
 /**
  * The renderer. Draws the facility, its doors, furniture, lights and characters from the world
  * view and render frames, in front-facing pixel art (see front/): the floor seen from above, walls
@@ -20,7 +20,7 @@ import { numToHex } from './art/palette';
 import { ASSET_KEYS, ASSET_OVERRIDES } from './assets/manifest';
 import { CINEMATIC_KEY, CinematicPipeline } from './CinematicPipeline';
 import { PERSPECTIVE_KEY, PerspectivePipeline } from './PerspectivePipeline';
-import { buildPresets, clamp, evalPreset, lerpPose, SPAN_MAX, SPAN_MIN, trackPose, type CameraPreset, type CamPose } from './camera/shots';
+import { mountedCameraPresets, buildPresets, clamp, evalPreset, lerpPose, SPAN_MAX, SPAN_MIN, trackPose, type CameraPreset, type CamPose } from './camera/shots';
 import { CURSOR, MapEditor } from './MapEditor';
 import { fxEffect, fxEffects, fxFootprint, fxGlows, fxImage } from './fx';
 import { groundFx } from './front/groundsArt';
@@ -37,6 +37,8 @@ import { paintWindow } from './front/windows';
 import { outlineSheet } from './front/paint';
 
 interface CharView {
+  tether?: Phaser.GameObjects.Graphics;
+  anchorImage?: Phaser.GameObjects.Image;
   id: string;
   sprite: Phaser.GameObjects.Sprite;
   ring: Phaser.GameObjects.Ellipse;
@@ -329,6 +331,8 @@ export class FacilityScene extends Phaser.Scene {
       if (this.facility && epoch === this.epoch && shell === this.shellSig) {
         // Only furniture moved, arrived or left: update just those pieces (no repaint, no hitch).
         this.buildObjects(world.facility);
+        for (const key of this.presets.keys()) if (key.startsWith('mounted-')) this.presets.delete(key);
+        for (const shot of mountedCameraPresets(world.facility)) this.presets.set(shot.id,shot);
         this.facilityRev = world.facility.rev ?? 0;
       } else {
         // A new world, or walls changed: repaint (the grounds are reused).
@@ -1010,6 +1014,26 @@ export class FacilityScene extends Phaser.Scene {
       this.addSheet(key + '-tmp', canvas);
       return key + '-tmp';
     }
+    if (c.species === 'goat') {
+      const goat = atlasSprite('ak_goat_experiment_goat');
+      if (goat) {
+        const sheet = document.createElement('canvas');
+        const width = 48;
+        sheet.width = width * FRAMES_PER_FACING;
+        sheet.height = SPRITE_H * FACINGS.length;
+        const ctx = sheet.getContext('2d')!;
+        for (let row = 0; row < FACINGS.length; row++) for (let col = 0; col < FRAMES_PER_FACING; col++) {
+          const step = col >= 6 && col <= 11 ? Math.round(Math.sin((col-6)*Math.PI/3)*1.5) : 0;
+          ctx.save();
+          ctx.translate(width*(col+.5), SPRITE_H*row + FOOT_Y);
+          ctx.scale(row === 2 ? -1 : 1, 1);
+          ctx.drawImage(goat,-goat.width/2,-goat.height-Math.abs(step));
+          ctx.restore();
+        }
+        this.addSheet(key,sheet);
+        return key;
+      }
+    }
     if (c.kind !== 'director' && c.appearance.spriteUrl && !this.textures.exists(key)) {
       // A custom sprite sheet (uploaded in the character editor, same layout as ours): load it,
       // then swap it in. Until then the drawn sprite stands in.
@@ -1084,6 +1108,8 @@ export class FacilityScene extends Phaser.Scene {
   private removeChar(id: string): void {
     const v = this.chars.get(id);
     if (!v) return;
+    v.anchorImage?.destroy();
+    v.tether?.destroy();
     v.sprite.destroy();
     v.ring.destroy();
     v.shadow.destroy();
@@ -1297,6 +1323,17 @@ export class FacilityScene extends Phaser.Scene {
       const x = Math.round(pp.x);
       const y = Math.round(pp.y) - (onBed ? 6 : 0);
       const depth = 10 + pp.y + (reach ? 4 : 0);
+      if (f.appearanceKey.startsWith('goat|')) {
+        const anchor = castMember(v.id)?.leashAnchor;
+        if (anchor) {
+          const ax=(anchor.x+.5)*T, ay=(anchor.y+.5)*T;
+          const pin=atlasSprite('ak_goat_leash_anchor');
+          if (pin && !v.anchorImage) v.anchorImage=this.add.image(ax,ay,this.addTexture('goat-leash-anchor',pin)).setScale(.5);
+          v.anchorImage?.setPosition(ax,ay).setDepth(9+ay);
+          const line=v.tether ??= this.add.graphics();
+          line.clear().lineStyle(1.5,0x171a22).lineBetween(ax,ay,x-2,y-9).lineStyle(.6,0x9197a0).lineBetween(ax,ay-1,x-2,y-10).setDepth(depth-.1);
+        }
+      }
       v.sprite.setPosition(x, y).setDepth(depth);
       v.shadow.setPosition(x, y - 0.5).setDepth(depth - 0.2).setVisible(!onBed);
       v.sprite.setFrame(asleep && v.sprite.texture.has(`lie${row}`) ? `lie${row}` : `f${row * FRAMES_PER_FACING + col}`);

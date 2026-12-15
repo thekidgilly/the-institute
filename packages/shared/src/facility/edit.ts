@@ -14,6 +14,7 @@
 import type { ActivityKind } from '../types/character';
 import type { Facing, ID } from '../types/core';
 import { grownOpenMap, OPEN_GROUND, ROOM_TEMPLATES, roomLights } from './blank';
+import { CAMERA_SPRITE, CAMERA_FACES, cameraFaces } from './mounted-camera';
 import type { Rect, Vec2 } from '../types/core';
 import { DOOR_STYLES, GROUNDS, TILE, WALL_STYLES, WINDOW_STYLES, type Door, type FxSettings, type Facility, type FacilityFloor, type FacilityObject, type FacilityObjectType, type FacilityWindow, type InteractionSpot, type Room, type RoomLighting, type WindowKind } from '../types/facility';
 
@@ -34,7 +35,7 @@ export interface NewObject {
 
 export type FacilityEdit =
   | { op: 'add'; object: NewObject }
-  | { op: 'move'; id: ID; x: number; y: number }
+  | { op: 'move'; id: ID; x: number; y: number; cameraFace?: number }
   | { op: 'remove'; id: ID }
   /** Put back an exact object (the undo of a remove). */
   | { op: 'restore'; object: FacilityObject }
@@ -294,9 +295,12 @@ function groundsProblem(facility: Facility, o: { type: FacilityObjectType; x: nu
   return null;
 }
 
-export function placementProblem(facility: Facility, o: { type: FacilityObjectType; x: number; y: number; w: number; h: number; blocking?: boolean; sprite?: string }, ignoreId?: string): string | null {
+export function placementProblem(facility: Facility, o: { type: FacilityObjectType; x: number; y: number; w: number; h: number; blocking?: boolean; sprite?: string; variant?: number }, ignoreId?: string): string | null {
   const floor = facility.floors[0];
   if (!Number.isInteger(o.x) || !Number.isInteger(o.y) || o.w < 1 || o.h < 1 || o.w > (o.type === 'grounds' ? 64 : 24) || o.h > (o.type === 'grounds' ? 32 : 24)) return 'Invalid position or size';
+  if (o.sprite === CAMERA_SPRITE && o.variant) {
+    return o.w === 1 && o.h === 1 && cameraFaces(floor,o.x,o.y).includes(o.variant) ? null : 'Aim at the room side of a wall';
+  }
   // Out on the grounds: anywhere inside the fence that is not the building.
   if (onGrounds(floor, o.x, o.y)) return groundsProblem(facility, o, ignoreId);
   if (o.x < 0 || o.y < 0 || o.x + o.w > floor.width || o.y + o.h > floor.height) return 'Outside the facility';
@@ -338,6 +342,10 @@ export function placementProblem(facility: Facility, o: { type: FacilityObjectTy
 function finishObject(facility: Facility, base: Omit<FacilityObject, 'spots' | 'roomId'> & { spots?: InteractionSpot[] }): FacilityObject {
   const floor = facility.floors[0];
   if (onGrounds(floor, base.x, base.y)) return { ...base, roomId: GROUNDS, blocking: false, spots: [] };
+  if (base.sprite === CAMERA_SPRITE && base.variant && CAMERA_FACES[base.variant]) {
+    const [dx,dy] = CAMERA_FACES[base.variant];
+    return { ...base, roomId: floor.areas[(base.y+dy)*floor.width+base.x+dx], blocking: false, spots: [] };
+  }
   const roomId = floor.areas[base.y * floor.width + base.x];
   const open = solidAt(facility, floor, base.id);
   for (let y = base.y; y < base.y + base.h; y++) for (let x = base.x; x < base.x + base.w; x++) if (base.blocking) open[y * floor.width + x] = 0;
@@ -778,16 +786,17 @@ function applyEdit(facility: Facility, e: FacilityEdit): EditResult {
     }
     case 'move': {
       const o = facility.objects.find((x) => x.id === e.id) ?? fail('No such piece');
-      if (o.x === e.x && o.y === e.y) fail('It is already there');
-      const why = placementProblem(facility, { ...o, x: e.x, y: e.y }, o.id);
+      const variant = o.sprite === CAMERA_SPRITE ? e.cameraFace ?? o.variant : o.variant;
+      if (o.x === e.x && o.y === e.y && variant === o.variant) fail('It is already there');
+      const why = placementProblem(facility, { ...o, variant, x: e.x, y: e.y }, o.id);
       if (why) fail(why);
       const dx = e.x - o.x;
       const dy = e.y - o.y;
       const moved = finishObject(
         { ...facility, objects: facility.objects.filter((x) => x.id !== o.id) },
-        { ...o, x: e.x, y: e.y, spots: o.spots.map((s) => ({ ...s, tile: { x: s.tile.x + dx, y: s.tile.y + dy } })) },
+        { ...o, variant, x: e.x, y: e.y, spots: o.spots.map((s) => ({ ...s, tile: { x: s.tile.x + dx, y: s.tile.y + dy } })) },
       );
-      return { facility: next(facility.objects.map((x) => (x.id === o.id ? moved : x))), inverse: { op: 'move', id: o.id, x: o.x, y: o.y }, summary: `Moved ${o.label ?? label(o.type)}`, object: moved, tiles: [] };
+      return { facility: next(facility.objects.map((x) => (x.id === o.id ? moved : x))), inverse: { op: 'move', id: o.id, x: o.x, y: o.y, ...(o.sprite === CAMERA_SPRITE ? {cameraFace:o.variant ?? 0} : {}) }, summary: `Moved ${o.label ?? label(o.type)}`, object: moved, tiles: [] };
     }
     case 'setTiles': {
       let f = facility;

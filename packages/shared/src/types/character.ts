@@ -208,6 +208,8 @@ export interface DecisionRecord {
 }
 
 export interface Character {
+  species?: 'goat';
+  leashAnchor?: Vec2;
   id: ID;
   kind: CharacterKind;
   // Identity

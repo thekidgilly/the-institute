@@ -13,6 +13,7 @@ from pathlib import Path
 from PIL import Image
 
 from experimental_lab import ARCHIVE, append_set
+from goat_experiment import SOURCE as GOAT_SOURCE, append_goat
 
 ROOT = Path(__file__).resolve().parents[2]
 INPUT = Path(sys.argv[1])
@@ -281,6 +282,7 @@ for key,(x,y,w,h) in frames.items():
     atlas.paste(images[key],(x,y))
 metadata = dict(frames=frames, density=density, items=items, animations=animations)
 atlas = append_set(atlas, metadata, INPUT / ARCHIVE)
+atlas = append_goat(atlas, metadata, INPUT / GOAT_SOURCE)
 atlas.save(OUT/'collection.png',optimize=True)
 (OUT/'collection.json').write_text(json.dumps(metadata,separators=(',',':')))
 print(atlas.size, len(items),Counter(i['pack'] for i in items))

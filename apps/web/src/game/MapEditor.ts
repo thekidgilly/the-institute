@@ -7,7 +7,7 @@ import type { CatalogItem } from '../editor/catalog';
  */
 import Phaser from 'phaser';
 import { finishPx } from './front/finishes';
-import { applyFacilityEdit, DOOR_STYLES, FLOOR_FINISHES, isFlatObject, isVoidTile, OPEN_GROUND, placementProblem, TILE, type CharacterDraft, type Door, type Facility, type FacilityWindow, type Vec2, type FacilityEdit, type FacilityObject, type FacilityObjectType, type Rect, type Room } from '@institute/shared';
+import { CAMERA_SPRITE, CAMERA_FACES, cameraFaces, applyFacilityEdit, DOOR_STYLES, FLOOR_FINISHES, isFlatObject, isVoidTile, OPEN_GROUND, placementProblem, TILE, type CharacterDraft, type Door, type Facility, type FacilityWindow, type Vec2, type FacilityEdit, type FacilityObject, type FacilityObjectType, type Rect, type Room } from '@institute/shared';
 import { ringAround, roomAtTile, snapFloor, snapPiece, snapRoom, type Gap, type Guide } from './assist';
 import { useEditor } from '../store/editor';
 import { useStore } from '../store/store';
@@ -38,6 +38,7 @@ export interface EditorHost {
 }
 
 interface Drag {
+  cameraFace?: number;
   id: string;
   /** Where the finger holds the piece, relative to its footprint's top-left corner (pixels). */
   gx: number;
@@ -420,8 +421,10 @@ export class MapEditor {
       if (f && o) {
         // The held position between tiles, so the pull to a line is gentle (assist.ts MAGNET).
         const sp = snapPiece(f, { x: (wx - d.gx) / T, y: (wy - d.gy) / T, w: o.w, h: o.h }, o.id);
-        d.x = sp.x;
-        d.y = sp.y;
+        const mount = o.sprite === CAMERA_SPRITE ? this.cameraMount(wx,wy) : null;
+        d.x = mount?.x ?? sp.x;
+        d.y = mount?.y ?? sp.y;
+        if (o.sprite === CAMERA_SPRITE) d.cameraFace = mount?.variant ?? 0;
         this.showAssist(sp.guides, [], sp.snapped, `${sp.x},${sp.y}`);
       }
       if (!d.moved && Math.hypot(wx - d.gx - d.x0 * T, wy - d.gy - d.y0 * T) > 3) {
@@ -601,19 +604,19 @@ export class MapEditor {
       this.clearAssist();
       const f = this.host.facility();
       const o = f?.objects.find((x) => x.id === d.id);
-      const changed = !!o && (o.x !== d.x || o.y !== d.y);
+      const changed = !!o && (o.x !== d.x || o.y !== d.y || (d.cameraFace ?? o.variant) !== o.variant);
       if (!o || !changed || !d.moved) {
         this.host.setHidden(d.id, false);
         return true;
       }
-      if (placementProblem(f!, { ...o, x: d.x, y: d.y }, o.id)) {
+      if (placementProblem(f!, { ...o, variant: d.cameraFace ?? o.variant, x: d.x, y: d.y }, o.id)) {
         // Not allowed there: glide back home.
         this.pending = { id: d.id, x: d.x0, y: d.y0, t: -1 };
         return true;
       }
       // Keep drawing it where it was dropped until the map catches up.
       this.pending = { id: d.id, x: d.x, y: d.y, t: performance.now() };
-      void this.send({ op: 'move', id: d.id, x: d.x, y: d.y }).then((ok) => {
+      void this.send({ op: 'move', id: d.id, x: d.x, y: d.y, cameraFace:d.cameraFace }).then((ok) => {
         if (!ok && this.pending?.id === d.id) this.pending = { id: d.id, x: d.x0, y: d.y0, t: -1 };
       });
       return true;
@@ -624,9 +627,10 @@ export class MapEditor {
     }
     if (st.tool === 'place' && st.item) {
       const it = st.item;
-      const p = this.snappedPlace(wx, wy, it.w, it.h);
+      const mount = it.sprite === CAMERA_SPRITE ? this.cameraMount(wx,wy) : null;
+      const p = mount ?? this.snappedPlace(wx, wy, it.w, it.h);
       const id = `obj-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-      void this.send({ op: 'add', object: { id, type: it.type, x: p.x, y: p.y, w: it.w, h: it.h, variant: it.variant, sprite: it.sprite, label: it.licensed || it.type === 'fx' || it.type === 'grounds' ? it.name : undefined, ...(it.blocking !== undefined ? { blocking: it.blocking } : {}) } }).then((ok) => {
+      void this.send({ op: 'add', object: { id, type: it.type, x: p.x, y: p.y, w: it.w, h: it.h, variant: mount?.variant ?? it.variant, sprite: it.sprite, label: it.licensed || it.type === 'fx' || it.type === 'grounds' ? it.name : undefined, ...(it.blocking !== undefined ? { blocking: it.blocking } : {}) } }).then((ok) => {
         // Put down and picked (glowing), so it can be dragged, flipped or copied again straight away.
         if (ok) useEditor.getState().hold(id);
       });
@@ -1062,6 +1066,22 @@ export class MapEditor {
    * Wall tiles near the finger, nearest first: the tile under it, the wall whose face it is on (a
    * back wall's face hangs below its tile), then the ones round it.
    */
+  private cameraMount(wx:number, wy:number) {
+    const fl=this.host.facility()?.floors[0];
+    if (!fl) return null;
+    for (const wall of this.wallsNear(wx,wy)) {
+      const sx=wx/T-wall.x-.5, sy=wy/T-wall.y-.5;
+      const score=(face:number) => CAMERA_FACES[face][0]*sx + CAMERA_FACES[face][1]*sy;
+      const interior = (face: number) => {
+        const [dx, dy] = CAMERA_FACES[face];
+        return Number(fl.areas[(wall.y + dy) * fl.width + wall.x + dx] !== OPEN_GROUND);
+      };
+      const faces = cameraFaces(fl,wall.x,wall.y).sort((a,b) => score(b) - score(a) || interior(b) - interior(a));
+      if (faces.length) return {...wall,variant:faces[0]};
+    }
+    return null;
+  }
+
   private wallsNear(wx: number, wy: number): { x: number; y: number }[] {
     const f = this.host.facility();
     if (!f) return [];
@@ -2076,7 +2096,8 @@ export class MapEditor {
     let ignore: string | undefined;
     if (st.tool === 'place' && st.item) {
       const p = this.snappedPlace(this.finger.x, this.finger.y, st.item.w, st.item.h);
-      ghost = { ...st.item, x: p.x, y: p.y };
+      const mount = st.item.sprite === CAMERA_SPRITE ? this.cameraMount(this.finger.x,this.finger.y) : null;
+      ghost = { ...st.item, x: p.x, y: p.y, ...mount };
       if (this.last.x >= 0) this.showAssist(p.guides, [], p.snapped, `${p.x},${p.y}`);
     } else if (this.dragging?.moved || this.pending) {
       this.updateDrag(f);
@@ -2161,7 +2182,7 @@ export class MapEditor {
       this.ghost?.setVisible(false);
       return;
     }
-    const { art, key } = this.art(o);
+    const { art, key } = this.art({...o,variant:this.dragging?.cameraFace ?? o.variant});
     const k = art.scale ?? 1;
     if (!this.ghost) this.ghost = this.host.scene.add.image(0, 0, key).setOrigin(0, 0).setDepth(4140);
     let tx: number;
@@ -2173,7 +2194,8 @@ export class MapEditor {
       tx = d.wx - d.gx;
       ty = d.wy - d.gy;
       lift = 3;
-      why = placementProblem(f, { ...o, x: d.x, y: d.y }, o.id);
+      if (d.cameraFace) { tx=d.x*T; ty=d.y*T; lift=0; }
+      why = placementProblem(f, { ...o, variant: d.cameraFace ?? o.variant, x: d.x, y: d.y }, o.id);
       if (st.hint !== (why ?? '')) st.setHint(why ?? '');
       g.fillStyle(why ? BAD : OK, 0.18).fillRect(d.x * T, d.y * T, o.w * T, o.h * T);
       g.lineStyle(1, why ? BAD : OK, 0.95).strokeRect(d.x * T + 0.5, d.y * T + 0.5, o.w * T - 1, o.h * T - 1);

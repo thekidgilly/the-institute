@@ -57,7 +57,7 @@ export class SessionCapture {
     const cast = [...this.seen]
       .map((id) => castMember(id))
       .filter((c): c is NonNullable<typeof c> => !!c)
-      .map((c) => clone({ id: c.id, firstName: c.firstName, lastName: c.lastName, title: c.title, kind: c.kind, subjectNumber: c.subjectNumber, appearance: c.appearance }));
+      .map((c) => clone({ id: c.id, firstName: c.firstName, lastName: c.lastName, title: c.title, kind: c.kind, subjectNumber: c.subjectNumber, appearance: c.appearance, species: c.species, leashAnchor: c.leashAnchor }));
     const first = this.frames[0].f;
     const last = this.frames[this.frames.length - 1];
     return {
