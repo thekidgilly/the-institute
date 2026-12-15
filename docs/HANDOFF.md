@@ -69,6 +69,10 @@ Experimental Lab Equipment Set A adds 18 individually placeable props under Tech
   strokes are sent as one edit on release; dragging at the screen edge scrolls the map; pieces may overlap;
   trees/shrubs/ferns are walk-through; rooms may share walls (a neighbour's door then opens into the new
   room); rooms up to 120 × 120.
+- **Doors**: flush in their walls, drawn on each face the wall shows (back: whole; front: foreshortened; left/right:
+  turned, mirror images; the doorway on the wall top between). `doorLook` (front/building.ts) says which view goes at
+  each pixel, from the walls' own geometry; `paintDoor` (front/doors.ts) fills it. From the Library a door drops into
+  the middle of the view and is dragged onto any wall (snaps and turns as it goes); off the walls it stays in hand.
 - **Art standard**: 32 × 32 px per tile shown at half size (one tile = 16 world px), dark outline `#11111a`,
   four-tone shading lit from the upper left, premium secret-facility style.
 - **People**: World Build body/hair layers from the private atlas; the Head Doctor uses the `chr_doctor` sheet

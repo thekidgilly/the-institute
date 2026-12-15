@@ -208,7 +208,7 @@ export function PlaceBar() {
           : `${finish.name} · drag to lay flooring`
         : tool === 'window' ? 'Tap a wall to add glass, or glass to remove it'
         : tool === 'door'
-          ? `${DOOR_STYLES.find((d) => d.id === doorKind)?.name ?? 'Door'} · tap a wall`
+          ? `${DOOR_STYLES.find((d) => d.id === doorKind)?.name ?? 'Door'} · drag it onto a wall`
           : tool === 'door-move'
             ? 'Tap the wall the door should go in'
             : tool === 'wall'

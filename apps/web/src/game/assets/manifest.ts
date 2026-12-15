@@ -27,7 +27,7 @@ export const ASSET_KEYS = {
   buildingEmissive: 'front-building-emissive',
   exterior: 'front-building-exterior',
   exteriorNight: 'front-building-exterior-night',
-  frontDoor: (kind: string, along: string, len: number, h: number) => `front-door-${kind}-${along}-${len}-${h}`,
+  frontDoor: (kind: string, look: string) => `front-door-${kind}-${look}`,
   character: (appearanceKey: string) => `char-${appearanceKey}`,
 } as const;
 

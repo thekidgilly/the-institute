@@ -7,7 +7,7 @@
  * carry a dark outline where they meet the floor, and the floor under a back wall is shaded, so the
  * rooms read cleanly at any zoom.
  */
-import { TILE, YARD_COURT, type Facility, type FacilityFloor, type RoomTheme } from '@institute/shared';
+import { TILE, YARD_COURT, type Door, type Facility, type FacilityFloor, type RoomTheme } from '@institute/shared';
 import { hexToRgb, shade } from '../art/palette';
 import { PixelBuffer, type RGB } from '../art/pixelBuffer';
 import { FACE_DROP, FACE_H, ROOF_H, T, tileAtF, walkable } from './front';
@@ -562,6 +562,224 @@ function frontPx(st: FaceStyle, X: number, w: number, straight: boolean): RGB {
   return C(face);
 }
 
+// ---------------------------------------------------------------- doors in the walls
+
+/**
+ * What a door shows at each pixel of its picture. A door sits flush in the wall it is in and shows
+ * on every inner face that wall has: the back wall of the room below it (the door seen whole), the
+ * front wall of the room above it (seen from above and behind, foreshortened), the left or right
+ * wall of the rooms beside it (turned to the wall's angle). Between the faces, inside the wall's
+ * thickness, is the doorway seen from above. `other`: a neighbouring face (a corner), left as it is.
+ */
+export const DOOR_VIEW = { none: 0, back: 1, left: 2, right: 3, front: 4, top: 5, other: 6 } as const;
+
+export interface DoorLook {
+  /** The picture's rectangle, in world pixels. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** DOOR_VIEW for each world pixel of the rectangle, row by row. */
+  px: Uint8Array;
+  /** Which faces it shows on. */
+  back: boolean;
+  front: boolean;
+  left: boolean;
+  right: boolean;
+  horizontal: boolean;
+  /** Its first tile and how many tiles wide. */
+  tx: number;
+  ty: number;
+  len: number;
+  /** The doorway seen from above: its extent across the wall (world px from the door tile's edge). */
+  top: { a: number; b: number };
+  /** Its status light: centre and size (world pixels). */
+  light: { x: number; y: number; w: number; h: number };
+  /** Draw order: in front of what stands behind the wall, behind what stands in front of it. */
+  depth: number;
+  /** The shape (faces and cut corners), for caching its picture. */
+  key: string;
+}
+
+/** The walls' inner faces (pixels): back wall height in its tile, side and front bands. */
+export const DOOR_GEOM = { TH, SF, SI, BF, BI, DROP } as const;
+
+/** The geometry of the room boxes' walls, as paintBox draws them (see there). */
+const SW = SF + SI;
+interface FaceEnv {
+  tile(x: number, y: number): number;
+  solid(x: number, y: number): boolean;
+}
+
+/**
+ * Which inner face of a room box paintBox draws at a pixel: 0 none, 1 back, 2 left, 3 right,
+ * 4 front. Within one box the faces are drawn back, left, right, front (the last one wins).
+ */
+function boxFaceAt(bx: Box, X: number, Y: number, env: FaceEnv): number {
+  const r = bx.r;
+  const x0 = r.x * T;
+  const x1 = (r.x + r.w) * T;
+  const y0 = r.y * T;
+  const y1 = (r.y + r.h) * T;
+  const side = !bx.outdoor;
+  const colOf = (x: number) => Math.min(r.x + r.w - 1, Math.max(r.x, Math.floor(x / T)));
+  const rowOf = (y: number) => Math.min(r.y + r.h - 1, Math.max(r.y, Math.floor(y / T)));
+  const top = (tx: number) => env.solid(tx, r.y - 1);
+  const bottom = (tx: number) => env.solid(tx, r.y + r.h);
+  const left = (ty: number) => env.solid(r.x - 1, ty);
+  const right = (ty: number) => env.solid(r.x + r.w, ty);
+  const th = (tx: number) => (env.tile(tx, r.y - 2) === TILE.ROCK ? TH + TALL_EXTRA : TH);
+  if (side) {
+    // Front wall.
+    if (Y >= y1 - BI && Y < y1 + BF && X >= x0 - SF && X < x1 + SF) {
+      const last = r.y + r.h - 1;
+      const bx0 = x0 + (left(last) ? SI : 0);
+      const bx1 = x1 - (right(last) ? SI : 0);
+      if (bottom(colOf(X)) && !(X < x0 && !left(last)) && !(X >= x1 && !right(last))) {
+        const u = X < bx0 ? (bx0 - X) / SW : X >= bx1 ? (X - bx1 + 1) / SW : 0;
+        if ((Y - (y1 - BI) + 1) / (BF + BI) >= u) return 4;
+      }
+    }
+    // Side walls: right, then left.
+    for (const dir of [1, -1] as const) {
+      const i = dir < 0 ? x0 - 1 - X : X - x1;
+      if (i < -SI || i >= SF) continue;
+      const ctx = dir < 0 ? r.x : r.x + r.w - 1;
+      const h = th(ctx);
+      if (Y < y0 - h || Y >= y1 + BF) continue;
+      if (!(dir < 0 ? left : right)(rowOf(Y))) continue;
+      const u = (i + SI + 1) / SW;
+      if (Y < y0 + DROP) {
+        if (top(ctx)) {
+          if (!(u > (y0 + DROP - Y) / (h + DROP))) continue;
+        } else if (Y < y0) continue;
+      }
+      const iy1 = y1 - (bottom(ctx) ? BI : 0);
+      if (Y >= iy1) {
+        if (!bottom(ctx)) {
+          if (Y >= y1) continue;
+        } else if (!(u > (Y - iy1 + 1) / (BF + BI))) continue;
+      }
+      return dir < 0 ? 2 : 3;
+    }
+  }
+  // Back wall.
+  if (X >= x0 - (side ? SF : 0) && X < x1 + (side ? SF : 0)) {
+    const tx = colOf(X);
+    if (!top(tx) || (X < x0 && !left(r.y)) || (X >= x1 && !right(r.y))) return 0;
+    const h = th(tx);
+    if (Y < y0 - h || Y >= y0 + DROP) return 0;
+    const ix0 = x0 + (side && left(r.y) ? SI : 0);
+    const ix1 = x1 - (side && right(r.y) ? SI : 0);
+    const u = X < ix0 ? (ix0 - X) / SW : X >= ix1 ? (X - ix1 + 1) / SW : 0;
+    if ((y0 + DROP - Y) / (h + DROP) >= u) return 1;
+  }
+  return 0;
+}
+
+/** The room boxes whose walls paintBox draws, in its order. */
+function boxesOf(facility: Facility): Box[] {
+  const boxes: Box[] = [];
+  for (const r of facility.rooms) boxes.push({ id: r.id, theme: r.theme, outdoor: !!r.outdoor, r: r.bounds, wall: r.wall });
+  for (const h of facility.hallways) if (!h.outdoor) for (const rc of h.rects) boxes.push({ id: h.id, theme: 'hallway', outdoor: false, r: rc });
+  return boxes;
+}
+
+/**
+ * Where a door shows and how: its picture's rectangle and, pixel by pixel, which of its views goes
+ * there (DOOR_VIEW). Worked out from the same walls the building paints, so the door fills exactly
+ * the faces round it, cut at the corners like them, and nothing hangs outside the wall.
+ */
+export function doorLook(facility: Facility, d: Door): DoorLook {
+  const floor = facility.floors.find((f) => f.id === d.floorId) ?? facility.floors[0];
+  const indoor = indoorAreaSet(facility);
+  const env: FaceEnv = {
+    tile: (x, y) => tileAtF(floor, x, y),
+    solid: (x, y) => {
+      const t = tileAtF(floor, x, y);
+      return (t === TILE.WALL || t === TILE.GLASS || t === TILE.DOOR) && buildingWall(floor, indoor, x, y);
+    },
+  };
+  const horizontal = d.orientation === 'horizontal';
+  const tx = Math.min(...d.tiles.map((p) => p.x));
+  const ty = Math.min(...d.tiles.map((p) => p.y));
+  const len = d.tiles.length;
+  // The most it can cover: its tiles, the faces on either side of them.
+  const R = horizontal ? { x: tx * T, y: ty * T - BI, w: len * T, h: T + BI + DROP } : { x: tx * T - SI, y: ty * T, w: T + 2 * SI, h: len * T };
+  const boxes = boxesOf(facility).filter((b) => b.r.x - 2 <= tx + len && tx <= b.r.x + b.r.w + 1 && b.r.y - 2 <= ty + len && ty <= b.r.y + b.r.h + 1);
+  const inDoor = (X: number, Y: number) => (horizontal ? Y >= ty * T && Y < (ty + 1) * T && X >= tx * T && X < (tx + len) * T : X >= tx * T && X < (tx + 1) * T && Y >= ty * T && Y < (ty + len) * T);
+  const full = new Uint8Array(R.w * R.h);
+  const has = { back: false, front: false, left: false, right: false };
+  for (let j = 0; j < R.h; j++)
+    for (let i = 0; i < R.w; i++) {
+      const X = R.x + i;
+      const Y = R.y + j;
+      let v: number = DOOR_VIEW.none;
+      for (let k = boxes.length - 1; k >= 0; k--) {
+        const f = boxFaceAt(boxes[k], X, Y, env);
+        if (!f) continue;
+        const r = boxes[k].r;
+        if (horizontal && f === 1 && r.y - 1 === ty) v = DOOR_VIEW.back;
+        else if (horizontal && f === 4 && r.y + r.h === ty) v = DOOR_VIEW.front;
+        else if (!horizontal && f === 2 && r.x - 1 === tx) v = DOOR_VIEW.left;
+        else if (!horizontal && f === 3 && r.x + r.w === tx) v = DOOR_VIEW.right;
+        else v = DOOR_VIEW.other;
+        break;
+      }
+      if (v === DOOR_VIEW.none && inDoor(X, Y)) v = DOOR_VIEW.top;
+      if (v === DOOR_VIEW.back) has.back = true;
+      else if (v === DOOR_VIEW.front) has.front = true;
+      else if (v === DOOR_VIEW.left) has.left = true;
+      else if (v === DOOR_VIEW.right) has.right = true;
+      full[j * R.w + i] = v;
+    }
+  // Trim to what it covers (a corner it does not reach stays out).
+  let i0 = R.w;
+  let i1 = -1;
+  let j0 = R.h;
+  let j1 = -1;
+  for (let j = 0; j < R.h; j++)
+    for (let i = 0; i < R.w; i++) {
+      const v = full[j * R.w + i];
+      if (v === DOOR_VIEW.none || v === DOOR_VIEW.other) continue;
+      if (i < i0) i0 = i;
+      if (i > i1) i1 = i;
+      if (j < j0) j0 = j;
+      if (j > j1) j1 = j;
+    }
+  const w = i1 - i0 + 1;
+  const h = j1 - j0 + 1;
+  const px = new Uint8Array(w * h);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) px[j * w + i] = full[(j + j0) * R.w + i + i0];
+  // The doorway seen from above: what is left of the wall's thickness between its faces.
+  const a = horizontal ? (has.front ? BF : 0) : has.right ? SF : 0;
+  const b = horizontal ? (has.back ? T - TH : T) : has.left ? T - SF : T;
+  const mid = (a + b) / 2;
+  // The light: just above the door's face where it has one, else on the doorway.
+  const along = horizontal ? (has.back ? b - 1.5 : has.front ? a + 1.5 : mid) : has.left ? b - 1.5 : has.right ? a + 1.5 : mid;
+  const light = horizontal ? { x: (tx + len / 2) * T, y: ty * T + (has.back && has.front ? mid : along), w: 4, h: 2 } : { x: tx * T + (has.left && has.right ? mid : along), y: (ty + len / 2) * T, w: 2, h: 4 };
+  let hash = 2166136261;
+  for (let k = 0; k < px.length; k++) hash = Math.imul(hash ^ px[k], 16777619);
+  return {
+    x: R.x + i0,
+    y: R.y + j0,
+    w,
+    h,
+    px,
+    ...has,
+    horizontal,
+    tx,
+    ty,
+    len,
+    top: { a, b },
+    light,
+    // A door in a back or front wall: in front of what stands beyond it, behind the room below. In
+    // a side wall it is part of the wall, so anyone beside it or walking through stands in front.
+    depth: 10 + (horizontal ? (ty + 1) * T - 0.5 : ty * T - 0.5),
+    key: `${horizontal ? 'h' : 'v'}${len}-${R.x + i0 - tx * T}.${R.y + j0 - ty * T}.${w}x${h}-${(hash >>> 0).toString(36)}`,
+  };
+}
+
 /**
  * A wall type's picture for the Library: a stretch of back wall two tiles wide as it looks in a
  * room (its cap on top, the face, the floor at its foot), drawn at 4 px per pixel.
@@ -633,7 +851,7 @@ export interface BuildingArt {
  * clip: paint only this part of the picture (world pixels), for big open maps that are mostly
  * grass. The canvases then cover just the clip; the caller places them at (clip.x, clip.y).
  */
-export function paintBuildingFront(facility: Facility, floor: FacilityFloor, clip?: { x: number; y: number; w: number; h: number }, opts: { roof?: boolean } = {}): BuildingArt {
+export function paintBuildingFront(facility: Facility, floor: FacilityFloor, clip?: { x: number; y: number; w: number; h: number }, opts: { roof?: boolean; faces?: (label: Int32Array, width: number) => void } = {}): BuildingArt {
   const W = floor.width;
   const H = floor.height;
   const PW = W * T;
@@ -773,10 +991,10 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
     const t = tile(tx, ty);
     return (t === TILE.WALL || t === TILE.GLASS || t === TILE.DOOR) && buildingWall(floor, indoor, tx, ty);
   };
-  const boxes: Box[] = [];
-  for (const r of facility.rooms) boxes.push({ id: r.id, theme: r.theme, outdoor: !!r.outdoor, r: r.bounds, wall: r.wall });
-  for (const h of facility.hallways) if (!h.outdoor) for (const rc of h.rects) boxes.push({ id: h.id, theme: 'hallway', outdoor: false, r: rc });
+  const boxes = boxesOf(facility);
   boxes.forEach((bx, bi) => paintBox(bx, bi + 1));
+  // (Tests: which room box's face covers each pixel, box * 4 + face.)
+  opts.faces?.(label, PW);
 
   function paintBox(bx: Box, id: number): void {
     const r = bx.r;
@@ -899,10 +1117,11 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
       else if (seam) lines.push([Y * PW + X, C('#59606c')]);
     }
   for (const [i, c] of lines) buf.set(i % PW, Math.floor(i / PW), c);
-  // The rim's outer edge.
+  // The rim's outer edge (across doorways too, so the building's outline stays whole when a door
+  // stands open).
   for (let ty = 0; ty < H; ty++)
     for (let tx = 0; tx < W; tx++) {
-      if (!buildingAt(tx, ty)) continue;
+      if (!buildingAt(tx, ty) && !(tile(tx, ty) === TILE.DOOR && buildingWall(floor, indoor, tx, ty))) continue;
       for (let v = 0; v < T; v++)
         for (let u = 0; u < T; u++) {
           const X = tx * T + u;
@@ -917,30 +1136,21 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
           if (out(X - 1, Y) || out(X + 1, Y) || out(X, Y - 1) || out(X, Y + 1)) buf.set(X, Y, C(OUT));
         }
     }
-  // Doorways: openings through the faces on both sides of each door.
-  for (const d of facility.doors) {
-    const xs = d.tiles.map((t) => t.x);
-    const ys = d.tiles.map((t) => t.y);
-    const tx0 = Math.min(...xs);
-    const ty0 = Math.min(...ys);
-    const len = d.tiles.length;
+  // Doorways: the opening behind each door, only in the faces the door shows on (what you see when
+  // it stands open). The door's picture (doors.ts) covers exactly these pixels when it is shut.
+  {
     const dark = C('#262c38');
-    const frame = C('#7d8692');
-    if (d.orientation === 'horizontal') {
-      const X0 = tx0 * T;
-      const X1 = (tx0 + len) * T;
-      for (let X = X0; X < X1; X++) {
-        // The low face of the room above, then the opening behind the door of the room below.
-        for (let Y = ty0 * T - BI; Y < ty0 * T + BF; Y++) buf.set(X, Y, X === X0 || X === X1 - 1 ? frame : dark);
-        for (let Y = (ty0 + 1) * T - TH; Y < (ty0 + 1) * T + DROP; Y++) buf.set(X, Y, X === X0 || X === X1 - 1 ? C(OUT) : Y >= (ty0 + 1) * T + DROP - 3 ? C('#9aa1a9') : dark);
-      }
-    } else {
-      const Y0 = ty0 * T;
-      const Y1 = (ty0 + len) * T;
-      for (let Y = Y0; Y < Y1; Y++) {
-        for (let X = tx0 * T - SI; X < tx0 * T + SF; X++) buf.set(X, Y, Y === Y0 || Y === Y1 - 1 ? frame : dark);
-        for (let X = (tx0 + 1) * T - SF; X < (tx0 + 1) * T + SI; X++) buf.set(X, Y, Y === Y0 || Y === Y1 - 1 ? frame : dark);
-      }
+    const sill = C('#9aa1a9');
+    for (const d of facility.doors) {
+      const look = doorLook(facility, d);
+      const footY = (look.ty + 1) * T + DROP - 3;
+      for (let j = 0; j < look.h; j++)
+        for (let i = 0; i < look.w; i++) {
+          const v = look.px[j * look.w + i];
+          if (v !== DOOR_VIEW.back && v !== DOOR_VIEW.front && v !== DOOR_VIEW.left && v !== DOOR_VIEW.right) continue;
+          const Y = look.y + j;
+          buf.set(look.x + i, Y, v === DOOR_VIEW.back && Y >= footY ? sill : dark);
+        }
     }
   }
 
@@ -1238,6 +1448,4 @@ function paintRoof(facility: Facility, floor: FacilityFloor, indoor: Set<string>
   return { roof: s.c, roofNight: night.c, roofGlow: glow.c };
 }
 
-/** Where a back wall's door leaf starts inside the wall tile. */
-export const DOOR_TOP = T - TH;
 export { CAP_H };

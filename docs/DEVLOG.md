@@ -2,6 +2,34 @@
 
 Newest entries at the top.
 
+## 2026-12-14 — Doors sit flush in their walls, on all four sides; drag them in from the Library
+
+- Doors no longer stick out. Each door is drawn only inside the wall it is in, on every inner face
+  that wall shows: whole in the back wall of the room below it; foreshortened (seen from above and
+  behind) in the front wall of the room above it; turned to the wall's angle in a left or right wall
+  (the two mirror images); and, inside the wall's thickness between the faces, the doorway seen from
+  above (jambs, the shut leaf, the sill). A door in a wall between two rooms shows on both sides.
+  Before, a front-wall door hung below the building, side doors were a slab across the wall, and dark
+  openings were cut on both sides of every door even where there was no room.
+- `doorLook` (front/building.ts) works out, pixel by pixel, which view of a door goes where, from the
+  same geometry the walls are painted with (`boxFaceAt` mirrors `paintBox`), so doors are cut at
+  room corners exactly like the walls. The building's doorway openings (seen when a door stands
+  open) use the same map, and the building outline now runs across doorways.
+- front/doors.ts paints each of the 25 styles once square-on (with the wall's own top and foot lines,
+  no sill on the floor); the front and side views are taken from that face (rows kept by
+  `keepRows` so edges survive the squeeze), shaded like the faces they sit in. `paintDoor(kind,
+  look)` composes them; `doorFaceArt` is the door on its own. Library pictures show the doorway on
+  the wall top too.
+- The flow: a door picked in the Library drops into the middle of the map you can see, square-on, with
+  the furniture's LED glow. Drag it: over any wall of any room it snaps in and turns to that wall's
+  view (the loupe names the wall: "Left wall · Lab", or both rooms for a shared wall); let go and it
+  is in, picked. Let go anywhere else and it stays where you left it, in hand, with a note to drag it
+  onto a wall. One finger elsewhere still pans; a tap on a wall puts it straight in; Cancel puts it
+  away. A placed door is moved the same way (off the walls it goes back where it was). A door being
+  dragged hides its status light too.
+- Tests: apps/web/test/doors.test.ts checks every door's look against the wall painter's own face map
+  (single walls, shared walls, corners) and that nothing reaches outside the wall.
+
 ## 2026-12-14 — 25 door styles; door flow fixed; pack door scraps purged
 
 - Library → Doors & windows: the 415 pack fragments filed there (Public Bathroom, Coastal Furniture,

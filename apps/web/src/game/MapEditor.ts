@@ -7,13 +7,13 @@ import type { CatalogItem } from '../editor/catalog';
  */
 import Phaser from 'phaser';
 import { finishPx } from './front/finishes';
-import { applyFacilityEdit, FLOOR_FINISHES, isFlatObject, isVoidTile, OPEN_GROUND, placementProblem, TILE, type Door, type Facility, type FacilityEdit, type FacilityObject, type FacilityObjectType, type Rect, type Room } from '@institute/shared';
+import { applyFacilityEdit, DOOR_STYLES, FLOOR_FINISHES, isFlatObject, isVoidTile, OPEN_GROUND, placementProblem, TILE, type Door, type Facility, type FacilityEdit, type FacilityObject, type FacilityObjectType, type Rect, type Room } from '@institute/shared';
 import { ringAround, roomAtTile, snapFloor, snapPiece, snapRoom, type Gap, type Guide } from './assist';
 import { useEditor } from '../store/editor';
 import { useStore } from '../store/store';
-import { FACE_DROP, T } from './front/front';
-import { DOOR_TOP } from './front/building';
-import { paintFrontDoor } from './front/doors';
+import { T } from './front/front';
+import { doorLook, type DoorLook } from './front/building';
+import { doorFaceArt, paintDoor } from './front/doors';
 import { objectKey, paintFrontObject } from './front/furniture';
 
 const OK = 0x7dffb0;
@@ -95,11 +95,41 @@ export class MapEditor {
    * Moving or resizing the room picked on the map: its walls (outer rectangle) as they were and as they
    * would be, the handle held (resizing), where the finger went down, and why it can't go there.
    */
-  /** The picked door, pressed and dragged to another wall. */
-  private doorDrag: { id: string; wx: number; wy: number; moved: boolean; home: boolean; spot: { x: number; y: number } | null; ghost: Door | null; why: string | null; key: string } | null = null;
-  /** A door just moved: drawn at its new place until the map shows it there. */
-  private doorSettle: { ghost: Door; id: string; rev: number; t: number } | null = null;
+  /**
+   * A door being dragged: a placed one (id), or the one in hand from the Library (id null). Over a
+   * wall it snaps in and shows as it would there (that wall's view); anywhere else it follows the
+   * finger square-on.
+   */
+  private doorDrag: {
+    id: string | null;
+    kind: string;
+    /** Where the finger went down, and where it holds the door (offset from the door's middle). */
+    wx: number;
+    wy: number;
+    gx: number;
+    gy: number;
+    moved: boolean;
+    /** A placed door over its own place: letting go leaves it there. */
+    home: boolean;
+    /** The wall tile it would go in, the door as it would be there, and the map with it in. */
+    spot: { x: number; y: number } | null;
+    ghost: Door | null;
+    map: Facility | null;
+    why: string | null;
+    key: string;
+  } | null = null;
+  /** The door in hand (Library → Doors), not in a wall yet: where its middle is (world pixels). */
+  private loose: { x: number; y: number } | null = null;
+  /** The door in hand is on its way into a wall (until the map says it is in, or it bounces back). */
+  private addingDoor = false;
+  /** A door just put in or moved: drawn at its new place until the map shows it there. */
+  private doorSettle: { ghost: Door; map: Facility; id: string; rev: number; t: number } | null = null;
   private doorGhost?: Phaser.GameObjects.Image;
+  private doorLed?: Phaser.GameObjects.Image;
+  private doorLedFor = '';
+  private doorLedAt = 0;
+  /** Where each door on the map shows (worked out again when the map changes). */
+  private looks: { f: Facility | null; m: Map<string, DoorLook> } = { f: null, m: new Map() };
   private roomGesture: { id: string; mode: 'move' | 'resize'; handle: string; O: Rect; rect: Rect; wx: number; wy: number; moved: boolean; why: string | null; key: string } | null = null;
   /** Pictures of the furniture travelling with a room being moved. */
   private roomGhosts = new Map<string, Phaser.GameObjects.Image>();
@@ -219,11 +249,22 @@ export class MapEditor {
       this.aiming = true;
       return true;
     }
+    if (st.tool === 'door' && st.doorKind && this.loose) {
+      // The door in hand: press on it and drag it onto a wall (anywhere else, one finger pans).
+      const r = this.looseRect(st.doorKind);
+      const pad = Math.max(2, 10 / this.host.scene.cameras.main.zoom);
+      if (wx >= r.x - pad && wy >= r.y - pad && wx < r.x + r.w + pad && wy < r.y + r.h + pad) {
+        this.doorDrag = { id: null, kind: st.doorKind, wx, wy, gx: wx - this.loose.x, gy: wy - this.loose.y, moved: false, home: false, spot: null, ghost: null, map: null, why: null, key: '' };
+        return true;
+      }
+    }
     if (st.tool === 'select' && st.unlocked && st.doorId) {
       // The picked door: press on it and drag to put it in another wall.
       const d = this.doorAt(wx, wy);
-      if (d && d.id === st.doorId) {
-        this.doorDrag = { id: d.id, wx, wy, moved: false, home: true, spot: null, ghost: null, why: null, key: '' };
+      const f = this.host.facility();
+      if (d && f && d.id === st.doorId) {
+        const look = this.lookOf(f, d);
+        this.doorDrag = { id: d.id, kind: d.kind, wx, wy, gx: wx - (look.x + look.w / 2), gy: wy - (look.y + look.h / 2), moved: false, home: true, spot: null, ghost: null, map: null, why: null, key: '' };
         return true;
       }
     }
@@ -264,10 +305,10 @@ export class MapEditor {
       const d = this.doorDrag;
       if (!d.moved && Math.hypot(wx - d.wx, wy - d.wy) * this.host.scene.cameras.main.zoom > 8) {
         d.moved = true;
-        this.host.setDoorHidden?.(d.id, true);
+        if (d.id) this.host.setDoorHidden?.(d.id, true);
         tick(6);
       }
-      if (d.moved) this.aimDoor(wx, wy);
+      if (d.moved) this.aimDoor(wx - d.gx, wy - d.gy);
       return true;
     }
     if (this.roomGesture) {
@@ -350,24 +391,56 @@ export class MapEditor {
     if (this.doorDrag) {
       const d = this.doorDrag;
       this.doorDrag = null;
-      if (!d.moved) return true; // a tap on the picked door: it stays picked
+      if (!d.moved) return true; // a tap on the door: it stays picked (or in hand)
+      const f = this.host.facility();
+      if (!d.id) {
+        // The door in hand: into the wall it is over, or it stays where it was let go.
+        if (!d.spot || !d.ghost || !d.map || !f) {
+          this.loose = { x: wx - d.gx, y: wy - d.gy };
+          useStore.getState().toast(d.why && this.wallsNear(this.loose.x, this.loose.y).length ? d.why : 'Drag the door onto a wall to put it in', 'info');
+          return true;
+        }
+        const id = `door-${Date.now().toString(36)}`;
+        const at = { x: wx - d.gx, y: wy - d.gy };
+        this.loose = null;
+        this.addingDoor = true;
+        this.doorSettle = { ghost: { ...d.ghost, id }, map: d.map, id, rev: f.rev ?? 0, t: performance.now() };
+        void this.send({ op: 'addDoor', x: d.spot.x, y: d.spot.y, kind: d.kind as Door['kind'], id }).then((ok) => {
+          this.addingDoor = false;
+          if (ok) {
+            tick(16);
+            const ed = useEditor.getState();
+            ed.cancel();
+            ed.selectDoor(id);
+            if (!doorTipShown) {
+              doorTipShown = true;
+              useStore.getState().toast('Drag the door to any wall to move it', 'info');
+            }
+          } else {
+            this.doorSettle = null;
+            this.loose = at;
+          }
+        });
+        return true;
+      }
       if (d.home) {
         this.host.setDoorHidden?.(d.id, false);
         return true;
       }
-      const f = this.host.facility();
-      if (!d.spot || !d.ghost || !f) {
+      if (!d.spot || !d.ghost || !d.map || !f) {
+        // Off the walls: it goes back where it was.
         this.host.setDoorHidden?.(d.id, false);
-        useStore.getState().toast(d.why ?? 'A door goes in a wall with floor on both sides', 'error');
+        useStore.getState().toast(d.why ?? 'Doors go in walls: drag it onto a wall', 'error');
         tick(30);
         return true;
       }
-      this.doorSettle = { ghost: d.ghost, id: d.id, rev: f.rev ?? 0, t: performance.now() };
-      void this.send({ op: 'moveDoor', id: d.id, x: d.spot.x, y: d.spot.y }).then((ok) => {
+      this.doorSettle = { ghost: d.ghost, map: d.map, id: d.id, rev: f.rev ?? 0, t: performance.now() };
+      const id = d.id;
+      void this.send({ op: 'moveDoor', id, x: d.spot.x, y: d.spot.y }).then((ok) => {
         if (ok) tick(14);
         else {
           this.doorSettle = null;
-          this.host.setDoorHidden?.(d.id, false);
+          this.host.setDoorHidden?.(id, false);
         }
       });
       return true;
@@ -457,7 +530,14 @@ export class MapEditor {
       if (fl) void this.send({ op: 'setWindow', x: tx, y: ty, glazed: fl.tiles[ty * fl.width + tx] !== TILE.GLASS }).then(ok => { if (ok) st.cancel(); });
       return true;
     }
+    if (st.tool === 'door' && this.loose && !this.wallsNear(wx, wy).length) {
+      // The door in hand, and a tap away from the walls: it comes to the finger.
+      this.loose = { x: wx, y: wy };
+      tick(4);
+      return true;
+    }
     if (st.tool === 'door' || st.tool === 'door-move') {
+      // A tap on a wall: the door goes straight in there.
       void this.placeDoor(wx, wy);
       return true;
     }
@@ -473,7 +553,7 @@ export class MapEditor {
       useStore.getState().select(null);
       if (!doorTipShown) {
         doorTipShown = true;
-        useStore.getState().toast('Drag the door along the walls to move it', 'info');
+        useStore.getState().toast('Drag the door to any wall to move it', 'info');
       }
       return true;
     }
@@ -827,14 +907,25 @@ export class MapEditor {
       tick(30);
       return;
     }
-    if (!(await this.send(edit(spot.x, spot.y)))) return;
+    // The door in hand goes into the wall tapped (it leaves the middle of the view at once).
+    const held = this.loose;
+    if (!old) {
+      this.loose = null;
+      this.addingDoor = true;
+    }
+    const ok = await this.send(edit(spot.x, spot.y));
+    this.addingDoor = false;
+    if (!ok) {
+      if (held) this.loose = held;
+      return;
+    }
     tick(16);
     const ed = useEditor.getState();
     ed.cancel();
     ed.selectDoor(id);
     if (!doorTipShown) {
       doorTipShown = true;
-      useStore.getState().toast('Drag the door along the walls to move it', 'info');
+      useStore.getState().toast('Drag the door to any wall to move it', 'info');
     }
   }
 
@@ -868,7 +959,24 @@ export class MapEditor {
     return [...first, ...ring].filter((c) => wall(c.x, c.y));
   }
 
-  /** The door under the finger (its picture: a back wall's door hangs below its tile), or null. */
+  /** Where a door on the map shows (its look), worked out once per map change. */
+  private lookOf(f: Facility, d: Door): DoorLook {
+    if (this.looks.f !== f) this.looks = { f, m: new Map() };
+    let l = this.looks.m.get(d.id);
+    if (!l) this.looks.m.set(d.id, (l = doorLook(f, d)));
+    return l;
+  }
+
+  /** The door in hand, square-on round its middle (world pixels). */
+  private looseRect(kind: string): { x: number; y: number; w: number; h: number } {
+    const art = doorFaceArt(kind, doorWidth(kind));
+    const w = art.base.width * (art.scale ?? 1);
+    const h = art.base.height * (art.scale ?? 1);
+    const c = this.loose ?? { x: 0, y: 0 };
+    return { x: c.x - w / 2, y: c.y - h / 2, w, h };
+  }
+
+  /** The door under the finger (its picture, on whichever faces of the wall it shows), or null. */
   private doorAt(wx: number, wy: number): Door | null {
     const f = this.host.facility();
     if (!f) return null;
@@ -876,7 +984,7 @@ export class MapEditor {
     let best: Door | null = null;
     let bd = Infinity;
     for (const d of f.doors) {
-      const r = doorRect(d);
+      const r = this.lookOf(f, d);
       if (wx < r.x - pad || wy < r.y - pad || wx > r.x + r.w + pad || wy > r.y + r.h + pad) continue;
       const dd = Math.hypot(wx - (r.x + r.w / 2), wy - (r.y + r.h / 2));
       if (dd < bd) {
@@ -887,31 +995,38 @@ export class MapEditor {
     return best;
   }
 
-  /** While dragging the picked door: the wall it would go in, checked with the map's own rules. */
-  private aimDoor(wx: number, wy: number): void {
+  /**
+   * While dragging a door (cx, cy: its middle): the wall it would go in, checked with the map's own
+   * rules, and the door as it would be there. Snaps from one wall to the next as it goes.
+   */
+  private aimDoor(cx: number, cy: number): void {
     const d = this.doorDrag;
     const f = this.host.facility();
     if (!d || !f) return;
-    const door = f.doors.find((x) => x.id === d.id);
-    if (!door) return;
-    // Over its own place: letting go leaves it there.
-    const r = doorRect(door);
-    const home = wx >= r.x && wy >= r.y && wx < r.x + r.w && wy < r.y + r.h;
-    const cands = home ? [] : this.wallsNear(wx, wy);
+    const door = d.id ? f.doors.find((x) => x.id === d.id) : null;
+    if (d.id && !door) return;
+    // A placed door over its own place: letting go leaves it there.
+    const r = door ? this.lookOf(f, door) : null;
+    const home = !!r && cx >= r.x && cy >= r.y && cx < r.x + r.w && cy < r.y + r.h;
+    const cands = home ? [] : this.wallsNear(cx, cy);
     const key = home ? 'home' : cands.map((c) => `${c.x},${c.y}`).join('|');
     if (key === d.key) return;
+    const had = d.spot;
     d.key = key;
     d.home = home;
     d.spot = null;
     d.ghost = null;
+    d.map = null;
     d.why = null;
     if (home) return;
     for (const c of cands) {
       try {
-        const res = applyFacilityEdit(f, { op: 'moveDoor', id: door.id, x: c.x, y: c.y });
+        const res = applyFacilityEdit(f, door ? { op: 'moveDoor', id: door.id, x: c.x, y: c.y } : { op: 'addDoor', x: c.x, y: c.y, kind: d.kind as Door['kind'], id: GHOST_DOOR });
         d.spot = c;
-        d.ghost = res.facility.doors.find((x) => x.id === door.id) ?? null;
-        tick(3);
+        d.map = res.facility;
+        d.ghost = res.facility.doors.find((x) => x.id === (door?.id ?? GHOST_DOOR)) ?? null;
+        // A click as it snaps into a wall (a lighter one as it slides along it).
+        tick(had ? 3 : 8);
         return;
       } catch (err) {
         d.why ??= (err as Error).message;
@@ -919,51 +1034,85 @@ export class MapEditor {
     }
   }
 
-  /** The picked door's LED frame, the ghost of a door being dragged, and a moved door settling in. */
+  /**
+   * The doors' editing pictures: the door in hand (square-on, with the furniture's LED glow), the
+   * one being dragged (in the view of the wall it snaps into, or square-on under the finger), one
+   * settling into its new place, and the LED glow round the picked door.
+   */
   private drawDoors(f: Facility, g: Phaser.GameObjects.Graphics): void {
     const st = useEditor.getState();
-    const t = this.host.scene.time.now;
-    const a = 0.75 + 0.25 * Math.sin(t / 380);
-    const led = (r: { x: number; y: number; w: number; h: number }, col: number) => {
-      for (const [lw, k] of [
-        [5, 0.15],
-        [2.5, 0.4],
-        [1, 1],
-      ] as const)
-        g.lineStyle(lw, col, k * a).strokeRect(r.x, r.y, r.w, r.h);
+    const scene = this.host.scene;
+    // The picture to draw (with its glow) and where, or nothing.
+    let pic: { art: ReturnType<typeof paintDoor>; key: string; x: number; y: number; alpha: number } | null = null;
+    let glowFor: { art: ReturnType<typeof paintDoor>; key: string; x: number; y: number } | null = null;
+    const atWall = (map: Facility, door: Door, alpha: number) => {
+      const look = doorLook(map, door);
+      const art = paintDoor(door.kind, look);
+      return { art, key: `door-pic-${door.kind}-${look.key}`, x: look.x, y: look.y, alpha };
     };
-    let ghost: Door | null = null;
+    const square = (kind: string, cx: number, cy: number, alpha: number) => {
+      const len = doorWidth(kind);
+      const art = doorFaceArt(kind, len);
+      const k = art.scale ?? 1;
+      return { art, key: `door-face-${kind}-${len}`, x: cx - (art.base.width * k) / 2, y: cy - (art.base.height * k) / 2, alpha };
+    };
     const s = this.doorSettle;
     if (s && ((f.rev ?? 0) !== s.rev || performance.now() - s.t > 1500)) {
       this.doorSettle = null;
       this.host.setDoorHidden?.(s.id, false);
-    } else if (s) ghost = s.ghost;
+    } else if (s) pic = atWall(s.map, s.ghost, 1);
     const dd = this.doorDrag;
     if (dd?.moved) {
-      ghost = dd.ghost;
-      if (!ghost && !dd.home) {
-        // Nowhere for it under the finger: a red mark on the nearest wall.
-        const c = this.wallsNear(this.finger.x, this.finger.y)[0];
+      if (dd.ghost && dd.map) pic = atWall(dd.map, dd.ghost, 1);
+      else if (!dd.home) {
+        pic = square(dd.kind, this.finger.x - dd.gx, this.finger.y - dd.gy, 0.94);
+        // A wall right there that it can't go in: marked red, and why.
+        const c = dd.why ? this.wallsNear(this.finger.x - dd.gx, this.finger.y - dd.gy)[0] : null;
         if (c) g.lineStyle(1.5, BAD, 0.95).strokeRect(c.x * T, c.y * T, T, T).fillStyle(BAD, 0.18).fillRect(c.x * T, c.y * T, T, T);
+      } else pic = null;
+    } else if (st.tool === 'door' && st.doorKind && this.loose && !s) {
+      pic = square(st.doorKind, this.loose.x, this.loose.y, 1);
+    }
+    if (pic) {
+      if (!scene.textures.exists(pic.key)) scene.textures.addCanvas(pic.key, pic.art.base);
+      if (!this.doorGhost) this.doorGhost = scene.add.image(0, 0, pic.key).setOrigin(0, 0).setDepth(4145);
+      this.doorGhost.setTexture(pic.key).setScale(pic.art.scale ?? 1).setPosition(pic.x, pic.y).setAlpha(pic.alpha).setVisible(true);
+      glowFor = pic;
+    } else this.doorGhost?.setVisible(false);
+    if (!glowFor && st.tool === 'select' && st.doorId && !dd?.moved) {
+      const d = f.doors.find((x) => x.id === st.doorId);
+      if (d) {
+        const look = this.lookOf(f, d);
+        glowFor = { art: paintDoor(d.kind, look), key: `door-pic-${d.kind}-${look.key}`, x: look.x, y: look.y };
       }
     }
-    if (ghost) {
-      const len = ghost.tiles.length;
-      const art = paintFrontDoor(ghost.kind, ghost.orientation, len, DOOR_TOP);
-      const key = `door-ghost-${ghost.kind}-${ghost.orientation}-${len}`;
-      const scene = this.host.scene;
-      if (!scene.textures.exists(key)) scene.textures.addCanvas(key, art.base);
-      if (!this.doorGhost) this.doorGhost = scene.add.image(0, 0, key).setOrigin(0, 0).setDepth(4145);
-      const x0 = Math.min(...ghost.tiles.map((p) => p.x));
-      const y0 = Math.min(...ghost.tiles.map((p) => p.y));
-      const sc = art.scale ?? 1;
-      this.doorGhost.setTexture(key).setScale(sc).setPosition(x0 * T - art.ox * sc, y0 * T - art.oy * sc).setAlpha(dd?.moved ? 0.92 : 1).setVisible(true);
-      led(doorArtRect(ghost), 0x62a8ff);
-    } else this.doorGhost?.setVisible(false);
-    if (st.tool === 'select' && st.doorId && !dd?.moved && !s) {
-      const d = f.doors.find((x) => x.id === st.doorId);
-      if (d) led(doorArtRect(d), 0x62a8ff);
+    this.drawDoorGlow(glowFor);
+  }
+
+  /** The furniture's LED glow, traced round a door's picture: it pops in, then breathes. */
+  private drawDoorGlow(p: { art: ReturnType<typeof paintDoor>; key: string; x: number; y: number } | null): void {
+    if (!p) {
+      this.doorLed?.setVisible(false);
+      this.doorLedFor = '';
+      return;
     }
+    const scene = this.host.scene;
+    const k = p.art.scale ?? 1;
+    const key = `led-${p.key}`;
+    if (!scene.textures.exists(key)) scene.textures.addCanvas(key, ledOutline(p.art.base, k));
+    const now = scene.time.now;
+    if (this.doorLedFor !== key) {
+      if (!this.doorLedFor) this.doorLedAt = now;
+      this.doorLedFor = key;
+    }
+    const age = now - this.doorLedAt;
+    const pop = age < 220 ? 1 + 0.06 * (1 - age / 220) : 1;
+    const a = age < 220 ? 1 : 0.82 + 0.18 * Math.sin(now / 380);
+    if (!this.doorLed) this.doorLed = scene.add.image(0, 0, key).setOrigin(0.5).setBlendMode(Phaser.BlendModes.ADD).setDepth(4146);
+    const pad = LED_PAD * k;
+    const w = p.art.base.width * k + pad * 2;
+    const h = p.art.base.height * k + pad * 2;
+    this.doorLed.setTexture(key).setScale(k * pop).setPosition(p.x - pad + w / 2, p.y - pad + h / 2).setAlpha(a).setVisible(true);
   }
 
   /** Bring the chosen library character into the room that was tapped, then open their settings. */
@@ -1148,7 +1297,7 @@ export class MapEditor {
     this.aiming = false;
     this.roomGesture = null;
     if (this.doorDrag) {
-      this.host.setDoorHidden?.(this.doorDrag.id, false);
+      if (this.doorDrag.id) this.host.setDoorHidden?.(this.doorDrag.id, false);
       this.doorDrag = null;
     }
     this.clearAssist();
@@ -1390,6 +1539,23 @@ export class MapEditor {
    * a drag takes it where it should go. When nothing in view fits, it stays in hand instead, its
    * ghost in the middle, and the finger aims it.
    */
+  /**
+   * A door style chosen in the Library: in hand, square-on (as in a back wall) in the middle of the
+   * part of the map you can see, with the furniture's LED glow. Drag it onto any wall of any room:
+   * it snaps in and turns to that wall's view; let go and it is in.
+   */
+  dropDoor(kind: string): void {
+    const v = this.viewTiles();
+    useEditor.getState().pickDoor(kind);
+    this.loose = { x: v.cx * T, y: v.cy * T };
+    this.doorLedFor = '';
+    tick(10);
+    if (!looseTipShown) {
+      looseTipShown = true;
+      useStore.getState().toast('Drag the door onto any wall', 'info');
+    }
+  }
+
   async dropIn(it: CatalogItem): Promise<void> {
     const f = this.host.facility();
     const v = this.viewTiles();
@@ -1563,7 +1729,7 @@ export class MapEditor {
    */
   loupe(): { wx: number; wy: number; label: string } | null {
     const st = useEditor.getState();
-    const busy = this.painting || !!this.roomDrag || !!this.dragging?.moved || (st.tool === 'place' && !!(st.item || st.character)) || st.tool === 'door' || st.tool === 'door-move' || st.tool === 'window';
+    const busy = this.painting || !!this.roomDrag || !!this.dragging?.moved || (st.tool === 'place' && !!(st.item || st.character)) || !!this.doorDrag?.moved || st.tool === 'door-move' || st.tool === 'window';
     if (!this.active || !busy) return null;
     if (performance.now() - this.pressedAt < 110 && !this.dragging?.moved && !this.roomDrag?.moved) return null;
     const tx = Math.floor(this.finger.x / T);
@@ -1572,6 +1738,8 @@ export class MapEditor {
     const r = this.rect ?? (this.roomDrag?.moved ? this.roomDrag : null);
     if (r) label += `  ·  ${Math.abs(r.x1 - r.x0) + 1}×${Math.abs(r.y1 - r.y0) + 1}`;
     if (st.tool === 'finish' && st.finishMode === 'around') label = this.ringRoom ? `Round ${this.host.facility()?.rooms.find((x) => x.id === this.ringRoom)?.name ?? 'room'} · ${this.stroke.length} tiles` : 'Tap a room';
+    const dd = this.doorDrag;
+    if (dd?.moved) label = dd.home ? 'Where it was' : dd.ghost && dd.map ? doorPlace(dd.map, dd.ghost) : 'Drag onto a wall';
     return { wx: this.finger.x, wy: this.finger.y, label };
   }
 
@@ -1583,8 +1751,19 @@ export class MapEditor {
     const f = this.host.facility();
     if (!this.active || !f) {
       this.ghost?.setVisible(false);
+      this.doorGhost?.setVisible(false);
+      this.doorLed?.setVisible(false);
+      this.loose = null;
       return;
     }
+    // A door style in hand (Library → Doors): it waits square-on in the middle of the view until
+    // it is dragged onto a wall.
+    if (st.tool === 'door' && st.doorKind) {
+      if (!this.loose && !this.addingDoor) {
+        const v = this.viewTiles();
+        this.loose = { x: v.cx * T, y: v.cy * T };
+      }
+    } else this.loose = null;
     let ghost: { type: FacilityObjectType; x: number; y: number; w: number; h: number; variant?: number; sprite?: string; id?: string } | null = null;
     let ignore: string | undefined;
     if (st.tool === 'place' && st.item) {
@@ -1835,21 +2014,26 @@ const LED_PAD = 14;
 export const CURSOR = 0xffffff;
 
 let doorTipShown = false;
+let looseTipShown = false;
 
-/** Where a door can be tapped: its tiles, and for a door in a back wall the face hanging below. */
-function doorRect(d: Door): { x: number; y: number; w: number; h: number } {
-  const x0 = Math.min(...d.tiles.map((t) => t.x));
-  const y0 = Math.min(...d.tiles.map((t) => t.y));
-  const len = d.tiles.length;
-  return d.orientation === 'horizontal' ? { x: x0 * T, y: y0 * T, w: len * T, h: T + FACE_DROP } : { x: x0 * T, y: y0 * T, w: T, h: len * T };
+/** The id of a door that is only being tried out in a wall (while dragging one in from the Library). */
+const GHOST_DOOR = 'door-ghost';
+
+/** Which wall a door would be in, for the loupe: the wall's side and the room (or both rooms). */
+function doorPlace(f: Facility, d: Door): string {
+  const look = doorLook(f, d);
+  const name = (id: string) => f.rooms.find((r) => r.id === id)?.name ?? f.hallways.find((h) => h.id === id)?.name ?? 'Hallway';
+  // areaA is above (or left of) the door, areaB below (or right of) it.
+  const sides = d.orientation === 'horizontal' ? [look.back && ['Back wall', d.areaB], look.front && ['Front wall', d.areaA]] : [look.left && ['Left wall', d.areaB], look.right && ['Right wall', d.areaA]];
+  const got = sides.filter(Boolean) as [string, string][];
+  if (got.length === 2) return `${name(d.areaA)} ↔ ${name(d.areaB)}`;
+  if (got.length === 1) return `${got[0][0]} · ${name(got[0][1])}`;
+  return 'Wall';
 }
 
-/** The door's picture on the map (for its LED frame). */
-function doorArtRect(d: Door): { x: number; y: number; w: number; h: number } {
-  const x0 = Math.min(...d.tiles.map((t) => t.x));
-  const y0 = Math.min(...d.tiles.map((t) => t.y));
-  const len = d.tiles.length;
-  return d.orientation === 'horizontal' ? { x: x0 * T, y: y0 * T + DOOR_TOP, w: len * T, h: T - DOOR_TOP + FACE_DROP } : { x: x0 * T + 4, y: y0 * T, w: T - 8, h: len * T };
+/** A door style's width in tiles where the wall allows it. */
+function doorWidth(kind: string): number {
+  return DOOR_STYLES.find((d) => d.id === kind)?.w ?? 2;
 }
 
 /** Why a wall can't go on this tile (the map's own rule for a wall tile), or null. */

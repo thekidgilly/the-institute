@@ -28,11 +28,11 @@ import { useEditor } from '../store/editor';
 import { liveCamera, presetTime, useCamera } from '../store/camera';
 import { useStudio } from '../store/studio';
 import { FACE_H, proj as iso, ROOF_H, SPAN_PX, T, tileBounds, unproj as fromIso } from './front/front';
-import { DOOR_TOP, paintBuildingFront, paintBuildingRoof, type BuildingArt } from './front/building';
+import { doorLook, paintBuildingFront, paintBuildingRoof, type BuildingArt } from './front/building';
 import { refinePixels } from './front/refine32';
 import { guestCharacterId } from '../share/store';
 import { FLAT_TYPES, objectKey, paintFrontObject } from './front/furniture';
-import { paintFrontDoor } from './front/doors';
+import { paintDoor } from './front/doors';
 import { outlineSheet } from './front/paint';
 
 interface CharView {
@@ -176,6 +176,8 @@ export class FacilityScene extends Phaser.Scene {
   private groundsAsked = false;
   private chars = new Map<string, CharView>();
   private doors = new Map<string, DoorView>();
+  /** Doors lifted out by the map editor (being dragged to another wall): picture and light hidden. */
+  private hiddenDoors = new Set<string>();
   private staticLayer: Phaser.GameObjects.GameObject[] = [];
   private lighting?: FacilityLighting;
   private lightTex?: Phaser.Textures.CanvasTexture;
@@ -253,6 +255,8 @@ export class FacilityScene extends Phaser.Scene {
       setHidden: (id, h) => this.setObjectHidden(id, h),
       setDoorHidden: (id, h) => {
         const d = this.doors.get(id);
+        if (h) this.hiddenDoors.add(id);
+        else this.hiddenDoors.delete(id);
         d?.img.setVisible(!h);
         d?.light.setVisible(!h);
       },
@@ -772,23 +776,20 @@ export class FacilityScene extends Phaser.Scene {
 
     // Room names live in the room sheet, not on the map.
 
-    // Doors: a leaf in the back wall's face, or a slab in a side wall; open doors fade to a ghost.
+    // Doors: flush in the wall they are in, shown on every face of it (doorLook): whole in a back
+    // wall, foreshortened in a front wall, turned in a side wall, the doorway on the wall top
+    // between. Open doors fade to a ghost.
     for (const d of facility.doors) {
-      const xs = d.tiles.map((t) => t.x);
-      const ys = d.tiles.map((t) => t.y);
-      const x0 = Math.min(...xs);
-      const y0 = Math.min(...ys);
-      const len = d.tiles.length;
-      const horizontal = d.orientation === 'horizontal';
-      const key = ASSET_KEYS.frontDoor(d.kind, d.orientation, len, DOOR_TOP);
-      const art = paintFrontDoor(d.kind, d.orientation, len, DOOR_TOP);
+      const look = doorLook(facility, d);
+      const key = ASSET_KEYS.frontDoor(d.kind, look.key);
+      const art = paintDoor(d.kind, look);
       if (!this.textures.exists(key)) this.textures.addCanvas(key, art.base);
-      const p = iso(x0, y0);
-      const sc = art.scale ?? 1;
-      const img = this.add.image(p.x - art.ox * sc, p.y - art.oy * sc, key).setOrigin(0, 0).setScale(sc);
-      img.setDepth(10 + (horizontal ? (y0 + 1) * T - 0.5 : (y0 + len) * T - 1));
-      const light = horizontal ? this.add.rectangle(p.x + (len * T) / 2, p.y + DOOR_TOP - 1.5, 4, 2, 0x7dffb0) : this.add.rectangle(p.x + T / 2, p.y - 1.5, 2, 3, 0x7dffb0);
+      const img = this.add.image(look.x, look.y, key).setOrigin(0, 0).setScale(art.scale ?? 1);
+      img.setDepth(look.depth);
+      const light = this.add.rectangle(look.light.x, look.light.y, look.light.w, look.light.h, 0x7dffb0);
       light.setDepth(DEPTH.EMISSIVE);
+      // Still in the editor's hands (being dragged, or settling into its new place).
+      if (this.hiddenDoors.has(d.id)) img.setVisible(false);
       this.doors.set(d.id, { img, light });
     }
 
@@ -1524,7 +1525,7 @@ export class FacilityScene extends Phaser.Scene {
 
     const vis = useStore.getState().visuals;
     for (const m of this.motes) m.setVisible(vis.motes && !blackout && this.roofAlpha < 0.5);
-    for (const d of this.doors.values()) d.light.setVisible(seen(d.light) > 0.5);
+    for (const [id, d] of this.doors) d.light.setVisible(!this.hiddenDoors.has(id) && seen(d.light) > 0.5);
     // People's labels and bubbles float above everything: hide them where the exterior covers them.
     if (this.facility) {
       const floor = this.facility.floors[0];

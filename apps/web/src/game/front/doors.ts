@@ -2,14 +2,19 @@
  * Doors: the Library's 25 door styles (DOOR_STYLES), made to go with the seven wall types.
  *
  * Painted at 32 px per tile (twice the building's 16) and shown at half size, so they carry the
- * same detail as the furniture. In a back or front wall (horizontal) a door fills the wall's face
- * below the lintel, like the face it sits in; in a side wall it is a slab seen from above.
+ * same detail as the furniture. Each style is painted once square-on (its face, as in a back
+ * wall); the other views come from that face, turned and foreshortened the way the walls are:
+ * the front wall of the room above (seen from above and behind), the left and right walls (turned
+ * to their angle, mirror images), and the doorway seen from above inside the wall's thickness.
+ * doorLook (building.ts) says which view shows at each pixel, so a door sits flush in its wall.
  */
 import { DOOR_STYLES, type DoorKind } from '@institute/shared';
 import { FACE_DROP, T } from './front';
 import { canvas, dk, h2, lt, OUT, Spr } from './paint';
-import { wallFacePx, wallStripe } from './building';
+import { DOOR_GEOM, DOOR_VIEW, wallFacePx, wallStripe, type DoorLook } from './building';
 import type { ObjectArt } from './furniture';
+
+const { TH: TH_, SF: SF_, SI: SI_, BF: BF_, BI: BI_ } = DOOR_GEOM;
 
 /** Image pixels per world pixel. */
 const K = 2;
@@ -432,7 +437,7 @@ const PAINT: Record<DoorKind, Painter> = {
   },
 };
 
-/** The side-wall slab of each style. */
+/** Each style's frame and leaf colours, and what runs along the leaf (the doorway seen from above). */
 const SLAB: Record<DoorKind, Slab> = {
   standard: { frame: '#9aa3ad', leaf: '#e4e8ec', acc: '#5aa6d8', mark: 'line' },
   security: { frame: '#8a929c', leaf: '#c8ccd2', mark: 'hazard' },
@@ -463,75 +468,325 @@ const SLAB: Record<DoorKind, Slab> = {
 
 const styleOf = (kind: string): DoorKind => (kind in PAINT ? (kind as DoorKind) : 'standard');
 
-/** A door in a side wall: a slab seen from above, its frame at both ends. */
-function paintSlab(st: Slab, W: number, H: number, len: number): Spr {
-  const s = new Spr(W, H);
-  const x0 = 10;
-  const w = 12;
-  s.r(x0 - 1, 0, w + 2, H, OUT);
-  s.r(x0, 0, w, H, st.leaf);
-  s.vl(x0, 0, H - 1, lt(st.leaf, 0.2)).vl(x0 + w - 1, 0, H - 1, dk(st.leaf, 0.2));
-  const mid = x0 + Math.floor(w / 2);
-  switch (st.mark) {
-    case 'hazard':
-      for (let y = 0; y < H; y++) for (const x of [x0 + w - 3, x0 + w - 2]) s.p(x, y, ((x + y) >> 2) % 2 ? '#262626' : '#e8b838');
-      break;
-    case 'line':
-      s.vl(mid, 0, H - 1, st.acc ?? lt(st.leaf, 0.3));
-      break;
-    case 'glass':
-      s.r(x0 + 3, 3, w - 6, H - 6, '#7ab8d8');
-      s.vl(x0 + 4, 4, H - 5, '#c8ecfc');
-      break;
-    case 'planks':
-      for (let x = x0 + 3; x < x0 + w - 1; x += 3) s.vl(x, 0, H - 1, dk(st.leaf, 0.2));
-      break;
-    case 'bars':
-      for (let y = 4; y < H - 2; y += 6) s.hl(x0 + 1, x0 + w - 2, y, st.acc ?? dk(st.leaf, 0.3));
-      break;
-    case 'rivets':
-      for (let y = 3; y < H - 2; y += 5) s.p(x0 + 2, y, st.acc ?? dk(st.leaf, 0.3)).p(x0 + w - 3, y, st.acc ?? dk(st.leaf, 0.3));
-      break;
-  }
-  if (len > 1) s.hl(x0, x0 + w - 1, Math.floor(H / 2), OUT);
-  // The frame at both ends.
-  for (const y of [0, H - 3]) {
-    s.r(x0 - 2, y, w + 4, 3, st.frame);
-    s.hl(x0 - 2, x0 + w + 1, y, lt(st.frame, 0.2));
+// ---------------------------------------------------------------- the four views
+
+/** Pixels of one picture, RGBA, row by row. */
+interface Px {
+  w: number;
+  h: number;
+  d: Uint8ClampedArray;
+}
+
+const OUT_RGB = [0x11, 0x11, 0x1a] as const;
+const SEAM_RGB = [0x59, 0x60, 0x6c] as const;
+
+function pxOf(c: HTMLCanvasElement): Px {
+  return { w: c.width, h: c.height, d: c.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, c.width, c.height).data };
+}
+
+function blank(w: number, h: number): Px {
+  return { w, h, d: new Uint8ClampedArray(w * h * 4) };
+}
+
+function setPx(p: Px, x: number, y: number, rgb: readonly number[], a = 255): void {
+  const i = (y * p.w + x) * 4;
+  p.d[i] = rgb[0];
+  p.d[i + 1] = rgb[1];
+  p.d[i + 2] = rgb[2];
+  p.d[i + 3] = a;
+}
+
+/** Darken a picture's pixels the way the walls shade a face turned away from the light. */
+function shadeRow(p: Px, x0: number, x1: number, y0: number, y1: number, k: number): void {
+  for (let y = y0; y < y1; y++)
+    for (let x = x0; x < x1; x++) {
+      const i = (y * p.w + x) * 4;
+      p.d[i] = Math.round(p.d[i] * (1 - k));
+      p.d[i + 1] = Math.round(p.d[i + 1] * (1 - k));
+      p.d[i + 2] = Math.round(p.d[i + 2] * (1 - k));
+    }
+}
+
+/** Face height in picture pixels (TH + FACE_DROP world pixels). */
+const DOOR_FACE_H = (TH_ + FACE_DROP) * K;
+
+const faces = new Map<string, Px>();
+/**
+ * The door seen square-on, as it stands in a back wall: len tiles wide, the face's full height.
+ * Its top and foot are the wall's own lines, so it sits flush with the face round it.
+ */
+function face(id: DoorKind, len: number): Px {
+  const key = `${id}:${len}`;
+  const hit = faces.get(key);
+  if (hit) return hit;
+  const W = len * T * K;
+  const s = new Spr(W, DOOR_FACE_H);
+  PAINT[id](s, W, DOOR_FACE_H, len);
+  const src = pxOf(s.c);
+  // One row down (the painted top row is the wall's line again), then the wall's line top and
+  // foot: no sill sticking out onto the floor.
+  const p = blank(W, DOOR_FACE_H);
+  for (let y = 0; y < DOOR_FACE_H; y++)
+    for (let x = 0; x < W; x++) {
+      if (y < K || y >= DOOR_FACE_H - K) {
+        setPx(p, x, y, OUT_RGB);
+        continue;
+      }
+      const i = ((y - 1) * W + x) * 4;
+      setPx(p, x, y, [src.d[i], src.d[i + 1], src.d[i + 2]], src.d[i + 3]);
+    }
+  faces.set(key, p);
+  return p;
+}
+
+/** Colour distance between two rows of a picture. */
+function rowDiff(p: Px, a: number, b: number): number {
+  let s = 0;
+  for (let x = 0; x < p.w; x++) {
+    const i = (a * p.w + x) * 4;
+    const j = (b * p.w + x) * 4;
+    s += Math.abs(p.d[i] - p.d[j]) + Math.abs(p.d[i + 1] - p.d[j + 1]) + Math.abs(p.d[i + 2] - p.d[j + 2]);
   }
   return s;
 }
 
-const cache = new Map<string, ObjectArt>();
+/**
+ * Which of the face's rows to keep when the door is seen at a steep angle (n rows, head first).
+ * Evenly spaced, each picked from its own stretch: the row that differs most from the one kept
+ * before it, so edges and stripes survive the squeeze instead of falling between samples.
+ */
+function keepRows(p: Px, n: number): number[] {
+  const first = K;
+  const span = p.h - 2 * K;
+  const rows: number[] = [];
+  let prev = -1;
+  for (let k = 0; k < n; k++) {
+    const a = first + Math.floor((k * span) / n);
+    const b = Math.max(a + 1, first + Math.floor(((k + 1) * span) / n));
+    const mid = Math.floor((a + b - 1) / 2);
+    let best = mid;
+    if (prev >= 0) {
+      let bd = rowDiff(p, prev, mid) + 0.5;
+      for (let r = a; r < b; r++) {
+        const dd = rowDiff(p, prev, r);
+        if (dd > bd) {
+          bd = dd;
+          best = r;
+        }
+      }
+    }
+    rows.push(best);
+    prev = best;
+  }
+  return rows;
+}
+
+/** Wall line, then the door squeezed into the band, then the wall line again. */
+const BAND_FRONT = (BI_ + BF_) * K;
+const BAND_SIDE = (SI_ + SF_) * K;
+
+const bands = new Map<string, Px>();
+/**
+ * The door in the front wall of the room above it: seen from above and behind, foreshortened like
+ * that low wall (its foot at the band's top, against the floor, its head at the bottom).
+ */
+function frontBand(id: DoorKind, len: number): Px {
+  const key = `f:${id}:${len}`;
+  const hit = bands.get(key);
+  if (hit) return hit;
+  const f = face(id, len);
+  const n = BAND_FRONT - 2 * K;
+  const rows = keepRows(f, n);
+  const p = blank(f.w, BAND_FRONT);
+  for (let y = 0; y < BAND_FRONT; y++)
+    for (let x = 0; x < f.w; x++) {
+      if (y < K || y >= BAND_FRONT - K) {
+        setPx(p, x, y, OUT_RGB);
+        continue;
+      }
+      // Band row K is the foot (the face's last kept row), the last one the head.
+      const r = rows[n - 1 - (y - K)];
+      const i = (r * f.w + x) * 4;
+      setPx(p, x, y, [f.d[i], f.d[i + 1], f.d[i + 2]], f.d[i + 3]);
+    }
+  shadeRow(p, 0, p.w, K, BAND_FRONT - K, 0.16);
+  bands.set(key, p);
+  return p;
+}
 
 /**
- * A door's picture for the map. Horizontal: fills the wall's face below the lintel, drawn at
- * (x0*T, y0*T + capH); vertical: the side wall's column. Shown at half size (scale 0.5).
+ * The door in a room's left wall: turned to the wall's angle, its head against the wall top (the
+ * band's left edge), its foot on the floor (the right edge), its width running down the wall.
+ * The right wall's view is its mirror image.
  */
-export function paintFrontDoor(kind: string, orientation: 'horizontal' | 'vertical', len: number, capH: number): ObjectArt {
-  const id = styleOf(kind);
-  const key = `${id}:${orientation}:${len}:${capH}`;
-  const hit = cache.get(key);
+function sideBand(id: DoorKind, len: number, right: boolean): Px {
+  const key = `${right ? 'r' : 'l'}:${id}:${len}`;
+  const hit = bands.get(key);
   if (hit) return hit;
-  let art: ObjectArt;
-  if (orientation === 'horizontal') {
-    const W = len * T * K;
-    const H = (T - capH + FACE_DROP) * K;
-    const s = new Spr(W, H);
-    PAINT[id](s, W, H, len);
-    art = { base: s.c, emissive: s.emissive, ox: 0, oy: -capH * K, scale: 1 / K };
-  } else {
-    const s = paintSlab(SLAB[id], T * K, len * T * K, len);
-    art = { base: s.c, emissive: null, ox: 0, oy: 0, scale: 1 / K };
+  const f = face(id, len);
+  const n = BAND_SIDE - 2 * K;
+  const rows = keepRows(f, n);
+  const H = f.w;
+  const p = blank(BAND_SIDE, H);
+  for (let y = 0; y < H; y++)
+    for (let c = 0; c < BAND_SIDE; c++) {
+      const x = right ? BAND_SIDE - 1 - c : c;
+      if (c < K || c >= BAND_SIDE - K) {
+        setPx(p, x, y, OUT_RGB);
+        continue;
+      }
+      // Across the band: head (by the wall top) to foot (by the floor). Down the wall: the face's
+      // left edge is at the south end, so the door reads the same from either room.
+      const r = rows[c - K];
+      const i = (r * f.w + (f.w - 1 - y)) * 4;
+      setPx(p, x, y, [f.d[i], f.d[i + 1], f.d[i + 2]], f.d[i + 3]);
+    }
+  shadeRow(p, K, BAND_SIDE - K, 0, H, 0.26);
+  // The strip by the wall top a shade darker still, as on the side walls.
+  if (right) shadeRow(p, BAND_SIDE - 2 * K, BAND_SIDE - K, 0, H, 0.12);
+  else shadeRow(p, K, 2 * K, 0, H, 0.12);
+  bands.set(key, p);
+  return p;
+}
+
+const tops = new Map<string, Px>();
+/**
+ * The doorway seen from above, inside the wall's thickness (what is left of the wall top between
+ * the faces): the frame's jambs at either end, the shut leaf across the middle, the steel sill
+ * either side of it, and the wall's outline where it meets the outside.
+ * across: the thickness shown (world px), along: the door's length (world px).
+ */
+function topView(id: DoorKind, len: number, across: number, outA: boolean, outB: boolean): Px {
+  const key = `t:${id}:${len}:${across}:${outA ? 1 : 0}${outB ? 1 : 0}`;
+  const hit = tops.get(key);
+  if (hit) return hit;
+  const st = SLAB[id];
+  const A = across * K;
+  const L = len * T * K;
+  // Drawn with the doorway running left to right (a door in a back or front wall); turned for
+  // side walls by the caller.
+  const s = new Spr(L, A);
+  // The sill: a plain steel plate a shade under the wall top, so the doorway reads as part of the
+  // wall it is set in.
+  const sill = '#aab2bb';
+  s.r(0, 0, L, A, sill);
+  // The shut leaf, across the middle, with its shadow on the sill.
+  const lh = Math.min(4, Math.max(2, A - 4));
+  const ly = Math.floor((A - lh) / 2);
+  s.hl(4, L - 5, ly + lh + 1, dk(sill, 0.1));
+  s.r(4, ly, L - 8, lh, st.leaf);
+  s.hl(4, L - 5, ly, lt(st.leaf, 0.22));
+  if (lh > 2) s.hl(4, L - 5, ly + lh - 1, dk(st.leaf, 0.2));
+  if (st.acc && st.mark === 'line') s.hl(4, L - 5, ly + Math.floor(lh / 2), st.acc);
+  s.hl(4, L - 5, ly - 1, OUT).hl(4, L - 5, ly + lh, OUT);
+  if (len > 1) s.r(L / 2 - 1, ly - 1, 2, lh + 2, OUT);
+  // The sill's edges against the jambs, a fine groove.
+  s.vl(4, 0, A - 1, dk(sill, 0.12)).vl(L - 5, 0, A - 1, dk(sill, 0.12));
+  // The jambs, lined up with the frame's sides on the face.
+  for (const x of [0, L - 4]) {
+    s.r(x, 0, 4, A, st.frame);
+    s.vl(x + 1, 0, A - 1, lt(st.frame, 0.2));
+    s.vl(x + 3, 0, A - 1, dk(st.frame, 0.25));
   }
-  cache.set(key, art);
+  s.vl(0, 0, A - 1, OUT).vl(L - 1, 0, A - 1, OUT);
+  // The building's outline where the doorway meets the outside.
+  if (outA) s.r(0, 0, L, K, OUT);
+  if (outB) s.r(0, A - K, L, K, OUT);
+  const p = pxOf(s.c);
+  tops.set(key, p);
+  return p;
+}
+
+const pictures = new Map<string, ObjectArt>();
+/**
+ * A door's picture on the map: each pixel of its look (doorLook) filled from the view that shows
+ * there. Drawn at (look.x, look.y), half size.
+ */
+export function paintDoor(kind: string, look: DoorLook): ObjectArt {
+  const id = styleOf(kind);
+  const key = `${id}:${look.key}`;
+  const hit = pictures.get(key);
+  if (hit) return hit;
+  const { tx, ty, len, horizontal: hz } = look;
+  const across = look.top.b - look.top.a;
+  // Which edges of the doorway meet the outside (no face there).
+  const top = topView(id, len, across, hz ? !look.front : !look.right, hz ? !look.back : !look.left);
+  const f = look.back ? face(id, len) : null;
+  const fb = look.front ? frontBand(id, len) : null;
+  const lb = look.left ? sideBand(id, len, false) : null;
+  const rb = look.right ? sideBand(id, len, true) : null;
+  const W = look.w * K;
+  const H = look.h * K;
+  const out = blank(W, H);
+  const copy = (src: Px, sx: number, sy: number, x: number, y: number) => {
+    if (sx < 0 || sy < 0 || sx >= src.w || sy >= src.h) return;
+    const i = (sy * src.w + sx) * 4;
+    setPx(out, x, y, [src.d[i], src.d[i + 1], src.d[i + 2]], src.d[i + 3]);
+  };
+  const at = (i: number, j: number) => (i < 0 || j < 0 || i >= look.w || j >= look.h ? DOOR_VIEW.none : look.px[j * look.w + i]);
+  for (let j = 0; j < look.h; j++)
+    for (let i = 0; i < look.w; i++) {
+      const v = look.px[j * look.w + i];
+      if (v === DOOR_VIEW.none || v === DOOR_VIEW.other) continue;
+      const X = look.x + i;
+      const Y = look.y + j;
+      // A corner where another face takes over: the wall's seam line, as between its own faces.
+      const seam = v !== DOOR_VIEW.top && [at(i - 1, j), at(i + 1, j), at(i, j - 1), at(i, j + 1)].includes(DOOR_VIEW.other);
+      for (let sj = 0; sj < K; sj++)
+        for (let si = 0; si < K; si++) {
+          const x = i * K + si;
+          const y = j * K + sj;
+          if (seam) {
+            setPx(out, x, y, SEAM_RGB);
+            continue;
+          }
+          if (v === DOOR_VIEW.back && f) copy(f, (X - tx * T) * K + si, (Y - ((ty + 1) * T - TH_)) * K + sj, x, y);
+          else if (v === DOOR_VIEW.front && fb) copy(fb, (X - tx * T) * K + si, (Y - (ty * T - BI_)) * K + sj, x, y);
+          else if (v === DOOR_VIEW.left && lb) copy(lb, (X - ((tx + 1) * T - SF_)) * K + si, (Y - ty * T) * K + sj, x, y);
+          else if (v === DOOR_VIEW.right && rb) copy(rb, (X - (tx * T - SI_)) * K + si, (Y - ty * T) * K + sj, x, y);
+          else if (v === DOOR_VIEW.top) {
+            // The doorway runs along the door: across the wall is down for a back or front wall,
+            // to the right for a side wall.
+            const along = hz ? (X - tx * T) * K + si : (Y - ty * T) * K + sj;
+            const acr = (hz ? Y - ty * T : X - tx * T) * K + (hz ? sj : si) - look.top.a * K;
+            copy(top, along, acr, x, y);
+          }
+        }
+    }
+  const c = canvas(W, H);
+  const g = c.getContext('2d')!;
+  const img = g.createImageData(W, H);
+  img.data.set(out.d);
+  g.putImageData(img, 0, 0);
+  const art: ObjectArt = { base: c, emissive: null, ox: 0, oy: 0, scale: 1 / K };
+  pictures.set(key, art);
+  return art;
+}
+
+/**
+ * A door on its own, square-on (as in a back wall), for one carried in hand: len tiles wide, the
+ * face's height. Half size, like the map.
+ */
+export function doorFaceArt(kind: string, len: number): ObjectArt {
+  const id = styleOf(kind);
+  const key = `face:${id}:${len}`;
+  const hit = pictures.get(key);
+  if (hit) return hit;
+  const f = face(id, len);
+  const c = canvas(f.w, f.h);
+  const g = c.getContext('2d')!;
+  const img = g.createImageData(f.w, f.h);
+  img.data.set(f.d);
+  g.putImageData(img, 0, 0);
+  const art: ObjectArt = { base: c, emissive: null, ox: 0, oy: 0, scale: 1 / K };
+  pictures.set(key, art);
   return art;
 }
 
 const swatches = new Map<string, string>();
 /**
  * A door style's picture for the Library: the door set into a stretch of the wall type it is made
- * for (its cap, its face, the floor at its foot), as it looks in a room.
+ * for (the wall top with the doorway in it, the face, the floor at its foot), as it looks in a room.
  */
 export function doorSwatch(kind: string): string {
   const id = styleOf(kind);
@@ -561,18 +816,24 @@ export function doorSwatch(kind: string): string {
       const wy = Math.floor(y / K);
       const wx = Math.floor(x / K);
       let rgb: readonly number[];
-      if (wy === 0 || wy === 4) rgb = hex(OUT);
+      if (wy === 0 || wy === 5 || wy === 24) rgb = hex(OUT);
       else if (wy < 5) rgb = hex(wy === 1 ? '#98a1ab' : '#b4bcc5');
-      else if (wy < 25) rgb = stripe && wy === 7 ? hex(stripe) : wallFacePx(style.wall, wx, 24 - wy, 20);
-      else if (wy === 25) rgb = hex(OUT);
-      else rgb = hex(wy < 28 ? '#2a3546' : '#3a4a62');
+      else if (wy < 24) rgb = stripe && wy === 7 ? hex(stripe) : wallFacePx(style.wall, wx, 24 - wy, 20);
+      else rgb = hex(wy < 27 ? '#2a3546' : '#3a4a62');
       put(x, y, rgb);
     }
+  // The door: the doorway in the wall top, its face below (flush with the wall's lines).
+  const dx = Math.round((W - style.w * T * K) / 2);
+  const top = topView(id, style.w, 5, true, false);
+  const f = face(id, style.w);
+  for (let y = 0; y < capH + faceH; y++)
+    for (let x = 0; x < f.w; x++) {
+      const src = y < capH ? top : f;
+      const sy = y < capH ? y : y - capH;
+      const i = (sy * src.w + x) * 4;
+      if (src.d[i + 3]) put(dx + x, y, [src.d[i], src.d[i + 1], src.d[i + 2]]);
+    }
   g.putImageData(img, 0, 0);
-  // In a room the door starts at the lintel (T - 7 below the wall tile's top) and is 20 px tall.
-  const door = paintFrontDoor(id, 'horizontal', style.w, T - 7);
-  const dx = Math.round((W - door.base.width) / 2);
-  g.drawImage(door.base, dx, capH);
   const out = canvas(W * 2, H * 2);
   const og = out.getContext('2d')!;
   og.imageSmoothingEnabled = false;

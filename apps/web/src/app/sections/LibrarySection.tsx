@@ -180,11 +180,19 @@ function Walls() {
 
 /**
  * Doors & windows: the door styles, grouped by the wall type each is made for, and the window tool.
- * Pick a door, then tap a wall: it goes in and is picked, ready to drag along the walls or change.
+ * Pick a door: it drops into the middle of the map, glowing, ready to drag onto any wall (it turns
+ * to that wall's view as it snaps in). A tap on a wall puts it straight in there.
  */
 function Openings() {
   const setTool = useEditor((s) => s.setTool);
   const pickDoor = useEditor((s) => s.pickDoor);
+  const drop = (id: string) => {
+    // Close first, so the door drops into the middle of the whole map you can see.
+    closeLibrary();
+    const ed = getScene()?.mapEditor;
+    if (ed) ed.dropDoor(id);
+    else pickDoor(id);
+  };
   return (
     <>
       <button className="btn" onClick={() => { setTool('window'); closeLibrary(); }}>Add or remove window</button>
@@ -200,10 +208,7 @@ function Openings() {
                 <button
                   key={d.id}
                   className="lib-item"
-                  onClick={() => {
-                    pickDoor(d.id);
-                    closeLibrary();
-                  }}
+                  onClick={() => drop(d.id)}
                 >
                   <img src={doorSwatch(d.id)} alt="" style={{ imageRendering: 'pixelated' }} />
                   <span>{d.name}</span>
@@ -213,7 +218,7 @@ function Openings() {
           </div>
         );
       })}
-      <p className="small muted">Pick a door, then tap a wall. Tap a door on the map to pick it: drag it along the walls to move it, or use the edit toolbar to change it or take it out.</p>
+      <p className="small muted">Pick a door and drag it onto any wall: it turns to face the way that wall does. Tap a door on the map to pick it: drag it to another wall to move it, or use the edit toolbar to change it or take it out.</p>
     </>
   );
 }
