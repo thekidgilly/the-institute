@@ -171,8 +171,42 @@ export interface Door {
   locked: boolean;
   /** Derived from the rooms it joins; can be raised by the Director. */
   accessLevel: Clearance;
-  kind: 'standard' | 'security' | 'blast';
+  /** Its style (DOOR_STYLES id). */
+  kind: DoorKind;
 }
+
+/**
+ * Door styles in the Library (Doors & windows), grouped by the wall type they are made for
+ * (WALL_STYLES). w: tiles wide where the wall allows it (1: a single door, 2: a pair or a wide door).
+ */
+export const DOOR_STYLES = [
+  { id: 'standard', name: 'Lab sliding doors', wall: 'panel', w: 2 },
+  { id: 'security', name: 'Security door', wall: 'panel', w: 2 },
+  { id: 'blast', name: 'Blast door', wall: 'panel', w: 2 },
+  { id: 'airlock', name: 'Airlock', wall: 'panel', w: 2 },
+  { id: 'oak', name: 'Oak panel door', wall: 'walnut', w: 1 },
+  { id: 'library-doors', name: 'Library double doors', wall: 'walnut', w: 2 },
+  { id: 'study', name: 'Study door', wall: 'walnut', w: 1 },
+  { id: 'arched', name: 'Arched oak door', wall: 'walnut', w: 1 },
+  { id: 'warehouse', name: 'Warehouse shutter', wall: 'brick', w: 2 },
+  { id: 'barn', name: 'Barn doors', wall: 'brick', w: 2 },
+  { id: 'fire-exit', name: 'Fire exit', wall: 'brick', w: 1 },
+  { id: 'ward', name: 'Ward swing doors', wall: 'tile', w: 2 },
+  { id: 'cleanroom', name: 'Clean-room door', wall: 'tile', w: 1 },
+  { id: 'surgery', name: 'Surgery doors', wall: 'tile', w: 2 },
+  { id: 'glass-slide', name: 'Glass sliding doors', wall: 'tile', w: 2 },
+  { id: 'cell', name: 'Cell door', wall: 'padded', w: 1 },
+  { id: 'padded-door', name: 'Padded door', wall: 'padded', w: 1 },
+  { id: 'isolation', name: 'Isolation hatch', wall: 'padded', w: 1 },
+  { id: 'bunker', name: 'Bunker door', wall: 'concrete', w: 1 },
+  { id: 'vault', name: 'Vault door', wall: 'concrete', w: 2 },
+  { id: 'rusted', name: 'Rusted steel door', wall: 'concrete', w: 1 },
+  { id: 'gilded', name: 'Gilded doors', wall: 'obsidian', w: 2 },
+  { id: 'temple', name: 'Temple doors', wall: 'obsidian', w: 2 },
+  { id: 'lodge', name: 'Lodge door', wall: 'obsidian', w: 1 },
+  { id: 'crypt', name: 'Crypt gate', wall: 'obsidian', w: 2 },
+] as const;
+export type DoorKind = (typeof DOOR_STYLES)[number]['id'];
 
 export type FacilityObjectType =
   /** An animated special effect (sprite: 'fx:<effect>'; settings in FacilityObject.fx). */

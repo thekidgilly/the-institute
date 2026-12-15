@@ -31,7 +31,8 @@ import { FACE_H, proj as iso, ROOF_H, SPAN_PX, T, tileBounds, unproj as fromIso 
 import { DOOR_TOP, paintBuildingFront, paintBuildingRoof, type BuildingArt } from './front/building';
 import { refinePixels } from './front/refine32';
 import { guestCharacterId } from '../share/store';
-import { FLAT_TYPES, objectKey, paintFrontDoor, paintFrontObject } from './front/furniture';
+import { FLAT_TYPES, objectKey, paintFrontObject } from './front/furniture';
+import { paintFrontDoor } from './front/doors';
 import { outlineSheet } from './front/paint';
 
 interface CharView {
@@ -246,7 +247,16 @@ export class FacilityScene extends Phaser.Scene {
     this.setupCinematic();
 
     this.setupInput();
-    this.mapEditor = new MapEditor({ scene: this, facility: () => this.facility ?? null, setHidden: (id, h) => this.setObjectHidden(id, h) });
+    this.mapEditor = new MapEditor({
+      scene: this,
+      facility: () => this.facility ?? null,
+      setHidden: (id, h) => this.setObjectHidden(id, h),
+      setDoorHidden: (id, h) => {
+        const d = this.doors.get(id);
+        d?.img.setVisible(!h);
+        d?.light.setVisible(!h);
+      },
+    });
     const st = useStore.getState();
     if (st.world) this.syncWorld(st.world);
     this.unsub.push(
@@ -774,7 +784,8 @@ export class FacilityScene extends Phaser.Scene {
       const art = paintFrontDoor(d.kind, d.orientation, len, DOOR_TOP);
       if (!this.textures.exists(key)) this.textures.addCanvas(key, art.base);
       const p = iso(x0, y0);
-      const img = this.add.image(p.x - art.ox, p.y - art.oy, key).setOrigin(0, 0);
+      const sc = art.scale ?? 1;
+      const img = this.add.image(p.x - art.ox * sc, p.y - art.oy * sc, key).setOrigin(0, 0).setScale(sc);
       img.setDepth(10 + (horizontal ? (y0 + 1) * T - 0.5 : (y0 + len) * T - 1));
       const light = horizontal ? this.add.rectangle(p.x + (len * T) / 2, p.y + DOOR_TOP - 1.5, 4, 2, 0x7dffb0) : this.add.rectangle(p.x + T / 2, p.y - 1.5, 2, 3, 0x7dffb0);
       light.setDepth(DEPTH.EMISSIVE);

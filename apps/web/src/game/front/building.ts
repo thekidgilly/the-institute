@@ -197,6 +197,15 @@ const WALL_FACE: Record<string, FaceStyle> = {
   concrete: { face: '#8f9295', seam: '#6f7276', lower: '#6c6f73', lowerH: 2, kind: 'concrete' },
   obsidian: { face: '#2b2831', seam: '#b8933c', lower: '#16141a', lowerH: 4, trim: '#d8b45a', stripe: '#e0c070', kind: 'panel' },
 };
+/** One pixel of a wall type's back-wall face (hp pixels above the floor line, of a face `total` tall). */
+export function wallFacePx(id: string, X: number, hp: number, total: number): RGB {
+  return backPx(wallFace(id), X, hp, total, true);
+}
+/** The light strip along the top of a wall type's back wall, if it has one. */
+export function wallStripe(id: string): string | undefined {
+  const st = wallFace(id);
+  return st.kind === 'panel' ? st.stripe : undefined;
+}
 /** A wall type's face ('' or unknown = the standard panel). */
 export function wallFace(id: string | undefined): FaceStyle {
   return (id && WALL_FACE[id]) || STD_FACE;

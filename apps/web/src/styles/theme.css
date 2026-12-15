@@ -817,6 +817,13 @@ html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%
 .pack-head b { font-size: 13px; }
 
 /* Library → Walls: three tool cards (Room, Wall, Remove wall). */
+.door-styles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.door-style { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 5px 4px 6px; background: #111215; border: 1px solid var(--line-2); color: var(--text-2); font-size: 11px; line-height: 1.2; text-align: center; cursor: pointer; min-width: 0; }
+.door-style img { width: 100%; height: auto; aspect-ratio: 256 / 124; image-rendering: pixelated; }
+.door-style.on { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(98,168,255,0.3), 0 0 12px rgba(98,168,255,0.14); color: var(--text); }
+.door-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.door-grid .lib-item { padding: 8px 6px 9px; gap: 6px; text-align: center; line-height: 1.25; }
+.door-grid .lib-item img { width: 100%; height: auto; aspect-ratio: 256 / 124; box-shadow: 0 0 0 1px #000; }
 .wall-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
 .wall-grid .lib-item { padding: 8px 6px 9px; gap: 6px; text-align: center; line-height: 1.25; }
 .wall-grid .lib-item img { width: 100%; max-width: 112px; height: auto; aspect-ratio: 128 / 124; box-shadow: 0 0 0 1px #000; }

@@ -5,55 +5,52 @@
 import { getScene } from '../game/PhaserGame';
 import { fxEffect } from '../game/fx';
 import { useState } from 'react';
-import type { FacilityObject, FxSettings } from '@institute/shared';
+import { DOOR_STYLES, type FacilityObject, type FxSettings } from '@institute/shared';
+import { doorSwatch } from '../game/front/doors';
 import { useEditor } from '../store/editor';
 import { useStore } from '../store/store';
 import { Panel } from './components/ui';
 import { thumbOf } from './sections/LibrarySection';
 
-const DOOR_KINDS: { id: 'standard' | 'security' | 'blast'; label: string }[] = [
-  { id: 'standard', label: 'Standard' },
-  { id: 'security', label: 'Security' },
-  { id: 'blast', label: 'Blast door' },
-];
-
-/** Settings for a door tapped on the map: lock it, change its kind, move it or take it out. */
+/** Settings for a door picked on the map: its style, its lock, move it or take it out. */
 export function DoorPanel() {
   const id = useEditor((s) => s.doorId);
   const world = useStore((s) => s.world);
   const run = useStore((s) => s.run);
   const d = id ? world?.facility.doors.find((x) => x.id === id) : undefined;
   if (!world || !d) return null;
-  const name = (a: string) => world.facility.rooms.find((r) => r.id === a)?.name ?? world.facility.hallways.find((h) => h.id === a)?.name ?? a;
-  const close = () => useEditor.getState().selectDoor(null);
-  const edit = (e: Parameters<typeof run>[0], ok?: string) => run(e, ok);
+  const name = (a: string) => world.facility.rooms.find((r) => r.id === a)?.name ?? world.facility.hallways.find((h) => h.id === a)?.name ?? 'Outside';
+  const style = DOOR_STYLES.find((s) => s.id === d.kind);
+  const close = () => useEditor.getState().openDoorSheet(false);
   return (
-    <Panel side="right" title={`Door · ${name(d.areaA)}`} code={`TO ${name(d.areaB).toUpperCase()} · ${d.tiles.length} WIDE`} onClose={close}>
+    <Panel side="right" title={style?.name ?? 'Door'} code={`${name(d.areaA).toUpperCase()} ↔ ${name(d.areaB).toUpperCase()} · ${d.tiles.length} WIDE`} onClose={close}>
       <div className="btn-row">
-        <button className={`btn ${d.locked ? 'danger' : ''}`} onClick={() => void edit({ type: 'setDoorLocked', doorId: d.id, locked: !d.locked })}>
-          {d.locked ? '🔒 Locked' : '🔓 Unlocked'}
+        <button className={`btn ${d.locked ? 'danger' : ''}`} onClick={() => void run({ type: 'setDoorLocked', doorId: d.id, locked: !d.locked })}>
+          {d.locked ? 'Locked' : 'Unlocked'}
         </button>
-      </div>
-      <div className="chips" style={{ marginTop: 8 }}>
-        {DOOR_KINDS.map((k) => (
-          <button key={k.id} className={`chip ${d.kind === k.id ? 'on' : ''}`} onClick={() => d.kind !== k.id && void edit({ type: 'editFacility', edit: { op: 'setDoorKind', id: d.id, kind: k.id } })}>
-            {k.label}
-          </button>
-        ))}
-      </div>
-      <div className="btn-row" style={{ marginTop: 10 }}>
-        <button className="btn" onClick={() => useEditor.getState().setTool('door-move')}>
+        <button className="btn" onClick={() => useEditor.getState().setTool('door-move')} title="Then tap the wall it should go in (or drag the door on the map)">
           Move
         </button>
         <button
           className="btn danger"
-          onClick={() => void edit({ type: 'editFacility', edit: { op: 'removeDoor', id: d.id } }, 'Door removed').then((r) => r.ok && close())}
+          onClick={() => void run({ type: 'editFacility', edit: { op: 'removeDoor', id: d.id } }, 'Door removed').then((r) => r.ok && useEditor.getState().selectDoor(null))}
         >
           Remove door
         </button>
-        <button className="btn" onClick={() => void run({ type: 'undo' }, 'Undone')}>
-          Undo
-        </button>
+      </div>
+      <div className="section-title" style={{ marginTop: 12 }}>Style</div>
+      <div className="door-styles">
+        {DOOR_STYLES.map((k) => (
+          <button
+            key={k.id}
+            className={`door-style ${d.kind === k.id ? 'on' : ''}`}
+            title={k.name}
+            onClick={() => d.kind !== k.id && void run({ type: 'editFacility', edit: { op: 'setDoorKind', id: d.id, kind: k.id } })}
+          >
+            <img src={doorSwatch(k.id)} alt="" />
+            <span>{k.name}</span>
+          </button>
+        ))}
       </div>
     </Panel>
   );
@@ -192,6 +189,7 @@ export function PlaceBar() {
   const hint = useEditor((s) => s.hint);
   const finish = useEditor((s) => s.finish);
   const roomTpl = useEditor((s) => s.room);
+  const doorKind = useEditor((s) => s.doorKind);
   const finishMode = useEditor((s) => s.finishMode);
   const ringWidth = useEditor((s) => s.ringWidth);
   const setFinishMode = useEditor((s) => s.setFinishMode);
@@ -210,9 +208,9 @@ export function PlaceBar() {
           : `${finish.name} · drag to lay flooring`
         : tool === 'window' ? 'Tap a wall to add glass, or glass to remove it'
         : tool === 'door'
-          ? 'Tap a wall for a door'
+          ? `${DOOR_STYLES.find((d) => d.id === doorKind)?.name ?? 'Door'} · tap a wall`
           : tool === 'door-move'
-            ? 'Tap a wall to move the door'
+            ? 'Tap the wall the door should go in'
             : tool === 'wall'
           ? 'Wall · drag to draw'
           : tool === 'erase'

@@ -762,9 +762,16 @@ export function facilityCollection(): CatalogItem[] {
   if (expanded.length) return expanded.map(entry => ({
     ...L(entry.id, entry.name, entry.category as CatalogCategory, entry.w, entry.h, entry.pack),
     blocking: entry.blocking,
-  })).map(organizeCollection);
+  })).map(organizeCollection).filter(notDoorScrap);
   return collection.filter(entry => sprite(entry.id)).map(entry => fitFootprint({
     ...L(entry.id, entry.name, entry.category as CatalogCategory, 1, 1, entry.pack),
     blocking: entry.id !== 'ak_bare_tree',
-  })).map(organizeCollection);
+  })).map(organizeCollection).filter(notDoorScrap);
 }
+
+/**
+ * The packs' door-and-window sheets are cut into hundreds of small frame and tile fragments that
+ * are not doors: they are left out of the Library (doors are the Library's own door styles, laid
+ * into a wall). Pieces of them already on a map still draw.
+ */
+const notDoorScrap = (i: CatalogItem) => i.category !== 'Doors & windows';

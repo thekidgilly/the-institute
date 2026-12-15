@@ -81,7 +81,7 @@ export function App() {
 
   const itemSelected = useEditor((s) => !!s.selectedId);
   const itemSheet = useEditor((s) => s.itemSheet);
-  const doorSelected = useEditor((s) => !!s.doorId && s.tool === 'select');
+  const doorSelected = useEditor((s) => !!s.doorId && s.tool === 'select' && s.doorSheet);
   const replacing = useEditor((s) => s.replacing);
   useEditorKeys();
   // Map editing (tap a piece, place from the Library) pauses while a camera view owns the screen.

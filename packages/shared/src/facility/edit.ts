@@ -15,7 +15,7 @@ import type { ActivityKind } from '../types/character';
 import type { Facing, ID } from '../types/core';
 import { grownOpenMap, OPEN_GROUND, ROOM_TEMPLATES, roomLights } from './blank';
 import type { Rect, Vec2 } from '../types/core';
-import { GROUNDS, TILE, WALL_STYLES, type Door, type FxSettings, type Facility, type FacilityFloor, type FacilityObject, type FacilityObjectType, type InteractionSpot, type Room, type RoomLighting } from '../types/facility';
+import { DOOR_STYLES, GROUNDS, TILE, WALL_STYLES, type Door, type FxSettings, type Facility, type FacilityFloor, type FacilityObject, type FacilityObjectType, type InteractionSpot, type Room, type RoomLighting } from '../types/facility';
 
 export interface NewObject {
   id?: ID;
@@ -51,7 +51,9 @@ export type FacilityEdit =
   /** One time: the grounds' painted features become editable pieces. */
   | { op: 'initGrounds'; objects: NewObject[] }
   /** Cut a door into a wall (one or two tiles), take one out (back to wall), or change its kind. */
-  | { op: 'addDoor'; x: number; y: number; kind?: Door['kind']; id?: ID }
+  | { op: 'addDoor'; x: number; y: number; kind?: Door['kind']; id?: ID; width?: 1 | 2 }
+  /** Move a door to another wall (its style, lock and id go with it): one edit, one undo step. */
+  | { op: 'moveDoor'; id: ID; x: number; y: number }
   | { op: 'removeDoor'; id: ID }
   | { op: 'restoreDoor'; door: Door }
   | { op: 'setDoorKind'; id: ID; kind: Door['kind'] }
@@ -371,12 +373,22 @@ export function applyFacilityEdit(facility: Facility, e: FacilityEdit): EditResu
       const sideB = orientation === 'horizontal' ? floor.areas[at(e.x, e.y + 1)] : floor.areas[at(e.x + 1, e.y)];
       if (sideA === sideB) fail('Both sides are the same room');
       if (facility.doors.some((d) => d.tiles.some((t) => Math.abs(t.x - e.x) + Math.abs(t.y - e.y) <= 1))) fail('There is already a door here');
-      // Two tiles wide where the wall allows it, like the facility's other doors.
+      if (e.kind && !DOOR_STYLES.some((s) => s.id === e.kind)) fail('No such door');
+      // Two tiles wide (a pair, or a wide door) where the wall allows it: the next wall tile along,
+      // or else the one before; one tile for a single door.
       const tiles = [{ x: e.x, y: e.y }];
-      const [nx, ny] = orientation === 'horizontal' ? [e.x + 1, e.y] : [e.x, e.y + 1];
-      const j = at(nx, ny);
-      const twin = orientation === 'horizontal' ? [at(nx, ny - 1), at(nx, ny + 1)] : [at(nx - 1, ny), at(nx + 1, ny)];
-      if (j >= 0 && floor.tiles[j] === TILE.WALL && floor.areas[twin[0]] === sideA && floor.areas[twin[1]] === sideB && open(twin[0]) && open(twin[1])) tiles.push({ x: nx, y: ny });
+      const wide = e.width ?? (e.kind ? (DOOR_STYLES.find((s) => s.id === e.kind)?.w ?? 2) : 2);
+      const fits = (nx: number, ny: number) => {
+        const j = at(nx, ny);
+        const twin = orientation === 'horizontal' ? [at(nx, ny - 1), at(nx, ny + 1)] : [at(nx - 1, ny), at(nx + 1, ny)];
+        return j >= 0 && floor.tiles[j] === TILE.WALL && floor.areas[twin[0]] === sideA && floor.areas[twin[1]] === sideB && open(twin[0]) && open(twin[1]) && !facility.doors.some((d) => d.tiles.some((t) => Math.abs(t.x - nx) + Math.abs(t.y - ny) <= 1));
+      };
+      if (wide > 1) {
+        const [ax, ay] = orientation === 'horizontal' ? [e.x + 1, e.y] : [e.x, e.y + 1];
+        const [bx, by] = orientation === 'horizontal' ? [e.x - 1, e.y] : [e.x, e.y - 1];
+        if (fits(ax, ay)) tiles.push({ x: ax, y: ay });
+        else if (fits(bx, by)) tiles.unshift({ x: bx, y: by });
+      }
       for (const t of tiles)
         if (facility.objects.some((o) => o.blocking && o.roomId !== GROUNDS && [[0, -1], [0, 1], [-1, 0], [1, 0]].some(([dx, dy]) => t.x + dx >= o.x && t.x + dx < o.x + o.w && t.y + dy >= o.y && t.y + dy < o.y + o.h)))
           fail('Furniture is in the way of the doorway');
@@ -420,9 +432,28 @@ export function applyFacilityEdit(facility: Facility, e: FacilityEdit): EditResu
       }
       return { facility: { ...next(facility.objects, { ...floor, tiles: t2, areas: a2 }), doors: [...facility.doors, d] }, inverse: { op: 'removeDoor', id: d.id }, summary: 'Put a door back', tiles: [] };
     }
-    case 'setDoorKind': {
+    case 'moveDoor': {
       const d = facility.doors.find((x) => x.id === e.id) ?? fail('No such door');
-      return { facility: { ...next(facility.objects), doors: facility.doors.map((x) => (x.id === d.id ? { ...x, kind: e.kind } : x)) }, inverse: { op: 'setDoorKind', id: d.id, kind: d.kind }, summary: `Door changed to ${e.kind}`, tiles: [] };
+      if (d.tiles.some((t) => t.x === e.x && t.y === e.y)) fail('The door is already there');
+      // Take it out (back to wall), then put it in again at the new place, the same width.
+      const t2 = [...floor.tiles];
+      const a2 = [...floor.areas];
+      for (const t of d.tiles) {
+        t2[t.y * floor.width + t.x] = TILE.WALL;
+        a2[t.y * floor.width + t.x] = '';
+      }
+      const without: Facility = { ...facility, floors: [{ ...floor, tiles: t2, areas: a2 }, ...facility.floors.slice(1)], doors: facility.doors.filter((x) => x.id !== d.id) };
+      const put = applyFacilityEdit(without, { op: 'addDoor', x: e.x, y: e.y, kind: d.kind, id: d.id, width: d.tiles.length > 1 ? 2 : 1 });
+      const moved = put.facility.doors.find((x) => x.id === d.id)!;
+      const doors = put.facility.doors.map((x) => (x.id === d.id ? { ...moved, locked: d.locked } : x));
+      const nf = { ...put.facility, doors, rev: (facility.rev ?? 0) + 1 };
+      if (facility.site !== 'open' && !connected(solidAt(nf, nf.floors[0]), floor.width)) fail('That would shut a room off');
+      return { facility: nf, inverse: { op: 'replace', facility, label: 'the door' }, summary: 'Moved a door', tiles: [...d.tiles, ...moved.tiles] };
+    }
+    case 'setDoorKind': {
+      if (!DOOR_STYLES.some((s) => s.id === e.kind)) fail('No such door');
+      const d = facility.doors.find((x) => x.id === e.id) ?? fail('No such door');
+      return { facility: { ...next(facility.objects), doors: facility.doors.map((x) => (x.id === d.id ? { ...x, kind: e.kind } : x)) }, inverse: { op: 'setDoorKind', id: d.id, kind: d.kind }, summary: `Door changed to ${DOOR_STYLES.find((s) => s.id === e.kind)?.name ?? e.kind}`, tiles: [] };
     }
     case 'replace': {
       const f = e.facility;

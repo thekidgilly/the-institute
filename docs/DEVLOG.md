@@ -2,6 +2,26 @@
 
 Newest entries at the top.
 
+## 2026-12-14 — 25 door styles; door flow fixed; pack door scraps purged
+
+- Library → Doors & windows: the 415 pack fragments filed there (Public Bathroom, Coastal Furniture,
+  Ruined Temple door and window tiles: small frames and wall bits) are out of the Library and its
+  search (`notDoorScrap` in catalog.ts); any already on a map still draw.
+- 25 door styles (`DOOR_STYLES`, shared), grouped by the wall type each is made for: facility panel
+  (lab sliding, security, blast, airlock), walnut (oak panel, library double, study, arched oak),
+  brick (warehouse shutter, barn, fire exit), clinical tile (ward swing, clean-room, surgery, glass
+  sliding), padded (cell, padded, isolation hatch), concrete (bunker, vault, rusted steel), obsidian
+  (gilded, temple, lodge, crypt gate). Painted at 32 px per tile in `front/doors.ts` (back/front wall
+  faces and side-wall slabs); Library pictures show each door set into its wall.
+- Single doors are one tile wide, pairs two (`addDoor` `width`, taken from the style; a pair at the
+  end of a wall takes the tile before). New `moveDoor` op: one edit and one undo step, style and
+  lock kept.
+- The flow: pick a door, tap a wall (or right next to one): it goes in and is picked (LED frame,
+  door on the edit toolbar). Tap anywhere on a door's picture to pick it (a back wall's door hangs
+  below its tile: that part counts now). Drag a picked door along the walls to move it (ghost shows
+  where; refused places say why). Edit toolbar: its picture opens its settings (style grid, lock,
+  Move, Remove), Delete, Done. A door taken away by Undo is let go.
+
 ## 2026-12-14 — Seven wall types, one wall tool, no wall screens
 
 - Library → Walls lists wall types instead of separate Room and Wall tools: Facility panel (the

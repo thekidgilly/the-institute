@@ -3,7 +3,7 @@
  * character) and then tap the map where it should go. Pieces already on the map are edited by
  * tapping them on the map (ItemPanel); people by tapping them (the inspector).
  */
-import { FLOOR_FINISHES, WALL_STYLES, type FacilityObject } from '@institute/shared';
+import { DOOR_STYLES, FLOOR_FINISHES, WALL_STYLES, type FacilityObject } from '@institute/shared';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { facilityCollection, GROUPS, searchCatalog, type CatalogItem } from '../../editor/catalog';
 import { lookPresets, type LookPreset } from '../../editor/looks';
@@ -11,6 +11,7 @@ import { cellOf, characterPreview, drawIsoCharacterSheet } from '../../game/iso/
 import { paintFrontObject } from '../../game/front/furniture';
 import { finishSwatch } from '../../game/front/finishes';
 import { wallSwatch } from '../../game/front/building';
+import { doorSwatch } from '../../game/front/doors';
 import { getScene } from '../../game/PhaserGame';
 import { useEditor } from '../../store/editor';
 import { useStore } from '../../store/store';
@@ -177,24 +178,44 @@ function Walls() {
   );
 }
 
-function Openings({tile, windows}: {tile: (it: CatalogItem) => ReactNode; windows: CatalogItem[]}) {
+/**
+ * Doors & windows: the door styles, grouped by the wall type each is made for, and the window tool.
+ * Pick a door, then tap a wall: it goes in and is picked, ready to drag along the walls or change.
+ */
+function Openings() {
   const setTool = useEditor((s) => s.setTool);
-  return <>
+  const pickDoor = useEditor((s) => s.pickDoor);
+  return (
+    <>
       <button className="btn" onClick={() => { setTool('window'); closeLibrary(); }}>Add or remove window</button>
-      <div className="lib-grid">
-        <button
-          className="lib-item"
-          onClick={() => {
-            setTool('door');
-            closeLibrary();
-          }}
-        >
-          <span style={{ fontSize: 26 }}>🚪</span>
-          <span>Add a door</span>
-        </button>
-      </div>
-      <PieceGrid items={windows} tile={tile} />
-    </>;
+      {WALL_STYLES.map((w) => {
+        const list = DOOR_STYLES.filter((d) => d.wall === w.id);
+        return (
+          <div key={w.id}>
+            <div className="lib-sub">
+              For {w.name.toLowerCase()} <span className="muted">{list.length}</span>
+            </div>
+            <div className="lib-grid door-grid">
+              {list.map((d) => (
+                <button
+                  key={d.id}
+                  className="lib-item"
+                  onClick={() => {
+                    pickDoor(d.id);
+                    closeLibrary();
+                  }}
+                >
+                  <img src={doorSwatch(d.id)} alt="" style={{ imageRendering: 'pixelated' }} />
+                  <span>{d.name}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+      <p className="small muted">Pick a door, then tap a wall. Tap a door on the map to pick it: drag it along the walls to move it, or use the edit toolbar to change it or take it out.</p>
+    </>
+  );
 }
 
 const HIDDEN_KEY = 'institute.library.hidden.v1';
@@ -459,7 +480,7 @@ export function LibrarySection() {
       ) : tab === 'Characters' ? (
         <Characters />
       ) : tab === 'Walls' ? <Walls /> : tab === 'Flooring' ? <Flooring /> : tab === 'Doors & windows' ? (
-        <Openings tile={tile} windows={items.filter((i) => i.category === 'Doors & windows')} />
+        <Openings />
       ) : group ? (
         group.id === 'Effects' ? (
           [...new Set(items.filter((i) => i.category === 'Special effects').map((i) => i.group ?? ''))].map((g) => {

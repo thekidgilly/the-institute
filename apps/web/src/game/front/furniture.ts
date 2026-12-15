@@ -1348,39 +1348,4 @@ export function paintFrontObject(o: FacilityObject): ObjectArt {
   return art;
 }
 
-// ---------------------------------------------------------------- doors
-
-/**
- * A door. In a back wall (horizontal) it fills the wall's face below the lintel; in a side wall it
- * is a slab seen from above. Drawn at (x0*T - ox, y0*T - oy).
- */
-export function paintFrontDoor(kind: 'standard' | 'security' | 'blast', orientation: 'horizontal' | 'vertical', len: number, capH: number): ObjectArt {
-  const col = kind === 'security' ? { a: '#c8ccd2', b: '#9aa2ac', s: '#e8b838' } : kind === 'blast' ? { a: '#8a929c', b: '#5e666f', s: '#e8b838' } : { a: '#e4e8ec', b: '#b4bcc4', s: '#5aa6d8' };
-  if (orientation === 'horizontal') {
-    const w = len * T;
-    const h = T - capH + FACE_DROP;
-    const s = new Spr(w, h);
-    s.r(0, 0, w, h, col.b);
-    const leaf = w / 2;
-    for (const x0 of [0, leaf]) {
-      s.r(x0 + 1, 1, leaf - 2, h - 2, col.a);
-      s.hl(x0 + 1, x0 + leaf - 2, 1, lt(col.a, 0.15));
-      if (kind !== 'blast') s.r(x0 + 4, 4, leaf - 8, 6, '#7ab8d8').r(x0 + 5, 4, 2, 1, '#c8ecfc');
-    }
-    s.vl(leaf, 0, h - 1, OUT);
-    if (kind !== 'standard') for (let x = 0; x < w; x += 4) s.r(x, h - 3, 2, 2, col.s).r(x + 2, h - 3, 2, 2, '#2a2a2a');
-    else s.hl(1, w - 2, h - 3, col.s);
-    s.vl(0, 0, h - 1, OUT).vl(w - 1, 0, h - 1, OUT);
-    return { base: s.c, emissive: null, ox: 0, oy: -capH };
-  }
-  const w = T;
-  const h = len * T;
-  const s = new Spr(w, h);
-  s.r(5, 0, 6, h, col.b);
-  s.r(6, 0, 4, h, col.a);
-  s.r(6, 0, 1, h, lt(col.a, 0.2));
-  s.hl(5, 10, h / 2, OUT);
-  if (kind !== 'standard') for (let y = 0; y < h; y += 4) s.r(10, y, 1, 2, col.s);
-  s.vl(4, 0, h - 1, OUT).vl(11, 0, h - 1, OUT);
-  return { base: s.c, emissive: null, ox: 0, oy: 0 };
-}
+// Doors are painted in doors.ts.
