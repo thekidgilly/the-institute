@@ -2,6 +2,50 @@
 
 Newest entries at the top.
 
+## 2026-12-15 — Proctor fills a room: different sprites, full profiles, mission prompts; tested live with Kimi
+
+- A new chat opens with a plain hello ("What do you need set up today?"), no ready-made requests.
+  Chips only answer a question Proctor asked (which room, who did you mean).
+- Two passes. The roster (Kimi K3.1 Pro Highspeed, thinking off, ~2–11 s): who, which sprite, which
+  model, the room, the run. Then each person's profile written on its own call, four at a time
+  (~3–12 s): backstory, mission prompt (what their AI is told: who they are, why they are here,
+  what to try, how they talk, to stay in character), 4–7 things they know, a secret (a private
+  memory), how they know the others, personality. A profile call sees only the others' names and
+  roles, never their briefs or secrets. A failed profile is written from the roster. Typical full
+  cast of four: 11–22 s.
+- `checkPlan` makes the roster safe: "4 different characters" get four different Library sprites
+  (unused ones first, then ones only worn in other rooms, then the drawn facility looks, each drawn
+  with its own face, hair, skin and build); posed sprites only for people who stay put; the ghost
+  only for a spirit; first and full names unique on the map (renames carried into the reply);
+  "the room I just made" is the newest room, "this room" the selected one, else the one in view;
+  no room named means the selected, in view, or a free room, never one another unfinished
+  experiment uses; a count that comes up short is flagged.
+- Follow-ups: "make Marcus more aggressive" adds to his mission prompt (`addInstructions`) instead
+  of replacing it; "switch everyone to Highspeed" also updates the experiment's roster, so starting
+  the run no longer puts the old model back; someone who isn't on the map gets a question with
+  their likely names as chips; "make one of the guards leave" asks which, then removes them.
+  "Add a mediator to that experiment" adds just that person to the same experiment.
+  "Start it right away" sets up and starts in one tap.
+- The setup's briefings and relationships are logged for undo but no longer each add an incident
+  (`inBatch`): a cast of four now adds four "Created …" lines instead of ~40.
+- Characters' own Kimi calls go without thinking (`RelayAdapter` extra `{ thinking: false }`).
+  Measured live: Highspeed 2–5 s a call, Pro 5–30 s (with thinking, Pro took over a minute and
+  every reply fell back to built-in lines). The engine waits 25 s for a decision and 40 s for a
+  conversation at normal speed (was 6 and 9), the scheduler 40 s a call (was 25): in a four-person
+  run on Pro every line of dialogue came from Kimi.
+- Experiments: the run's own housekeeping objectives ("…: idle in Lab A") no longer fill the
+  incident log and the participants' memories; an odd one out joins the pair before them; anyone
+  can seek company in a room where there are people (a room built on the map has no purposes, so
+  AI choices to talk there were overruled). Runs default to 2 hours (a sim minute is about a real
+  second; one conversation takes several).
+- New people default to Kimi K3.1 Pro Highspeed (Pro when asked for): 2–5 s a reply in live runs,
+  dialogue as good, at twice Pro's price per token.
+- `kimi-chat` v6 serves signed-in users only (token role `authenticated`): the app's public anon key
+  is a valid token too and could otherwise spend Kimi credit.
+- Relay (`kimi-chat` v5): `thinking: false` asks Kimi for no thinking pass (falls back if a model
+  refuses); 2048 tokens of headroom on top of the answer budget so a thinking model can't use the
+  whole budget and answer nothing; an empty cut-off answer is a 502, not an empty reply.
+
 ## 2026-12-15 — Characters no longer stand on walls
 
 - A wall's face hangs FACE_DROP (13) px down over the tile in front of it, past the middle of the

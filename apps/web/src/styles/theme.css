@@ -1006,3 +1006,10 @@ html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%
 /* Nothing in hand: the handle is just its arrow, a little shorter. */
 .edit-dock-tab.bare { height: 44px; }
 .edit-dock-tab.bare .edit-dock-chev { width: 14px; height: 14px; }
+.proctor-busy { margin-left: 8px; font-size: 12px; color: var(--muted); align-self: center; }
+.proctor-typing { align-items: center; }
+.plan-brief { line-height: 1.4; color: #c9cfd6; }
+.plan-rels { margin: 0; padding-left: 16px; font-size: 12.5px; line-height: 1.4; display: flex; flex-direction: column; gap: 3px; }
+.plan-start { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.plan-start input { width: 18px; height: 18px; accent-color: var(--phosphor); }
+.plan-live { color: var(--phosphor); font-family: var(--font-mono); letter-spacing: 1px; align-self: center; }

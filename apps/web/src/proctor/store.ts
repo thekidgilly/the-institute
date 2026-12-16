@@ -7,6 +7,7 @@ import { create } from 'zustand';
 import { relayAvailable, useCloud } from '../cloud/cloud';
 import { lookPresets } from '../editor/looks';
 import { focusRoom, getScene } from '../game/PhaserGame';
+import { useEditor } from '../store/editor';
 import { useStore } from '../store/store';
 import { answer, type ChatLine } from './brain';
 import { buildContext, runPlan, runTune, type LookInfo, type ProctorContext, type ProctorPlan, type Step, type TuneOp } from './plan';
@@ -18,17 +19,20 @@ export interface Msg extends ChatLine {
   problems?: string[];
   needsRoom?: boolean;
   offline?: boolean;
+  /** An experiment to start (Proctor was asked to start a run). */
+  start?: string;
   /** Carrying out this message's plan or changes. */
   steps?: Step[];
   running?: boolean;
   error?: string;
-  experimentId?: string;
-  characterIds?: string[];
+  started?: boolean;
 }
 
 interface ProctorState {
   lines: Msg[];
   busy: boolean;
+  /** What Proctor is doing while busy ("Writing profiles 2/4…"). */
+  busyText: string;
   /** A request the built-in recipes are waiting to finish (they asked which room). */
   pending?: string;
   send(text: string): Promise<void>;
@@ -68,6 +72,7 @@ const FACILITY_LOOKS: LookInfo[] = [
     id: 'facility-researcher',
     label: 'Facility staff',
     pack: 'Facility',
+    drawn: true,
     draft: {
       kind: 'staff',
       occupation: 'Researcher',
@@ -80,6 +85,7 @@ const FACILITY_LOOKS: LookInfo[] = [
     id: 'facility-subject',
     label: 'Facility subject',
     pack: 'Facility',
+    drawn: true,
     draft: {
       kind: 'subject',
       occupation: 'Test subject',
@@ -91,7 +97,16 @@ const FACILITY_LOOKS: LookInfo[] = [
 ];
 
 export function looks(): LookInfo[] {
-  return [...FACILITY_LOOKS, ...lookPresets()];
+  // The Library's posed characters (seated, standing still) don't walk.
+  return [...FACILITY_LOOKS, ...lookPresets().map((l) => ({ ...l, still: l.draft.autonomy === 'frozen' || undefined }))];
+}
+
+/** The room picked on the map: being edited, or opened. */
+export function roomSelected(): string | undefined {
+  const ed = useEditor.getState().roomEdit;
+  if (ed) return ed;
+  const sel = useStore.getState().selection;
+  return sel?.kind === 'room' ? sel.id : undefined;
 }
 
 /** The room in the middle of the map view, if any. */
@@ -111,7 +126,7 @@ export function roomInView(): string | undefined {
 export function context(): ProctorContext | null {
   const st = useStore.getState();
   if (!st.world) return null;
-  const ctx = buildContext(st.world, st.providers, looks(), { lookingAt: roomInView(), signedIn: relayAvailable() });
+  const ctx = buildContext(st.world, st.providers, looks(), { lookingAt: roomInView(), selected: roomSelected(), signedIn: relayAvailable() });
   // Keep the prompt small on busy maps.
   ctx.characters = ctx.characters.slice(-40);
   return ctx;
@@ -119,7 +134,7 @@ export function context(): ProctorContext | null {
 
 /** Proctor's model, or the recipes, as shown in the header. */
 export function brainLabel(): string {
-  return relayAvailable() ? 'Kimi K3.1 Pro' : useCloud.getState().enabled ? 'Built-in recipes · sign in for Kimi' : 'Built-in recipes';
+  return relayAvailable() ? 'Kimi K3.1 Pro Highspeed' : useCloud.getState().enabled ? 'Built-in recipes · sign in for Kimi' : 'Built-in recipes';
 }
 
 const runner = async (cmd: Parameters<ReturnType<typeof useStore.getState>['run']>[0]) => {
@@ -137,20 +152,23 @@ export const useProctor = create<ProctorState>((set, get) => {
   return {
     lines: load(),
     busy: false,
+    busyText: '',
     async send(text) {
       const said = text.trim();
       if (!said || get().busy) return;
       const ctx = context();
       const user: Msg = { id: newId(), role: 'user', text: said };
       const lines = [...get().lines, user];
-      set({ lines, busy: true });
+      set({ lines, busy: true, busyText: 'Thinking…' });
       save(lines);
       if (!ctx) {
         const l2 = [...lines, { id: newId(), role: 'proctor' as const, text: 'The facility hasn’t loaded yet. Try again in a moment.' }];
         set({ lines: l2, busy: false });
         return;
       }
-      const a = await answer(lines, ctx, get().pending);
+      // The plan being revised (the latest one not set up yet).
+      const prev = [...lines].reverse().find((m) => m.role === 'proctor' && m.plan && !m.applied)?.plan;
+      const a = await answer(lines, ctx, { pending: get().pending, prev, progress: (busyText) => set({ busyText }) });
       const msg: Msg = {
         id: newId(),
         role: 'proctor',
@@ -161,9 +179,10 @@ export const useProctor = create<ProctorState>((set, get) => {
         problems: a.problems,
         needsRoom: a.needsRoom,
         offline: a.offline,
+        start: a.start,
       };
       const next = [...get().lines, msg];
-      set({ lines: next, busy: false, pending: a.offline ? a.pending : undefined });
+      set({ lines: next, busy: false, busyText: '', pending: a.offline ? a.pending : undefined });
       save(next);
     },
     editPlan(id, plan) {
@@ -176,9 +195,9 @@ export const useProctor = create<ProctorState>((set, get) => {
       if (!m.plan.roomId) return patch(id, { error: 'Choose a room first' });
       patch(id, { running: true, error: undefined });
       const out = await runPlan(m.plan, world, looks(), runner, (steps) => patch(id, { steps }));
-      patch(id, { running: false, applied: out.ok, error: out.ok ? undefined : out.error, experimentId: out.experimentId, characterIds: out.characterIds });
+      patch(id, { running: false, applied: out.ok, error: out.ok ? undefined : out.error, experimentId: out.experimentId, characterIds: out.characterIds, started: out.started });
       if (out.ok) {
-        useStore.getState().toast(`“${m.plan.title}” is set up`, 'ok');
+        useStore.getState().toast(out.started ? `“${m.plan.title}” is running` : `“${m.plan.title}” is set up`, 'ok');
         focusRoom(m.plan.roomId);
       }
     },
@@ -192,7 +211,7 @@ export const useProctor = create<ProctorState>((set, get) => {
       if (out.ok) useStore.getState().toast(`Updated ${out.done} character${out.done === 1 ? '' : 's'}`, 'ok');
     },
     clear() {
-      set({ lines: [], pending: undefined });
+      set({ lines: [], pending: undefined, busyText: '' });
       save([]);
     },
   };

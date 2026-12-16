@@ -63,8 +63,11 @@ import { pruneMemories, retrieveMemories } from './memory';
 export const STEP_MINUTES = 0.1;
 export const STEPS_PER_REAL_SECOND = 10;
 export const WALK_SPEED = 0.3; // tiles per step
-const AI_WAIT_STEPS = 60;
-const CONVERSE_WAIT_STEPS = 90;
+// How long a character waits for its model before carrying on with local behaviour: at normal
+// speed 25 s for a decision and 40 s for a conversation. Without thinking, Kimi K3.1 Pro Highspeed
+// answers in 2-5 s, K3.1 Pro in 10-27 s; the provider scheduler gives up on a call after 40 s.
+const AI_WAIT_STEPS = 250;
+const CONVERSE_WAIT_STEPS = 400;
 const MAX_DECISIONS_KEPT = 25;
 const MAX_MEMORIES_PER_CHARACTER = 250;
 
@@ -604,8 +607,11 @@ export class Simulation {
       const here = areaAt(this.grid.floor, this.runtime.get(c.id)!.tile.x, this.runtime.get(c.id)!.tile.y);
       if (room.accessLevel > c.clearance && here !== room.id) return `${room.name} requires clearance ${room.accessLevel}; ${displayName(c)} has ${c.clearance}`;
       const spec = ACTIVITIES[d.activity];
-      if (spec.purposes.length && !spec.purposes.some((p) => room.purposes.includes(p)) && d.activity !== 'investigate' && d.activity !== 'goto' && d.activity !== 'idle')
-        return `Cannot ${spec.label.toLowerCase()} in ${room.name}`;
+      // Company can be found wherever there are people (a room built on the map for an experiment
+      // has no purposes, yet its participants must be able to seek each other out).
+      const company = d.activity === 'socialize' && this.world.characters.some((o) => o.id !== c.id && o.status === 'active' && this.areaOf(o) === room.id);
+      if (spec.purposes.length && !spec.purposes.some((p) => room.purposes.includes(p)) && d.activity !== 'investigate' && d.activity !== 'goto' && d.activity !== 'idle' && !company)
+        return `${spec.label} isn't possible in ${room.name}`;
     }
     if (d.targetCharacterId !== undefined) {
       const t = this.character(d.targetCharacterId);
@@ -968,8 +974,12 @@ export class Simulation {
       const matchesTarget = !o.targetCharacterId || a.targetCharacterId === o.targetCharacterId || a.kind === 'converse';
       if (matchesRoom && matchesActivity && matchesTarget && (a.source === 'director' || a.source === 'experiment' || a.source === 'ai')) {
         o.status = 'completed';
-        this.recordIncident('decision', `${displayName(c)} completed the objective: ${o.description}`, { participants: [c.id], roomId: a.roomId, source: 'director', severity: 1 });
-        this.addMemory({
+        // An experiment's own housekeeping (gather in the room, pair up to talk) is neither news nor
+        // something to remember: logged, it filled the log and the participants' memories (which
+        // their AI reads) with "completed the objective: …: idle in Lab A".
+        const quiet = o.issuedBy === 'experiment';
+        if (!quiet) this.recordIncident('decision', `${displayName(c)} completed the objective: ${o.description}`, { participants: [c.id], roomId: a.roomId, source: 'director', severity: 1 });
+        if (!quiet) this.addMemory({
           characterId: c.id,
           category: 'recent',
           epistemic: 'experienced',

@@ -109,10 +109,12 @@ describe('director interface (browser mode)', () => {
     expect(el.textContent).toContain('in the facility');
     expect(byText('.tabs button', 'The Doctor')).toBeUndefined();
     click(nav[2]);
-    // Proctor: the assistant, with starter requests; its Experiments button opens the experiments.
+    // Proctor: the assistant greets and asks what's needed (no ready-made requests to tap); its
+    // Experiments button opens the experiments.
     click(nav[1]);
     expect(el.querySelector('.proctor-head')?.textContent).toContain('PROCTOR');
-    expect(el.querySelectorAll('.proctor-chips .chip').length).toBeGreaterThan(0);
+    expect(el.querySelector('.proctor-msg')?.textContent).toContain('What do you need set up today?');
+    expect(el.querySelectorAll('.proctor-chips .chip').length).toBe(0);
     click(byText('.proctor-head button', 'Experiments')!);
     // Experiments: a template sets up a draft with people already chosen.
     click(el.querySelector('.tpl-card')!);

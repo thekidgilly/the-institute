@@ -69,6 +69,10 @@ describe('Kimi', () => {
     expect(calls[0].headers.authorization).toBe('Bearer jwt');
     expect(calls[0].body).toMatchObject({ provider: 'kimi', model: 'kimi-k3.1-pro', maxTokens: 100 });
     expect(r.text).toBe(DECISION);
+    // The app's characters ask for answers without Kimi's long thinking pass.
+    const quick = new RelayAdapter('kimi', 'u', async () => ({ authorization: 'Bearer jwt' }), fetch, { thinking: false });
+    await quick.call({ model: KIMI.focus, system: 'S', user: 'U', maxTokens: 100, temperature: 0.5, json: true });
+    expect(calls[1].body).toMatchObject({ thinking: false, model: 'kimi-k3.1-pro' });
     const out = new RelayAdapter('kimi', 'u', async () => null, fetch);
     await expect(out.call({ model: KIMI.focus, system: '', user: 'U', maxTokens: 1, temperature: 0, json: false })).rejects.toThrow(/Not signed in/);
   });

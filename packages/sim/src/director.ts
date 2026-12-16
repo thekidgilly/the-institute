@@ -68,7 +68,8 @@ export function applyDirectorCommand(sim: Simulation, cmd: DirectorCommand, log:
     if (sim.world.directorLog.length > MAX_LOG) sim.world.directorLog.splice(0, sim.world.directorLog.length - MAX_LOG);
     if (isMapSwap(cmd)) trimMapSnapshots(sim.world.directorLog);
     actionId = action.id;
-    if (cmd.type !== 'setPaused' && cmd.type !== 'setSpeed' && cmd.type !== 'editFacility') {
+    const inBatch = (cmd.type === 'addMemory' || cmd.type === 'setRelationship') && !!cmd.inBatch;
+    if (cmd.type !== 'setPaused' && cmd.type !== 'setSpeed' && cmd.type !== 'editFacility' && !inBatch) {
       sim.recordIncident('director', out.summary, { participants: participantsOf(cmd), source: 'director', severity: 1 });
     }
   }

@@ -278,9 +278,11 @@ function applyStartingConditions(sim: Simulation, ex: Experiment, people: Charac
 
 /**
  * Bring participants to the room; once there, the first of each pair goes to talk to the second
- * (only one of them seeks the other, so they do not chase each other round the room).
+ * (only one of them seeks the other, so they do not chase each other round the room). With an odd
+ * number, the last one joins the pair before. `hold` also gives everyone else in the room something
+ * to do there (at the start and at each nudge); between nudges they are left to their own minds.
  */
-function gather(sim: Simulation, ex: Experiment, people: Character[], talk = true): void {
+function gather(sim: Simulation, ex: Experiment, people: Character[], talk = true, hold = true): void {
   const roomId = ex.roomId!;
   const roomName = sim.room(roomId)!.name;
   const inRoom = (c: Character) => sim.areaOf(c) === roomId;
@@ -293,10 +295,11 @@ function gather(sim: Simulation, ex: Experiment, people: Character[], talk = tru
     if (c.objective?.status === 'active' && c.objective.issuedBy === 'experiment') return;
     const rt = sim.runtime.get(c.id);
     if (rt?.conversationId) return;
-    const partner = people.length > 1 ? people[i % 2 === 0 ? i + 1 : i - 1] : undefined;
+    const partner = people.length > 1 ? people[i % 2 === 0 ? (i + 1 < people.length ? i + 1 : i - 1) : i - 1] : undefined;
     let o: { activity: ActivityKind; targetRoomId?: string; targetCharacterId?: string; description: string };
     if (!inRoom(c)) o = { activity: 'goto', targetRoomId: roomId, description: `${ex.name}: go to ${roomName}` };
     else if (talk && partner && i % 2 === 0 && inRoom(partner)) o = { activity: 'socialize', targetCharacterId: partner.id, description: `${ex.name}: talk with ${displayName(partner)}` };
+    else if (!hold) return;
     else o = { activity: solo, targetRoomId: roomId, description: `${ex.name}: ${solo} in ${roomName}` };
     c.objective = { id: newId(), ...o, issuedBy: 'experiment', issuedAt: sim.now, status: 'active' };
     if (rt) {
@@ -330,7 +333,7 @@ export function tickExperiments(sim: Simulation): void {
         // Release the waiting objectives so the next pairing can start.
         for (const c of people) if (c.objective?.issuedBy === 'experiment' && c.objective.activity !== 'goto' && c.objective.activity !== 'socialize') c.objective = null;
       }
-      gather(sim, ex, people, true);
+      gather(sim, ex, people, true, talk);
     }
   }
 }

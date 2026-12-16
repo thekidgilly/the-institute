@@ -104,9 +104,26 @@ Experimental Lab Equipment Set A adds 18 individually placeable props under Tech
 - `apps/web/src/proctor/`: `plan.ts` (context, plan schema, checks, carrying out), `brain.ts`
   (system prompt, Kimi via relay, JSON parsing), `recipes.ts` (offline), `store.ts` (chat state,
   kept in localStorage `institute.proctor.v1`). UI: `app/sections/ProctorSection.tsx`.
+- Two passes: `answer()` asks for the roster (Highspeed, thinking off, 2500 tokens), `readTurn` →
+  `checkPlan` makes it safe, then `writeProfiles` writes each person's profile (1600 tokens, four
+  at a time; `profileInput` shows a person only the others' names and roles). Both use `askJson`
+  (one retry if the answer isn't JSON or was cut off).
 - New things Proctor should be able to set up go in the plan schema + `runPlan`, and in the system
   prompt's JSON description. Anything the model returns is checked in `checkPlan`/`checkTune`.
-- Browser check script: `fv/audit/proctor.mjs` (phone flow end to end).
+  Sprite, room and name rules live in `checkPlan` (see the DEVLOG entry of 2026-12-15).
+- Live checks with real Kimi: `fv/audit/live1.mjs` (fill the room just made with four), `live2.mjs`
+  (follow-ups, add to an experiment, start, the characters' own calls), `live3.mjs` (named room,
+  no room, removal, a jury of six, a vague request), `live4.mjs` (the Director's example, run for
+  two minutes). They use `open({ kimi: true })` from `lib.mjs`: kimi-chat calls go to the real relay
+  with the project's public anon key, everything else to Supabase is answered locally (nothing is
+  written to the database).
+- Character AI timing: without thinking, Highspeed answers in 2–5 s, Pro in 5–30 s. The engine
+  waits `AI_WAIT_STEPS` (250) / `CONVERSE_WAIT_STEPS` (400) steps, the scheduler `timeoutMs` 40 s.
+- The `kimi-chat` relay (v6) serves signed-in users only: besides verify_jwt it requires the token's
+  `role` to be `authenticated`, so the public anon key gets a 401. The live check scripts above
+  therefore need a signed-in test user's token now instead of the anon key.
+- Characters and Proctor's people default to Kimi K3.1 Pro Highspeed (`buildContext` defaults);
+  Pro only when the Director asks for it.
 
 ## Checking work
 

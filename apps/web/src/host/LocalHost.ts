@@ -87,9 +87,10 @@ export class LocalHost implements SimulationHost {
     const local = new LocalBrain(world.settings.seed);
     this.useKimiByDefault(world);
     this.scheduler = new AIScheduler({
-      adapters: { kimi: new RelayAdapter('kimi', KIMI_RELAY_URL, relayHeaders) },
+      // Characters answer without Kimi's long thinking pass (see RelayAdapter).
+      adapters: { kimi: new RelayAdapter('kimi', KIMI_RELAY_URL, relayHeaders, undefined, { thinking: false }) },
       fallback: local,
-      limits: { maxConcurrent: 2, requestsPerMinute: 30, perCharacterPerHour: 60, timeoutMs: 25000, maxRetries: 2, spendCapUsd: 5 },
+      limits: { maxConcurrent: 2, requestsPerMinute: 30, perCharacterPerHour: 60, timeoutMs: 40000, maxRetries: 2, spendCapUsd: 5 },
       pricing: (_p, m) => ({ input: KIMI_PRICES[m]?.[0] ?? 0, output: KIMI_PRICES[m]?.[1] ?? 0 }),
       defaultModel: () => KIMI.ambient,
       tierModels: (p) => (p === 'kimi' ? { focus: KIMI.focus, ambient: KIMI.ambient } : undefined),

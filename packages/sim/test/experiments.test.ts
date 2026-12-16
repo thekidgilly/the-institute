@@ -71,4 +71,21 @@ describe('experiment engine', () => {
     expect(other.sim.apply({ type: 'saveExperiment', experiment: { id: other.id, name: 'x' } }).error).toMatch(/End the run/);
     expect(other.sim.apply({ type: 'deleteTemplate', id: 'tpl-stranger' }).error).toMatch(/Built-in/);
   });
+  it('keeps a run’s own housekeeping out of the log and memories; an odd one out joins a pair', () => {
+    const { sim } = makeSim();
+    const names = ['Walter', 'June', 'Raymond', 'Ingrid', 'Frank'];
+    const r = sim.apply({ type: 'saveExperiment', experiment: { name: 'Five', roomId: 'cafeteria', durationMin: 90, participants: names.map((n) => ({ characterId: byName(sim, n).id, role: '', providerId: 'local', modelId: 'local' })) } });
+    expect(r.ok, r.error).toBe(true);
+    const id = r.createdId!;
+    const s = sim.apply({ type: 'startExperiment', id });
+    expect(s.ok, s.error).toBe(true);
+    const fifth = byName(sim, 'Frank');
+    let sought = false;
+    run(sim, 900, () => {
+      if (fifth.objective?.issuedBy === 'experiment' && fifth.objective.activity === 'socialize') sought = true;
+    });
+    expect(sought).toBe(true);
+    expect(sim.world.incidents.filter((i) => i.summary.includes('completed the objective')).length).toBe(0);
+    expect(sim.world.memories.some((m) => m.content.startsWith('Carried out the order'))).toBe(false);
+  });
 });

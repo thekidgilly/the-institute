@@ -154,16 +154,22 @@ export class GeminiAdapter implements ChatAdapter {
  * { text, inputTokens, outputTokens }. `headers` is asked fresh for every call (a sign-in token).
  */
 export class RelayAdapter implements ChatAdapter {
+  /**
+   * `extra` is sent with every request: { thinking: false } asks the Kimi relay to skip the
+   * models' long thinking pass, so a character's reply comes back in seconds (with thinking, K3.1
+   * Pro took over a minute: past the scheduler's timeout, so every reply fell back to local).
+   */
   constructor(
     readonly providerId: string,
     private url: string,
     private headers: () => Promise<Record<string, string> | null>,
     private fetchFn: FetchLike = fetch as unknown as FetchLike,
+    private extra: Record<string, unknown> = {},
   ) {}
   async call(req: ChatRequest): Promise<ChatResponse> {
     const h = await this.headers();
     if (!h) throw new ProviderError('Not signed in', 401, false);
-    const data = await post(this.fetchFn, this.url, h, { provider: this.providerId, model: req.model, system: req.system, user: req.user, maxTokens: req.maxTokens, json: req.json }, req.signal);
+    const data = await post(this.fetchFn, this.url, h, { ...this.extra, provider: this.providerId, model: req.model, system: req.system, user: req.user, maxTokens: req.maxTokens, json: req.json }, req.signal);
     if (typeof data.error === 'string') throw new ProviderError(data.error, 502, true);
     return { text: String(data.text ?? ''), inputTokens: num(data.inputTokens), outputTokens: num(data.outputTokens) };
   }

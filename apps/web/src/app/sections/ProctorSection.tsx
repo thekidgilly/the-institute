@@ -8,13 +8,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { focusRoom } from '../../game/PhaserGame';
 import { sprite } from '../../game/licensed';
 import { useStore } from '../../store/store';
-import { GOAT_LOOK, type PlanCharacter, type ProctorPlan } from '../../proctor/plan';
+import { drawnAppearance, GOAT_LOOK, type PlanCharacter, type ProctorPlan } from '../../proctor/plan';
+import type { CharacterAppearance } from '@institute/shared';
 import { brainLabel, context, looks, useProctor, type Msg } from '../../proctor/store';
 import { Portrait } from '../components/ui';
 import { lookThumb } from './LibrarySection';
 import { openExperiment, startAndWatch } from './ExperimentsSection';
-
-const STARTERS = ['An AI agent and a goat: the agent has to establish communication', 'Two agents negotiate the trade of a rare object', 'A new arrival is interviewed by a skeptical doctor'];
 
 let goatUrl = '';
 function portraitOf(look: string): string {
@@ -27,6 +26,15 @@ function portraitOf(look: string): string {
   }
   const l = looks().find((x) => x.id === look);
   return l ? lookThumb(l) : '';
+}
+
+/** A person's picture on the card: their sprite, or for the facility's drawn looks their own face. */
+function faceOf(plan: ProctorPlan, c: PlanCharacter): string {
+  const l = looks().find((x) => x.id === c.look);
+  if (!l?.drawn || !l.draft.appearance) return portraitOf(c.look);
+  const n = plan.characters.filter((x) => x.look === c.look).indexOf(c);
+  const appearance = drawnAppearance(l.draft.appearance as CharacterAppearance, c, Math.max(0, n));
+  return lookThumb({ ...l, id: `${l.id}:${JSON.stringify(appearance)}`, draft: { ...l.draft, appearance } });
 }
 
 /** Every model the account can use, for the pickers on a card. */
@@ -46,6 +54,7 @@ function useModelOptions() {
 export function ProctorSection() {
   const lines = useProctor((s) => s.lines);
   const busy = useProctor((s) => s.busy);
+  const busyText = useProctor((s) => s.busyText);
   const send = useProctor((s) => s.send);
   const [text, setText] = useState('');
   const end = useRef<HTMLDivElement>(null);
@@ -88,26 +97,17 @@ export function ProctorSection() {
         )}
       </div>
       <div className="proctor-log">
-        <div className="proctor-msg proctor-them">
-          Proctor here. Tell me what you want to study: who’s in the room and what they should try to do. I’ll pick them from the Library, write their backgrounds and briefings, choose a model for each and put them in the room.
-          {!lines.length && (
-            <div className="chips proctor-chips">
-              {STARTERS.map((s) => (
-                <button key={s} className="chip" onClick={() => submit(s)}>
-                  {s}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        {/* A new chat starts with a plain hello and a question. */}
+        <div className="proctor-msg proctor-them">Hello, I’m Proctor. What do you need set up today?</div>
         {lines.map((m) => (
           <Line key={m.id} m={m} last={m === last} onChip={submit} />
         ))}
         {busy && (
-          <div className="proctor-msg proctor-them proctor-typing" aria-label="Proctor is thinking">
+          <div className="proctor-msg proctor-them proctor-typing" aria-label="Proctor is working">
             <i />
             <i />
             <i />
+            {busyText && <span className="proctor-busy">{busyText}</span>}
           </div>
         )}
         <div ref={end} />
@@ -122,7 +122,7 @@ export function ProctorSection() {
         <textarea
           value={text}
           rows={1}
-          placeholder="Describe the experiment…"
+          placeholder="Message Proctor…"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
@@ -147,6 +147,7 @@ function Line({ m, last, onChip }: { m: Msg; last: boolean; onChip: (t: string) 
       {m.text}
       {m.plan && <PlanCard m={m} plan={m.plan} />}
       {m.tune && <TuneCard m={m} />}
+      {m.start && <StartCard id={m.start} />}
       {last && m.chips && m.chips.length > 0 && (
         <div className="chips proctor-chips">
           {m.chips.map((c) => (
@@ -171,10 +172,12 @@ function PlanCard({ m, plan }: { m: Msg; plan: ProctorPlan }) {
   const editChar = (key: string, p: Partial<PlanCharacter>) => edit({ characters: plan.characters.map((c) => (c.key === key ? { ...c, ...p } : c)) });
   const notReady = plan.characters.some((c) => c.model.providerId !== 'local' && !providers.find((p) => p.id === c.model.providerId)?.configured);
   const ex = world?.experiments.find((e) => e.id === m.experimentId);
+  const addTo = plan.experimentId ? world?.experiments.find((e) => e.id === plan.experimentId) : undefined;
   return (
     <div className={`plan-card ${m.applied ? 'done' : ''}`}>
       <div className="plan-title">{plan.title}</div>
       {plan.summary && <div className="small muted">{plan.summary}</div>}
+      {addTo && <div className="small plan-goal">Adds {plan.characters.length === 1 ? 'this person' : `these ${plan.characters.length} people`} to “{addTo.name}”.</div>}
       <div className="grid2 plan-where">
         <label className="field">
           <span>Room</span>
@@ -201,7 +204,7 @@ function PlanCard({ m, plan }: { m: Msg; plan: ProctorPlan }) {
       {plan.characters.map((c) => (
         <div key={c.key} className="plan-person">
           <div className="plan-row">
-            <span className="plan-face">{portraitOf(c.look) ? <img src={portraitOf(c.look)} alt="" /> : null}</span>
+            <span className="plan-face">{faceOf(plan, c) ? <img src={faceOf(plan, c)} alt="" /> : null}</span>
             <div className="grow">
               <div className="plan-name">
                 {c.firstName} {c.lastName}
@@ -209,7 +212,7 @@ function PlanCard({ m, plan }: { m: Msg; plan: ProctorPlan }) {
               <div className="small muted">{c.role}</div>
             </div>
             <button className="btn ghost plan-more" onClick={() => setOpen(open === c.key ? null : c.key)} aria-expanded={open === c.key}>
-              {open === c.key ? 'Less' : 'Bio'}
+              {open === c.key ? 'Less' : 'Profile'}
             </button>
           </div>
           <label className="field plan-model">
@@ -231,15 +234,16 @@ function PlanCard({ m, plan }: { m: Msg; plan: ProctorPlan }) {
               ))}
             </select>
           </label>
+          {c.brief && open !== c.key && <div className="small plan-brief">{c.brief}</div>}
           {open === c.key && (
             <div className="plan-detail">
               <label className="field">
-                <span>Background</span>
-                <textarea rows={3} value={c.background} disabled={locked} onChange={(e) => editChar(c.key, { background: e.target.value })} />
+                <span>Backstory</span>
+                <textarea rows={4} value={c.background} disabled={locked} onChange={(e) => editChar(c.key, { background: e.target.value })} />
               </label>
               <label className="field">
-                <span>Instructions</span>
-                <textarea rows={4} value={c.instructions} disabled={locked} onChange={(e) => editChar(c.key, { instructions: e.target.value })} />
+                <span>Mission prompt · what their AI is told</span>
+                <textarea rows={6} value={c.instructions} disabled={locked} onChange={(e) => editChar(c.key, { instructions: e.target.value })} />
               </label>
               <label className="field">
                 <span>Briefing · one per line</span>
@@ -257,6 +261,25 @@ function PlanCard({ m, plan }: { m: Msg; plan: ProctorPlan }) {
                   }
                 />
               </label>
+              <label className="field">
+                <span>Secret · only they know</span>
+                <textarea rows={2} value={c.secret ?? ''} disabled={locked} placeholder="None" onChange={(e) => editChar(c.key, { secret: e.target.value || undefined })} />
+              </label>
+              {!!c.relationships?.length && (
+                <div className="field">
+                  <span>Knows</span>
+                  <ul className="plan-rels">
+                    {c.relationships.map((r) => {
+                      const o = plan.characters.find((x) => x.key === r.key);
+                      return (
+                        <li key={r.key}>
+                          <b>{o ? `${o.firstName} ${o.lastName}` : r.key}</b>: {r.note}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -273,6 +296,13 @@ function PlanCard({ m, plan }: { m: Msg; plan: ProctorPlan }) {
         </div>
       ))}
       {notReady && !m.applied && <div className="small warn">Sign in to give them their models. Until then they run on built-in behaviour.</div>}
+      {!m.applied && !addTo && (
+        <label className="plan-start">
+          <input type="checkbox" checked={!!plan.startNow} disabled={locked} onChange={(e) => edit({ startNow: e.target.checked || undefined })} />
+          <span>Start the run as soon as they’re set up</span>
+        </label>
+      )}
+      {!m.applied && !plan.startNow && !addTo && <div className="small muted">They wait where they are placed until the run starts.</div>}
       {m.steps && (
         <ul className="plan-steps">
           {m.steps.map((s) => (
@@ -305,11 +335,12 @@ function PlanCard({ m, plan }: { m: Msg; plan: ProctorPlan }) {
                 Open experiment
               </button>
             )}
-            {ex && ex.status === 'draft' && (
+            {ex && (ex.status === 'draft' || ex.status === 'completed') && (
               <button className="btn primary" onClick={() => void startAndWatch(ex)}>
                 Start run
               </button>
             )}
+            {ex && ex.status === 'running' && <span className="small plan-live">● Running</span>}
           </>
         )}
       </div>
@@ -326,7 +357,9 @@ function TuneCard({ m }: { m: Msg }) {
         const c = world?.characters.find((x) => x.id === op.characterId);
         if (!c) return null;
         const what = [
-          op.instructions !== undefined && 'instructions',
+          op.instructions !== undefined && 'new mission prompt',
+          op.addInstructions && `“${op.addInstructions.slice(0, 70)}${op.addInstructions.length > 70 ? '…' : ''}”`,
+          op.remove && 'leaves the map',
           op.background !== undefined && 'background',
           op.personality && 'personality',
           op.model && `model → ${op.model.modelId}`,
@@ -350,6 +383,27 @@ function TuneCard({ m }: { m: Msg }) {
         <button className="btn primary" disabled={!!m.running || !!m.applied} onClick={() => void useProctor.getState().applyTune(m.id)}>
           {m.applied ? 'Applied' : m.running ? 'Applying…' : 'Apply changes'}
         </button>
+      </div>
+    </div>
+  );
+}
+
+/** Proctor was asked to start a run: the experiment and its Start button. */
+function StartCard({ id }: { id: string }) {
+  const ex = useStore((s) => s.world?.experiments.find((e) => e.id === id));
+  if (!ex) return null;
+  return (
+    <div className="plan-card">
+      <div className="plan-title">{ex.name}</div>
+      <div className="small muted">{ex.participants.length} taking part</div>
+      <div className="btn-row plan-actions">
+        {ex.status === 'running' ? (
+          <span className="small plan-live">● Running</span>
+        ) : (
+          <button className="btn primary" onClick={() => void startAndWatch(ex)}>
+            Start run
+          </button>
+        )}
       </div>
     </div>
   );

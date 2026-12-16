@@ -21,6 +21,20 @@ describe('decisions and validation', () => {
     expect(sim.world.incidents.some((i) => i.category === 'decision' && i.summary.includes('overruled'))).toBe(true);
   });
 
+  it('lets a character seek company in any room where there are people', () => {
+    const { sim } = makeSim();
+    const walter = byName(sim, 'Walter');
+    const june = byName(sim, 'June');
+    // A room that isn't for company (like a room built on the map for an experiment), empty, then with June in it.
+    const room = sim.room('training')!;
+    for (const c of sim.world.characters) if (c.status === 'active' && sim.areaOf(c) === room.id) sim.apply({ type: 'teleport', id: c.id, roomId: 'cafeteria', quiet: true });
+    const ok = (activity: Decision['activity']) => sim.validateDecision(walter, { activity, roomId: room.id, reason: '', source: 'ai' });
+    expect(ok('socialize')).toMatch(new RegExp(`isn't possible in ${room.name}`));
+    expect(sim.apply({ type: 'teleport', id: june.id, roomId: room.id, quiet: true }).ok).toBe(true);
+    expect(ok('socialize')).toBeNull();
+    expect(ok('eat')).toMatch(/isn't possible/);
+  });
+
   it('a brain that throws never stalls the simulation', () => {
     const { sim } = makeSim({ brain: scripted(() => { throw new Error('provider down'); }) });
     const walter = byName(sim, 'Walter');

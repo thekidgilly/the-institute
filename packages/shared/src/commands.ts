@@ -66,11 +66,12 @@ export type DirectorCommand =
   | { type: 'overrideActivity'; id: ID; activity: ActivityKind; roomId?: ID; targetCharacterId?: ID }
   | { type: 'restoreCharacterSnapshot'; character: Character; memories?: CharacterMemory[]; relationships?: CharacterRelationship[] }
   // Memories and relationships
-  | { type: 'addMemory'; memory: Omit<CharacterMemory, 'id' | 'simTime' | 'source'> & Partial<Pick<CharacterMemory, 'id' | 'simTime'>> }
+  /** inBatch: one step of a larger setup (Proctor's briefings): logged for undo, but no incident of its own. */
+  | { type: 'addMemory'; memory: Omit<CharacterMemory, 'id' | 'simTime' | 'source'> & Partial<Pick<CharacterMemory, 'id' | 'simTime'>>; inBatch?: boolean }
   | { type: 'updateMemory'; id: ID; patch: Partial<Omit<CharacterMemory, 'id' | 'characterId'>> }
   | { type: 'deleteMemory'; id: ID }
   | { type: 'restoreMemory'; memory: CharacterMemory }
-  | { type: 'setRelationship'; fromId: ID; toId: ID; values: Partial<RelationshipValues> }
+  | { type: 'setRelationship'; fromId: ID; toId: ID; values: Partial<RelationshipValues>; inBatch?: boolean }
   // Facility
   | { type: 'setDoorLocked'; doorId: ID; locked: boolean }
   | { type: 'setRoomAccess'; roomId: ID; accessLevel: Clearance }
