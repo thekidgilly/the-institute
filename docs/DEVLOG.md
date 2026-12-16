@@ -2,6 +2,14 @@
 
 Newest entries at the top.
 
+## 2026-12-16 — Digital Operations Hall private pack (review branch)
+
+- Added a private, digest-checked .akpack loader and a Library → Packs entry with an editable furnished map. The art and Facility snapshot stay in the Director's device cache, separate from the existing licensed and Obsidian Hall atlases. No art or credentials are committed.
+- Prepared a 54 × 54 tile hall on the normal black 256 × 256 canvas, with 100 separate operator desks and north-facing chairs, 3 supervisor work spots, 2 server banks, command display, walk-through floor inlay and decorative steps. Uses native obsidian walls, temple doors and floor finishes.
+- 19 individually placeable 32-pixel-density sprites; the private package also contains 24 architectural/floor reference tiles. The latter are reference art, not new native wall/door types. Stage decoration is flat, not an elevation change.
+- Rear-facing operator chairs use the existing seated-art placement; new operator desks and consoles get reusable work interaction spots.
+- Independent package validation: 100 operator desks, 100 chairs, 103 work spots, 105 total interaction spots, 2,271 reachable walkable tiles, no blocking overlap; 8-tile center aisle and 10 straight cross aisles. Browser/Android playback, seated pose visuals, Vitest and TypeScript checks are pending (repository checkout unavailable in the authoring environment). Main untouched.
+
 ## 2026-12-16 — Old saved biodomes upgraded; the biodome comes to life
 
 Mike's screenshot of v1.0.89: long grey bars across the map, smudges round the tables and planters,
