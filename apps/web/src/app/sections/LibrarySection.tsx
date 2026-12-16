@@ -15,7 +15,8 @@ import { doorSwatch } from '../../game/front/doors';
 import { windowSwatch } from '../../game/front/windows';
 import { getScene } from '../../game/PhaserGame';
 import { installHallPack } from '../../game/hallPack';
-import { refreshHallPack } from '../../game/licensed';
+import { refreshHallPack, refreshOperationsPack, operationsMap } from '../../game/licensed';
+import { installOperationsPack, OPERATIONS_NAME } from '../../game/operationsPack';
 import { BIODOME_NAME, biodomeFacility } from '../../maps/biodome';
 import { HALL_NAME, obsidianHall } from '../../maps/obsidianHall';
 import { loadMap } from '../../store/maps';
@@ -557,6 +558,22 @@ export function LibrarySection() {
                 }
               },
             })}>{pack === BIODOME_NAME ? 'Open furnished biodome' : 'Open furnished hall'}</button>}
+            {pack === OPERATIONS_NAME && <button className="btn primary" onClick={() => confirmAction({
+              title: 'Open furnished computer lab?',
+              body: 'Save the current map first if you want to keep it.',
+              confirmLabel: 'Open computer lab',
+              onConfirm: async () => {
+                const facility = operationsMap();
+                if (!facility) {
+                  useStore.getState().toast('Import the Digital Operations pack first.', 'error');
+                  return;
+                }
+                if (await loadMap(facility, OPERATIONS_NAME)) {
+                  closeLibrary();
+                  requestAnimationFrame(showWholeFacility);
+                }
+              },
+            })}>Open furnished computer lab</button>}
             <PieceGrid key={pack} items={items.filter((i) => i.tags === pack)} tile={tile} />
           </div>
         ) : (
@@ -571,6 +588,21 @@ export function LibrarySection() {
                   await installHallPack(file);
                   await refreshHallPack();
                   setPack(HALL_NAME);
+                } catch (error) {
+                  useStore.getState().toast(error instanceof Error ? error.message : 'Could not import pack.', 'error');
+                }
+              }} />
+            </label>}
+            {!packs.includes(OPERATIONS_NAME) && <label className="btn">
+              Import Digital Operations pack
+              <input type="file" accept=".akpack" hidden onChange={async e => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (!file) return;
+                try {
+                  await installOperationsPack(file);
+                  await refreshOperationsPack();
+                  setPack(OPERATIONS_NAME);
                 } catch (error) {
                   useStore.getState().toast(error instanceof Error ? error.message : 'Could not import pack.', 'error');
                 }
