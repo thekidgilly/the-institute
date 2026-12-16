@@ -10,7 +10,7 @@
 import { fxEffect } from '../fx';
 import { polishedStill } from '../fxPolish';
 import { paintGroundPiece } from './groundsArt';
-import { artDensity, hallAnchor, hallUnderlay, hasLicensed, sprite } from '../licensed';
+import { biodomeAnchor, artDensity, hallAnchor, hallUnderlay, hasLicensed, sprite } from '../licensed';
 const OUT_DARK = '#11111a';
 import type { FacilityObject } from '@institute/shared';
 import { FACE_DROP, T } from './front';
@@ -1331,6 +1331,11 @@ export function paintFrontObject(o: FacilityObject): ObjectArt {
   const key = objectKey(o);
   const hit = cache.get(key);
   if (hit) return hit;
+  const bd = o.sprite && biodomeAnchor(o.sprite);
+  if (bd && o.sprite) {
+    const base = sprite(o.sprite);
+    if (base) return {base, emissive:null, ox:bd[0], oy:bd[1], scale:1.6};
+  }
   const anchor = o.sprite && hallAnchor(o.sprite);
   if (anchor && o.sprite) {
     const base = sprite(o.sprite);

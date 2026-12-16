@@ -1,3 +1,5 @@
+import biodomePlan from '../maps/biodomePlan.json';
+import biodomeAtlas from '../maps/biodomeAtlas.json';
 import { readHallPack } from './hallPack';
 import { cutOutHallPiece, hasHallCutout } from './hallCutouts';
 /**
@@ -71,6 +73,23 @@ export function artDensity(name: string): number {
 }
 
 let collection: Atlas | null = null;
+let biodome: Atlas | null = null;
+const biodomeAnchors: Record<string, number[]> = biodomePlan.anchors;
+export const biodomeAnchor = (name: string) => biodomeAnchors[name];
+let biodomeSurface: ImageData | null = null;
+export function biodomePixel(index:number, x:number, y:number): [number,number,number] | null {
+  if (!biodomeSurface) {
+    const surface=sprite('bd_floor_surface');
+    if (!surface) return null;
+    biodomeSurface=surface.getContext('2d')!.getImageData(0,0,surface.width,surface.height);
+  }
+  const width=biodomePlan.walk[0].length;
+  const sx=(index%width)*10+Math.floor((x&15)*10/16);
+  const sy=Math.floor(index/width)*10+Math.floor((y&15)*10/16);
+  if(sx>=biodomeSurface.width || sy>=biodomeSurface.height)return [2,3,4];
+  const i=(sy*biodomeSurface.width+sx)*4;
+  return [biodomeSurface.data[i],biodomeSurface.data[i+1],biodomeSurface.data[i+2]];
+}
 let hall: Atlas | null = null;
 let hallFloor: ImageData | null = null;
 export async function refreshHallPack(): Promise<void> {
@@ -101,7 +120,9 @@ const cache = new Map<string, HTMLCanvasElement>();
 
 /** Load the atlas if this build has it. Never throws; gives up after a few seconds. */
 export async function loadLicensed(base = import.meta.env.BASE_URL ?? '/'): Promise<boolean> {
-  const [original, approved, people, hallArt] = await Promise.all([readAtlas(base, "atlas"), readAtlas(base, "collection"), readAtlas(base, "characters"), readHallPack<Atlas>()]);
+  const [original, approved, people, hallArt, biodomeArt] = await Promise.all([readAtlas(base, "atlas"), readAtlas(base, "collection"), readAtlas(base, "characters"), readHallPack<Atlas>(), readBiodomeAtlas(base)]);
+  biodome = biodomeArt;
+  biodomeSurface = null;
   hall = hallArt;
   hallFloor = null;
   atlas = original;
@@ -109,12 +130,23 @@ export async function loadLicensed(base = import.meta.env.BASE_URL ?? '/'): Prom
   characters = people;
   cache.clear();
   window.dispatchEvent(new Event("facility-art-ready"));
-  return !!(atlas || collection || characters);
+  return !!(atlas || collection || characters || biodome);
 }
 
 /** The ready-made characters in this build (none when the private art is not in it). */
 export function lookEntries(): LookEntry[] {
   return Object.entries(characters?.looks ?? {}).map(([id, l]) => ({ id, ...l }));
+}
+
+async function readBiodomeAtlas(base: string): Promise<Atlas | null> {
+  try {
+    const img = new Image();
+    img.src = base + 'biodome/sprites.png';
+    await img.decode();
+    return {img, items: biodomeAtlas.items, frames: Object.fromEntries(Object.entries(biodomeAtlas.frames).map(([key, [x, y, w, h]]) => [key, [x, y, w, h] as [number, number, number, number]]))};
+  } catch {
+    return null;
+  }
 }
 
 async function readAtlas(base: string, name: string): Promise<Atlas | null> {
@@ -135,7 +167,7 @@ async function readAtlas(base: string, name: string): Promise<Atlas | null> {
 }
 
 export function collectionEntries(): CollectionEntry[] {
-  return [...(collection?.items ?? []), ...(hall?.items ?? [])];
+  return [...(collection?.items ?? []), ...(hall?.items ?? []), ...(biodome?.items ?? [])];
 }
 
 export function collectionAnimation(key?: string): string[] | undefined {
@@ -143,7 +175,7 @@ export function collectionAnimation(key?: string): string[] | undefined {
 }
 
 export function hasLicensed(): boolean {
-  return !!(atlas || collection || hall);
+  return !!(atlas || collection || hall || biodome);
 }
 
 /** One sprite as its own canvas (cached), or null when the atlas is not in this build. */
@@ -166,7 +198,7 @@ export function hallUnderlay(name: string): HTMLCanvasElement | null {
 }
 
 export function sprite(name: string): HTMLCanvasElement | null {
-  const source = hall?.frames[name] ? hall : name.startsWith("ak_") ? collection : name.startsWith('look_') ? characters : atlas;
+  const source = biodome?.frames[name] ? biodome : hall?.frames[name] ? hall : name.startsWith("ak_") ? collection : name.startsWith('look_') ? characters : atlas;
   if (!source) return null;
   const hit = cache.get(name);
   if (hit) return hit;
@@ -205,6 +237,8 @@ export function tinted(name: string, tint: string, amount: number): HTMLCanvasEl
 
 /** Test hook: drop the loaded atlas. */
 export function resetLicensed(): void {
+  biodome = null;
+  biodomeSurface = null;
   hall = null;
   hallFloor = null;
   characters = null;
