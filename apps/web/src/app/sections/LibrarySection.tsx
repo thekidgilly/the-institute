@@ -562,7 +562,7 @@ export function LibrarySection() {
           <>
             {!packs.includes(HALL_NAME) && <label className="btn">
               Import Obsidian Hall pack
-              <input type="file" accept=".akpack" hidden onChange={async e => {
+              <input type="file" hidden onChange={async e => {
                 const file = e.target.files?.[0];
                 e.target.value = '';
                 if (!file) return;
