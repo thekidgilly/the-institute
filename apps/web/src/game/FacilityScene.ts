@@ -546,7 +546,8 @@ export class FacilityScene extends Phaser.Scene {
       imgs.push(img);
       if (flat || under) this.occluders.remove(o.id);
       else this.occluders.set(o.id, art.base, x, y, k, depth, !!o.flip);
-      const seat = o.type === 'prop' && /\bseat\b/i.test(o.label ?? '') && art.base.height * k > T * 1.5 ? { cx: x + (art.base.width * k) / 2, top: y, h: art.base.height * k, depth } : undefined;
+      const operationsChair = o.sprite === 'ak_ops_chair_n' || o.sprite === 'ak_ops_executive_chair_n';
+      const seat = o.type === 'prop' && (operationsChair || (/\bseat\b/i.test(o.label ?? '') && art.base.height * k > T * 1.5)) ? { cx: x + (art.base.width * k) / 2, top: y, h: art.base.height * k, depth } : undefined;
       if (art.emissive) {
         const ek = `${key}-emissive`;
         if (!this.textures.exists(ek)) this.textures.addCanvas(ek, art.emissive);
