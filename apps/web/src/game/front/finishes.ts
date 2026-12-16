@@ -5,6 +5,7 @@
  */
 import { hexToRgb } from '../art/palette';
 import type { RGB } from '../art/pixelBuffer';
+import { hallFloorPixel } from '../licensed';
 import { h2 } from './paint';
 
 const cache = new Map<string, RGB>();
@@ -27,6 +28,7 @@ function vein(X: number, Y: number, s: number): number {
 
 /** One pixel of a finish at world pixel (X, Y), or null for an unknown finish. */
 export function finishPx(id: string, X: number, Y: number): RGB | null {
+  if (id.startsWith('oh-floor-')) return hallFloorPixel(Number(id.slice(9)), X, Y);
   const u = X & 31;
   const v = Y & 31;
   const u16 = X & 15;

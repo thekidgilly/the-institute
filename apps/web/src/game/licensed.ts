@@ -1,3 +1,4 @@
+import { readHallPack } from './hallPack';
 /**
  * Licensed art: craftpix trees, crystals and guild hall furniture, and the Modern Hospital props,
  * packed into one atlas (scripts/licensed/build_atlas.py). The atlas is downloaded at build time
@@ -23,7 +24,18 @@ export interface LookEntry {
   cell: [number, number];
 }
 
+interface HallPart {
+  sprite: string;
+  label: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  blocking: boolean;
+}
 interface Atlas {
+  anchors?: Record<string, [number, number]>;
+  layout?: HallPart[];
   items?: CollectionEntry[];
   looks?: Record<string, Omit<LookEntry, 'id'>>;
   animations?: Record<string, string[]>;
@@ -58,6 +70,29 @@ export function artDensity(name: string): number {
 }
 
 let collection: Atlas | null = null;
+let hall: Atlas | null = null;
+let hallFloor: ImageData | null = null;
+export async function refreshHallPack(): Promise<void> {
+  hall = await readHallPack<Atlas>();
+  if (!hall) throw new Error('Could not open hall art on this device.');
+  hallFloor = null;
+  window.dispatchEvent(new Event('facility-art-ready'));
+}
+export const hallLayout = () => hall?.layout ?? [];
+export const hallAnchor = (key: string) => hall?.anchors?.[key];
+export function hallFloorPixel(index: number, x: number, y: number): [number, number, number] | null {
+  if (!hallFloor) {
+    const tile = sprite('oh_floor_plate');
+    if (!tile) return null;
+    hallFloor = tile.getContext('2d')!.getImageData(0, 0, tile.width, tile.height);
+  }
+  const px = (index % 45) * 16 + (x & 15);
+  const py = Math.floor(index / 45) * 16 + (y & 15);
+  if (px >= hallFloor.width || py >= hallFloor.height) return [9, 9, 13];
+  const offset = 4 * (py * hallFloor.width + px);
+  const data = hallFloor.data;
+  return [data[offset], data[offset + 1], data[offset + 2]];
+}
 let atlas: Atlas | null = null;
 /** Characters (scripts/licensed/temple_characters.py): finished sheets in the app's layout. */
 let characters: Atlas | null = null;
@@ -65,7 +100,9 @@ const cache = new Map<string, HTMLCanvasElement>();
 
 /** Load the atlas if this build has it. Never throws; gives up after a few seconds. */
 export async function loadLicensed(base = import.meta.env.BASE_URL ?? '/'): Promise<boolean> {
-  const [original, approved, people] = await Promise.all([readAtlas(base, "atlas"), readAtlas(base, "collection"), readAtlas(base, "characters")]);
+  const [original, approved, people, hallArt] = await Promise.all([readAtlas(base, "atlas"), readAtlas(base, "collection"), readAtlas(base, "characters"), readHallPack<Atlas>()]);
+  hall = hallArt;
+  hallFloor = null;
   atlas = original;
   collection = approved;
   characters = people;
@@ -97,7 +134,7 @@ async function readAtlas(base: string, name: string): Promise<Atlas | null> {
 }
 
 export function collectionEntries(): CollectionEntry[] {
-  return collection?.items ?? [];
+  return [...(collection?.items ?? []), ...(hall?.items ?? [])];
 }
 
 export function collectionAnimation(key?: string): string[] | undefined {
@@ -105,12 +142,12 @@ export function collectionAnimation(key?: string): string[] | undefined {
 }
 
 export function hasLicensed(): boolean {
-  return !!(atlas || collection);
+  return !!(atlas || collection || hall);
 }
 
 /** One sprite as its own canvas (cached), or null when the atlas is not in this build. */
 export function sprite(name: string): HTMLCanvasElement | null {
-  const source = name.startsWith("ak_") ? collection : name.startsWith('look_') ? characters : atlas;
+  const source = hall?.frames[name] ? hall : name.startsWith("ak_") ? collection : name.startsWith('look_') ? characters : atlas;
   if (!source) return null;
   const hit = cache.get(name);
   if (hit) return hit;
@@ -147,6 +184,8 @@ export function tinted(name: string, tint: string, amount: number): HTMLCanvasEl
 
 /** Test hook: drop the loaded atlas. */
 export function resetLicensed(): void {
+  hall = null;
+  hallFloor = null;
   characters = null;
   collection = null;
   atlas = null;

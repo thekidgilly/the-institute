@@ -14,6 +14,12 @@ import { wallSwatch } from '../../game/front/building';
 import { doorSwatch } from '../../game/front/doors';
 import { windowSwatch } from '../../game/front/windows';
 import { getScene } from '../../game/PhaserGame';
+import { installHallPack } from '../../game/hallPack';
+import { refreshHallPack } from '../../game/licensed';
+import { HALL_NAME, obsidianHall } from '../../maps/obsidianHall';
+import { loadMap } from '../../store/maps';
+import { confirmAction } from '../components/ui';
+import { showWholeFacility } from '../MapMenu';
 import { useEditor } from '../../store/editor';
 import { useStore } from '../../store/store';
 
@@ -539,10 +545,38 @@ export function LibrarySection() {
               <b>{pack}</b>
               <span className="muted small">{items.filter((i) => i.tags === pack).length} assets</span>
             </div>
+            {pack === HALL_NAME && <button className="btn primary" onClick={() => confirmAction({
+              title: 'Open the furnished hall?',
+              body: 'Save the current map first if you want to keep it. This opens the hall as an editable map.',
+              confirmLabel: 'Open furnished hall',
+              onConfirm: async () => {
+                if (await loadMap(obsidianHall(), HALL_NAME)) {
+                  closeLibrary();
+                  requestAnimationFrame(showWholeFacility);
+                }
+              },
+            })}>Open furnished hall</button>}
             <PieceGrid key={pack} items={items.filter((i) => i.tags === pack)} tile={tile} />
           </div>
         ) : (
-          <PackCards items={items} packs={packs} onOpen={setPack} />
+          <>
+            {!packs.includes(HALL_NAME) && <label className="btn">
+              Import Obsidian Hall pack
+              <input type="file" accept=".akpack" hidden onChange={async e => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (!file) return;
+                try {
+                  await installHallPack(file);
+                  await refreshHallPack();
+                  setPack(HALL_NAME);
+                } catch (error) {
+                  useStore.getState().toast(error instanceof Error ? error.message : 'Could not import pack.', 'error');
+                }
+              }} />
+            </label>}
+            <PackCards items={items} packs={packs} onOpen={setPack} />
+          </>
         )
       ) : tab === 'Characters' ? (
         <Characters />

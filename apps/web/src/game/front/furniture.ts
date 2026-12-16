@@ -10,7 +10,7 @@
 import { fxEffect } from '../fx';
 import { polishedStill } from '../fxPolish';
 import { paintGroundPiece } from './groundsArt';
-import { artDensity, hasLicensed, sprite } from '../licensed';
+import { artDensity, hallAnchor, hasLicensed, sprite } from '../licensed';
 const OUT_DARK = '#11111a';
 import type { FacilityObject } from '@institute/shared';
 import { FACE_DROP, T } from './front';
@@ -1329,6 +1329,11 @@ export function paintFrontObject(o: FacilityObject): ObjectArt {
   const key = objectKey(o);
   const hit = cache.get(key);
   if (hit) return hit;
+  const anchor = o.sprite && hallAnchor(o.sprite);
+  if (anchor && o.sprite) {
+    const base = sprite(o.sprite);
+    if (base) return { base, emissive: null, ox: anchor[0], oy: anchor[1], scale: 1 };
+  }
   if (o.sprite === 'ak_goat_security_camera' && o.variant) {
     const src = sprite(o.sprite);
     if (src) {
