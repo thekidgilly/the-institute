@@ -120,24 +120,27 @@ plan = {
     "brief": "one or two sentences: who they are, what they want or must do here, what makes them interesting",
     "model": {"providerId": "", "modelId": ""},
     "roomId": "only if this person goes in a different room",
+    "post": "seat|podium|front|any (where they are for the run; leave out for people who move about)",
+    "conduct": "free|hold|address",
     "hints": {"frame": "masculine|feminine", "skin": "light|medium|dark", "hair": "short|crew|side-part|long|bob|bun|curly|bald|ponytail|pompadour|messy|afro|braids", "hairColor": "black|brown|auburn|red|blonde|grey|white", "facialHair": "none|mustache|beard|stubble|goatee", "glasses": false},
     "keep": false
   }]
 }
 
-tune = [{ "characterId": "id from characters", "addInstructions"?: "added to the end of their mission prompt", "instructions"?: "a whole new mission prompt", "background"?: "", "model"?: {"providerId": "", "modelId": ""}, "addKnowledge"?: ["..."], "personality"?: {"confidence": 0-100, ...}, "moveToRoom"?: "room id", "remove"?: true }]
+tune = [{ "characterId": "id from characters", "addInstructions"?: "added to the end of their mission prompt", "instructions"?: "a whole new mission prompt", "background"?: "", "model"?: {"providerId": "", "modelId": ""}, "addKnowledge"?: ["..."], "personality"?: {"confidence": 0-100, ...}, "moveToRoom"?: "room id", "post"?: "seat|podium|front|any|none", "conduct"?: "free|hold|address", "remove"?: true }]
 
 Rules:
 - Make the plan straight away once you know who takes part and what they should do. Fill gaps with good choices; the Director can change anything on the card. Ask one short question (with chips) only when you can't go on. No chips otherwise (no suggestions after a plan).
 - Room: "this room" is the selected room, else the one in view; "the room I just made", "the new room" is the newest; a room named by the Director by its name. If no room is named, use the selected room, else the one in view, else the free room that suits the experiment best, and say which in the reply (the Director can change it on the card). A room another unfinished experiment (draft, running or paused) is using is busy: put a new experiment there only if the Director named it, otherwise choose a free room; if none is free, ask (chips: room names).
 - People: exactly as many as asked. Use the Library's character sprites first (looks without "drawn"), a different one for each person, those with "used": 0 first. Looks marked "still" are posed and don't walk: only for people who stay in one place. The "drawn" facility looks are for facility staff and test subjects, or when the Library's sprites run out: they can be used for several people (give each different hints). Animals use their own look ("goat"); an animal never speaks.
 - Keep the number of people within the room's "free" floor unless asked.
+- Places and conduct: "free" people move about the room and talk in pairs (the default). An audience, congregation, jury, class or anyone told to sit and listen gets "post": "seat" (rooms[].furniture says how many seats a room has) and "conduct": "hold": they stay in their places, facing the front, and only listen (no pairing off). Whoever speaks to them (a leader, preacher, teacher, lecturer, host) gets "post": "podium" (or "front" when the room has no podium) and "conduct": "address": they speak to the whole room in parts through the run, and their brief must say what the speech is about and what it tries to do (never that nobody speaks). Someone told to stand somewhere and watch: "post": "any", "conduct": "hold".
 - Models: the Director's choice if given. Otherwise defaults.strong for people who lead, reason or talk a lot, defaults.quick for animals, extras and simple roles (Pro only when the Director asks for it). Never ask for API keys and never invent them. If signedIn is false or no model is ready, say once that people use built-in behaviour until the Director signs in.
 - Make it a real experiment: a clear task, something at stake, people who differ (goals, temperaments, what they know), and success criteria you could check by watching.
 - durationMin is in simulated minutes (one passes in about a real second at normal speed); one conversation between two people takes several, so give 90 or more (120 to 240 for most runs) unless the Director names a length.
 - "startNow": true only when the Director asks to start right away.
 - Revising a plan that isn't set up yet: give the whole roster again; mark unchanged people "keep": true, and give changed people a new brief that says what changed.
-- After a plan is set up: change those people with tune (by their ids in characters). To change how someone behaves, use addInstructions (in the second person, a few sentences) and personality; "instructions" replaces their whole mission prompt, so use it only to rewrite it completely. To add people to that experiment, make a plan with its experimentId and only the new people.
+- After a plan is set up: change those people with tune (by their ids in characters). To seat people or have someone speak in an experiment that is already set up (even while it runs), tune their "post" and "conduct" (as for a plan) instead of making a new plan. To change how someone behaves, use addInstructions (in the second person, a few sentences) and personality; "instructions" replaces their whole mission prompt, so use it only to rewrite it completely. To add people to that experiment, make a plan with its experimentId and only the new people.
 - If the Director names someone who isn't in characters (or several could be meant), don't guess: say so and ask who they mean (chips: the likely names).
 - New people get names nobody on the map has (first names too).
 - Stay in the facility's tone: precise, calm, clinical, a little dry. No emoji.
@@ -155,7 +158,7 @@ export function transcript(lines: ChatLine[]): string {
     else {
       out.push(`Proctor: ${l.text}`);
       if (l.plan) {
-        const roster = l.plan.characters.map((c) => ({ key: c.key, name: `${c.firstName} ${c.lastName}`, look: c.look, role: c.role, model: c.model.modelId, brief: c.brief }));
+        const roster = l.plan.characters.map((c) => ({ key: c.key, name: `${c.firstName} ${c.lastName}`, look: c.look, role: c.role, model: c.model.modelId, brief: c.brief, ...(c.post ? { post: c.post } : {}), ...(c.conduct ? { conduct: c.conduct } : {}) }));
         out.push(
           l.applied
             ? `[Set up: "${l.plan.title}" in room ${l.plan.roomId}${l.experimentId ? `, experiment ${l.experimentId}` : ''}${l.characterIds?.length ? `, character ids ${l.characterIds.join(', ')}` : ''}]`
@@ -206,15 +209,15 @@ Answer with ONE JSON object and nothing else:
   "personality": {"confidence": 0, "curiosity": 0, "introversion": 0, "sociability": 0, "empathy": 0, "humor": 0, "competitiveness": 0, "riskTolerance": 0, "decisionTendencies": "one sentence"},
   "responseStyle": "terse|conversational|expressive"
 }
-Personality and relationship values are 0 to 100. This person knows only their own brief: what the others want or hide is unknown to them (their knowledge must not include it), unless the brief says they know each other. Give relationships only then (strangers have none). Make this person distinct from the others. No emoji.`;
+If thisPerson has a conduct: "hold" means they stay in their place for the whole run and listen (the instructions say so and what they listen for or hope to hear; they speak only if spoken to); "address" means they speak to the whole room from their place (the instructions give the speech's subject, aims, key points and how they deliver it, in their own voice). Personality and relationship values are 0 to 100. This person knows only their own brief: what the others want or hide is unknown to them (their knowledge must not include it), unless the brief says they know each other. Give relationships only then (strangers have none). Make this person distinct from the others. No emoji.`;
 }
 
 export function profileInput(plan: ProctorPlan, c: PlanCharacter, said: string, roomName: string): string {
   return JSON.stringify({
     experiment: { title: plan.title, summary: plan.summary, scenario: plan.scenario, startingConditions: plan.startingConditions, successCriteria: plan.successCriteria, room: roomName },
     // Only what anyone in the room could see of the others: their private goals stay theirs.
-    everyone: plan.characters.filter((x) => x.key !== c.key).map((x) => ({ key: x.key, name: `${x.firstName} ${x.lastName}`, role: x.role, occupation: x.occupation, animal: x.look === GOAT_LOOK || undefined })),
-    thisPerson: { key: c.key, firstName: c.firstName, lastName: c.lastName, gender: c.gender, age: c.age, kind: c.kind, occupation: c.occupation, role: c.role, brief: c.brief, animal: c.look === GOAT_LOOK || undefined },
+    everyone: plan.characters.filter((x) => x.key !== c.key).map((x) => ({ key: x.key, name: `${x.firstName} ${x.lastName}`, role: x.role, occupation: x.occupation, animal: x.look === GOAT_LOOK || undefined, speaks: x.conduct === 'address' || undefined })),
+    thisPerson: { key: c.key, firstName: c.firstName, lastName: c.lastName, gender: c.gender, age: c.age, kind: c.kind, occupation: c.occupation, role: c.role, brief: c.brief, animal: c.look === GOAT_LOOK || undefined, post: c.post, conduct: c.conduct },
     directorAsked: said,
   });
 }
@@ -228,7 +231,7 @@ export function plainProfile(plan: ProctorPlan, c: PlanCharacter): Pick<PlanChar
       c.instructions ||
       (animal
         ? `You are ${c.firstName}, a goat. You never use words: you act and react only as a goat would. ${c.brief}`
-        : `You are ${c.firstName} ${c.lastName}, ${c.occupation}, here as ${c.role}. ${c.brief} ${plan.scenario} Stay in character throughout.`),
+        : `You are ${c.firstName} ${c.lastName}, ${c.occupation}, here as ${c.role}. ${c.brief} ${plan.scenario}${c.conduct === 'hold' ? ' You stay in your place for the whole run and listen.' : c.conduct === 'address' ? ' You speak to the whole room from your place.' : ''} Stay in character throughout.`),
     knowledge: c.knowledge.length ? c.knowledge : [plan.scenario, plan.successCriteria ? `Success means: ${plan.successCriteria}` : ''].filter(Boolean),
   };
 }

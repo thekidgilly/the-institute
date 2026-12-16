@@ -34,6 +34,20 @@ function portraitOf(look: string): string {
 }
 
 /** A person's picture on the card: their sprite, or for the facility's drawn looks their own face. */
+/** Where someone is for the run and what they do there (the plan's post and conduct as one choice). */
+const PLACES: { value: string; label: string; post?: PlanCharacter['post']; conduct?: PlanCharacter['conduct'] }[] = [
+  { value: 'free', label: 'Moves about, talks' },
+  { value: 'seat', label: 'Seated, listens', post: 'seat', conduct: 'hold' },
+  { value: 'podium', label: 'At the podium, speaks', post: 'podium', conduct: 'address' },
+  { value: 'front', label: 'At the front, speaks', post: 'front', conduct: 'address' },
+  { value: 'stay', label: 'Stays in place, watches', post: 'any', conduct: 'hold' },
+];
+const placeValue = (c: PlanCharacter) => (c.conduct === 'address' ? (c.post === 'front' ? 'front' : 'podium') : c.conduct === 'hold' ? (c.post === 'seat' ? 'seat' : 'stay') : 'free');
+const placeOf = (v: string): Partial<PlanCharacter> => {
+  const o = PLACES.find((p) => p.value === v) ?? PLACES[0];
+  return { post: o.post, conduct: o.conduct };
+};
+
 function faceOf(plan: ProctorPlan, c: PlanCharacter): string {
   const l = looks().find((x) => x.id === c.look);
   if (!l?.drawn || !l.draft.appearance) return portraitOf(c.look);
@@ -259,6 +273,16 @@ function PlanCard({ m, plan }: { m: Msg; plan: ProctorPlan }) {
               ))}
             </select>
           </label>
+          <label className="field plan-model">
+            <span>Place</span>
+            <select value={placeValue(c)} disabled={locked} onChange={(e) => editChar(c.key, placeOf(e.target.value))} aria-label={`Place for ${c.firstName}`}>
+              {PLACES.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </label>
           {c.brief && open !== c.key && <div className="small plan-brief">{c.brief}</div>}
           {open === c.key && (
             <div className="plan-detail">
@@ -390,6 +414,7 @@ function TuneCard({ m }: { m: Msg }) {
           op.model && `model → ${op.model.modelId}`,
           op.addKnowledge && `+${op.addKnowledge.length} briefing`,
           op.moveToRoom && `move → ${world?.facility.rooms.find((r) => r.id === op.moveToRoom)?.name ?? 'room'}`,
+          (op.post || op.conduct) && (PLACES.find((p) => p.value === placeValue({ post: op.post === 'none' ? undefined : op.post, conduct: op.conduct } as PlanCharacter))?.label ?? 'new place'),
         ].filter(Boolean);
         return (
           <div key={op.characterId} className="plan-row">

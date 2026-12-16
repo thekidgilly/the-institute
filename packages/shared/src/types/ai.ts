@@ -16,7 +16,7 @@ import type {
   EmotionalState,
   RelationshipValues,
 } from './character';
-import type { DecisionSource, ID, SimMinutes } from './core';
+import type { DecisionSource, Facing, ID, SimMinutes, Vec2 } from './core';
 import type { RoomPurpose } from './facility';
 
 export type ScheduleBlock = 'sleep' | 'morning' | 'breakfast' | 'work' | 'lunch' | 'afternoon' | 'dinner' | 'evening';
@@ -91,6 +91,10 @@ export interface Decision {
   remember?: { content: string; importance: number; private: boolean };
   source: DecisionSource;
   model?: string;
+  /** The engine's own directions (an experiment post): this piece's spot, or this tile, facing this way. */
+  spot?: { objectId: ID; index: number };
+  tile?: Vec2;
+  facing?: Facing;
 }
 
 export interface ConversationParticipant {
@@ -124,10 +128,37 @@ export interface ConversationResult {
   model?: string;
 }
 
+/** One person speaking to a room (a speech, a sermon, a lecture), part by part. */
+export interface AddressContext {
+  speaker: ConversationParticipant;
+  /** Who is listening (the speaker's own view of them). */
+  audience: { id: ID; name: string; occupation: string; relationship: RelationshipValues | null }[];
+  location: { areaId: string; areaName: string };
+  time: { simMinutes: SimMinutes; label: string; block: ScheduleBlock };
+  scenario?: string;
+  /** Which part of the address this is (1 = the opening). */
+  part: number;
+  /** What the speaker has said so far in this run, to carry on from (not repeat). */
+  earlier: string[];
+  maxLines: number;
+}
+
+export interface AddressResult {
+  /** Said in order, by the speaker. */
+  lines: string[];
+  /** One sentence: what this part said. */
+  summary: string;
+  mood?: Emotion;
+  source: DecisionSource;
+  model?: string;
+}
+
 export interface Brain {
   /** Return an intent. May resolve asynchronously; the engine keeps the character on local behaviour meanwhile. */
   decide(ctx: DecisionContext): Decision | Promise<Decision>;
   converse(ctx: ConversationContext): ConversationResult | Promise<ConversationResult>;
+  /** A part of a speech to the room. Optional: the engine has a plain one of its own. */
+  address?(ctx: AddressContext): AddressResult | Promise<AddressResult>;
   /** A passing inner thought (shown in a thought bubble). Local and instant; optional. */
   think?(ctx: ThoughtContext): string | null;
 }
@@ -149,5 +180,7 @@ export interface ThoughtContext {
   /** Why they chose what they are doing. */
   reason?: string;
   event?: string;
+  /** Who is speaking to the room they're in (a speech, a sermon, a lecture). */
+  hearing?: string;
   simMinutes: SimMinutes;
 }

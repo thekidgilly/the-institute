@@ -11,6 +11,7 @@
  * - walls go only on empty floor and never cut the facility in two; floor goes only on wall inside
  *   the building, and joins the room next to it
  */
+import { HALL_FLAT, reviseHall } from './hallRevision';
 import type { ActivityKind } from '../types/character';
 import type { Facing, ID } from '../types/core';
 import { grownOpenMap, OPEN_GROUND, ROOM_TEMPLATES, roomLights } from './blank';
@@ -113,7 +114,7 @@ export class FacilityEditError extends Error {}
 /** Pieces that lie flat on the floor: walkable, and allowed under other furniture. */
 export const FLAT_OBJECT_TYPES = new Set<FacilityObjectType>(['rug', 'drain', 'ritual-circle', 'stage', 'light-panel', 'fx']);
 /** Licensed sprites that lie flat (stone circles, spills, rugs). */
-export const FLAT_PROPS = new Set(['st_circle', 'st_circle_ruin', 'oc_summoning_circle', 'sh_toxic', 'mn_rug', 'wb_348', 'wb_350', 'wb_351', 'wb_353', 'wb_354', 'wb_355', 'wb_356', 'wb_357', 'wb_358', 'wb_361', 'wbf_114', 'wbf_192']);
+export const FLAT_PROPS = new Set(['st_circle', 'st_circle_ruin', 'oc_summoning_circle', 'sh_toxic', 'mn_rug', 'wb_348', 'wb_350', 'wb_351', 'wb_353', 'wb_354', 'wb_355', 'wb_356', 'wb_357', 'wb_358', 'wb_361', 'wbf_114', 'wbf_192', ...HALL_FLAT]);
 
 /** Grounds pieces seen from above, lying flat (roofs, pads, courts, beds). */
 export const FLAT_GROUNDS = new Set(['g:helipad', 'g:canopy', 'g:planter', 'g:marker', 'g:jetty', 'g:court', 'g:annex', 'g:utility', 'g:greenhouse', 'g:mast', 'g:stones', 'g:stonering', 'g:pebbles']);
@@ -568,7 +569,8 @@ function applyEdit(facility: Facility, e: FacilityEdit): EditResult {
     case 'replace': {
       const f = e.facility;
       if (!f?.floors?.[0]?.tiles?.length || !Array.isArray(f.rooms) || !Array.isArray(f.objects)) fail('That map is damaged');
-      return { facility: { ...grownOpenMap(f), rev: Math.max(facility.rev ?? 0, f.rev ?? 0) + 1 }, inverse: { op: 'replace', facility, label: 'previous map' }, summary: e.shift ? `Put back ${e.label ?? 'the room'}` : `Loaded ${e.label ?? 'a map'}`, tiles: [], ...(e.shift ? { shift: e.shift } : {}) };
+      // (A hall from the Obsidian pack gets its revisions: floor behind the art closed, the podium's place.)
+      return { facility: { ...reviseHall(grownOpenMap(f)), rev: Math.max(facility.rev ?? 0, f.rev ?? 0) + 1 }, inverse: { op: 'replace', facility, label: 'previous map' }, summary: e.shift ? `Put back ${e.label ?? 'the room'}` : `Loaded ${e.label ?? 'a map'}`, tiles: [], ...(e.shift ? { shift: e.shift } : {}) };
     }
     case 'moveRoom': {
       if (!Number.isInteger(e.dx) || !Number.isInteger(e.dy) || (!e.dx && !e.dy)) fail('It is already there');

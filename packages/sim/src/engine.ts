@@ -27,6 +27,8 @@ import {
   type CharacterMemory,
   type CharacterRelationship,
   type CommandResult,
+  type AddressContext,
+  type AddressResult,
   type ConversationContext,
   type ConversationResult,
   type Decision,
@@ -51,6 +53,7 @@ import {
   withDecor,
   withExtras,
   grownOpenMap,
+  reviseHall,
   type RoomShift,
 } from '@institute/shared';
 import { ACTIVITIES, CHOOSABLE_ACTIVITIES, NEED_DECAY, scheduleBlock } from './activities';
@@ -105,6 +108,8 @@ interface Runtime {
   thought: { text: string; untilStep: number } | null;
   nextThoughtStep: number;
   conversationId: string | null;
+  /** Speaking to the room (an address in progress). */
+  addressId: string | null;
   lastArea: string;
   moodUntil: number;
   retargetAt: number;
@@ -126,12 +131,29 @@ interface Conversation {
   dialogue: DialogueLine[];
 }
 
+/** One person speaking to a room: a part of a speech, line by line. */
+interface Address {
+  id: string;
+  speakerId: string;
+  listenerIds: string[];
+  roomId?: string;
+  startStep: number;
+  pending: boolean;
+  token: number;
+  result: AddressResult | null;
+  lineIdx: number;
+  nextLineStep: number;
+  dialogue: DialogueLine[];
+  experimentId?: string;
+}
+
 interface InboxItem {
-  kind: 'decision' | 'conversation';
+  kind: 'decision' | 'conversation' | 'address';
   id: string;
   token: number;
   decision?: Decision;
   conversation?: ConversationResult;
+  address?: AddressResult;
   error?: string;
 }
 
@@ -160,6 +182,9 @@ export class Simulation {
   readonly reserved = new Map<number, string>();
   readonly spots = new Map<string, string>();
   readonly conversations = new Map<string, Conversation>();
+  readonly addresses = new Map<string, Address>();
+  /** What each speaker said in their last finished address (for the next part to carry on from). */
+  readonly lastAddress = new Map<string, string[]>();
   readonly doorOpen = new Map<string, number>();
   private inbox: InboxItem[] = [];
   private fastForward = false;
@@ -180,6 +205,8 @@ export class Simulation {
     world.facility = withExtras(world.facility, world.characters.map((c) => c.position));
     // Open maps from before every tile could be built on grow to the new size (nothing moves).
     world.facility = grownOpenMap(world.facility);
+    // Art-pack halls: the floor their art covers, the stage as floor, the podium's speaking place.
+    world.facility = reviseHall(world.facility);
     this.world = world;
     const floor = world.facility.floors[0];
     if (!floor) throw new SimulationError('World has no facility floor');
@@ -190,6 +217,7 @@ export class Simulation {
     this.reserved.clear();
     this.spots.clear();
     this.conversations.clear();
+    this.addresses.clear();
     this.inbox = [];
     this.doorOpen.clear();
     for (const d of world.facility.doors) this.doorOpen.set(d.id, 0);
@@ -273,7 +301,8 @@ export class Simulation {
   private spawnRuntime(c: Character): Runtime {
     let tile = { x: Math.round(c.position.x), y: Math.round(c.position.y) };
     if (!this.grid.isWalkable(tile.x, tile.y) || this.occupancy.has(this.grid.idx(tile.x, tile.y))) {
-      const free = this.findFreeTileNear(tile, 8);
+      // (Further afield if need be: someone left behind a hall's backdrop is a fair way from the floor.)
+      const free = this.findFreeTileNear(tile, 8) ?? this.findFreeTileNear(tile, 40);
       if (!free) throw new SimulationError(`No free tile for ${displayName(c)}`);
       tile = free;
     }
@@ -293,6 +322,7 @@ export class Simulation {
       thought: null,
       nextThoughtStep: this.world.clock.step + 40 + (hashString(c.id) % 200),
       conversationId: null,
+      addressId: null,
       lastArea: areaAt(this.grid.floor, tile.x, tile.y),
       moodUntil: 0,
       retargetAt: 0,
@@ -388,6 +418,7 @@ export class Simulation {
       this.move(c, rt);
     }
     this.updateConversations();
+    this.updateAddresses();
     this.updateDoors();
     if (clock.step % 10 === 0) tickExperiments(this);
     if (clock.step % 20 === 0) this.checkEncounters();
@@ -522,6 +553,10 @@ export class Simulation {
         targetCharacterId: o.targetCharacterId,
         reason: `Following objective: ${o.description}`,
         source: o.issuedBy === 'experiment' ? 'experiment' : 'director',
+        ...(o.targetSpot ? { spot: o.targetSpot } : {}),
+        ...(o.targetTile ? { tile: o.targetTile } : {}),
+        ...(o.facing ? { facing: o.facing } : {}),
+        ...(o.durationMin ? { durationMin: o.durationMin } : {}),
       };
       if (this.applyDecision(c, d)) return;
       // Objective cannot be carried out right now: say why and fall through to autonomous behaviour.
@@ -583,6 +618,15 @@ export class Simulation {
         }
         if (it.decision.source !== 'ai') this.world.aiUsage.fallbacks += 0; // brain already fell back internally
         if (!this.applyDecision(c, it.decision)) this.decideLocally(c, 'rejected', c.decisions[0]?.rejectionReason);
+      } else if (it.kind === 'address') {
+        const ad = this.addresses.get(it.id);
+        if (!ad || ad.token !== it.token || !ad.pending) continue;
+        ad.pending = false;
+        if (it.error || !it.address?.lines.length) {
+          this.world.aiUsage.fallbacks++;
+          ad.result = this.localAddress(ad);
+        } else ad.result = it.address;
+        ad.nextLineStep = this.step;
       } else {
         const conv = this.conversations.get(it.id);
         if (!conv || conv.token !== it.token || !conv.pending) continue;
@@ -610,7 +654,9 @@ export class Simulation {
       // Company can be found wherever there are people (a room built on the map for an experiment
       // has no purposes, yet its participants must be able to seek each other out).
       const company = d.activity === 'socialize' && this.world.characters.some((o) => o.id !== c.id && o.status === 'active' && this.areaOf(o) === room.id);
-      if (spec.purposes.length && !spec.purposes.some((p) => room.purposes.includes(p)) && d.activity !== 'investigate' && d.activity !== 'goto' && d.activity !== 'idle' && !company)
+      // A particular place (an experiment post: a seat, the podium) says what is done there itself.
+      const placed = !!d.spot || !!d.tile;
+      if (spec.purposes.length && !spec.purposes.some((p) => room.purposes.includes(p)) && d.activity !== 'investigate' && d.activity !== 'goto' && d.activity !== 'idle' && !company && !placed)
         return `${spec.label} isn't possible in ${room.name}`;
     }
     if (d.targetCharacterId !== undefined) {
@@ -620,6 +666,10 @@ export class Simulation {
       if (t.status !== 'active') return `${displayName(t)} is not in the facility`;
     }
     if (d.durationMin !== undefined && (!Number.isFinite(d.durationMin) || d.durationMin <= 0)) return 'Invalid duration';
+    if (d.spot) {
+      const o = this.world.facility.objects.find((x) => x.id === d.spot!.objectId);
+      if (!o?.spots[d.spot.index]) return 'That place is no longer there';
+    }
     return null;
   }
 
@@ -652,6 +702,9 @@ export class Simulation {
       durationMin: d.durationMin,
       source,
       priority: priorityOverride,
+      spot: d.spot,
+      tile: d.tile,
+      facing: d.facing,
     });
     if (typeof planned === 'string') {
       record.rejectionReason = planned;
@@ -699,9 +752,9 @@ export class Simulation {
     c: Character,
     rt: Runtime,
     kind: ActivityKind,
-    o: { roomId?: string; targetCharacterId?: string; durationMin?: number; source: CharacterActivity['source']; priority?: number; tile?: Vec2 },
+    o: { roomId?: string; targetCharacterId?: string; durationMin?: number; source: CharacterActivity['source']; priority?: number; tile?: Vec2; spot?: { objectId: string; index: number }; facing?: Facing },
   ): CharacterActivity | string {
-    if (c.leashAnchor && !o.tile && !o.targetCharacterId && !['idle','converse','socialize'].includes(kind)) kind = 'wander';
+    if (c.leashAnchor && !o.tile && !o.spot && !o.targetCharacterId && !['idle','converse','socialize'].includes(kind)) kind = 'wander';
     const spec = ACTIVITIES[kind];
     const here = areaAt(this.grid.floor, rt.tile.x, rt.tile.y);
     let goal: Vec2 | null = null;
@@ -711,10 +764,26 @@ export class Simulation {
     let spotIndex: number | undefined;
     let facing: Facing | undefined;
 
-    if (o.tile) {
+    if (o.spot) {
+      // A particular piece's spot (a seat, behind the podium): kept for this character.
+      const obj = this.world.facility.objects.find((x) => x.id === o.spot!.objectId);
+      const s = obj?.spots[o.spot.index];
+      if (!obj || !s) return 'That place is no longer there';
+      const key = `${obj.id}:${o.spot.index}`;
+      const holder = this.spots.get(key);
+      if (holder && holder !== c.id) return `${displayName(this.character(holder) ?? c)} is in that place`;
+      if (!this.grid.passable(s.tile.x, s.tile.y, c.clearance)) return 'That place cannot be reached';
+      goal = { ...s.tile };
+      roomId = obj.roomId;
+      spotKey = key;
+      objectId = obj.id;
+      spotIndex = o.spot.index;
+      facing = s.facing;
+    } else if (o.tile) {
       if (!this.grid.passable(o.tile.x, o.tile.y, c.clearance)) return 'That tile cannot be reached';
       goal = { ...o.tile };
       roomId = areaAt(this.grid.floor, goal.x, goal.y) || undefined;
+      if (o.facing) facing = o.facing;
     } else if (kind === 'idle') {
       goal = { ...rt.tile };
       roomId = this.room(here) ? here : undefined;
@@ -1182,7 +1251,9 @@ export class Simulation {
   isAvailableForConversation(c: Character): boolean {
     if (c.status !== 'active' || c.autonomy === 'frozen') return false;
     const rt = this.runtime.get(c.id);
-    if (!rt || rt.conversationId) return false;
+    if (!rt || rt.conversationId || rt.addressId) return false;
+    // Holding a post in an experiment (in a seat, at the podium): not to be drawn into chat.
+    if (c.objective?.status === 'active' && c.objective.issuedBy === 'experiment' && (c.objective.targetSpot || c.objective.targetTile)) return false;
     const a = c.activity;
     if (!a) return true;
     if (a.kind === 'sleep') return false;
@@ -1194,7 +1265,7 @@ export class Simulation {
     const b = this.character(targetId);
     const art = this.runtime.get(a.id);
     const brt = this.runtime.get(targetId);
-    if (!b || !art || !brt || art.conversationId) return false;
+    if (!b || !art || !brt || art.conversationId || art.addressId) return false;
     if (!nearby(art.tile, brt.tile) || art.next || brt.next) return false;
     if (!this.isAvailableForConversation(b) && !force) return false;
     if (b.autonomy === 'controlled' && !force && b.kind !== 'director') return false;
@@ -1438,6 +1509,10 @@ export class Simulation {
         return { name: displayName(o), affinity: r ? Math.round(r.friendship + r.trust / 2 - r.conflict - r.rivalry / 2) || 1 : 0 };
       });
     const part = ex?.participants.find((p) => p.characterId === c.id);
+    // Someone speaking to this room (or, in a speech's pauses, their experiment's speaker here).
+    const addr = [...this.addresses.values()].find((a) => a.speakerId !== c.id && (a.listenerIds.includes(c.id) || (a.roomId !== undefined && a.roomId === area)));
+    const speakerPart = !addr && part?.conduct === 'hold' ? ex?.participants.find((p) => p.conduct === 'address' && p.characterId !== c.id) : undefined;
+    const speaker = this.character(addr?.speakerId ?? speakerPart?.characterId ?? '');
     const text = brain.think({
       id: c.id,
       name: displayName(c),
@@ -1452,6 +1527,7 @@ export class Simulation {
       experiment: ex ? { name: ex.name, category: ex.category, scenario: ex.scenario, role: part?.role ?? '', minutesIn: Math.max(0, this.now - (ex.startedAt ?? this.now)) } : undefined,
       reason: c.decisions[0]?.accepted ? c.decisions[0].reason : undefined,
       event: this.world.activeEvents[0] ? this.world.activeEvents[0].kind.replace('-', ' ') : undefined,
+      ...(speaker && speaker.status === 'active' && this.areaOf(speaker) === area ? { hearing: displayName(speaker) } : {}),
       simMinutes: this.now,
     });
     if (text) this.setThought(rt, text);
@@ -1699,7 +1775,7 @@ export class Simulation {
       keywords: [room?.name ?? '', c.activity?.kind ?? '', c.objective?.description ?? ''].flatMap((s) => s.toLowerCase().split(/\W+/)).filter(Boolean),
       limit: clamp(c.ai.memoryDepth, 1, 30),
     });
-    const scenario = this.world.activeEvents.map((e) => `${e.kind}${e.roomId ? ` in ${this.room(e.roomId)?.name}` : ''}${e.message ? `: ${e.message}` : ''}`).join('; ');
+    const scenario = [this.experimentSituation(c), this.world.activeEvents.map((e) => `${e.kind}${e.roomId ? ` in ${this.room(e.roomId)?.name}` : ''}${e.message ? `: ${e.message}` : ''}`).join('; ')].filter(Boolean).join(' ');
     return {
       self: this.selfSummary(c),
       time: { simMinutes: this.now, label: formatSimTime(this.now), block: scheduleBlock(this.now), hour: simHour(this.now) },
@@ -1713,6 +1789,167 @@ export class Simulation {
       trigger,
       lastRejection,
     };
+  }
+
+  /** The experiment a character is in, as they should understand it (for their model's prompts). */
+  experimentSituation(c: Character): string {
+    const ex = experimentFor(this, [c.id]);
+    if (!ex || ex.status !== 'running') return '';
+    const p = ex.participants.find((x) => x.characterId === c.id);
+    const how = p?.conduct === 'hold' ? ' You stay at your place for the whole session.' : p?.conduct === 'address' ? ' You speak to the room from your place.' : '';
+    return `You are taking part in "${ex.name}": ${ex.scenario || ex.description}${p?.role ? ` Your role: ${p.role}.` : ''}${how}`.slice(0, 900);
+  }
+
+  // ---------------------------------------------------------------- speaking to a room
+
+  /** Is this character speaking to a room (or waiting for the words)? */
+  isAddressing(id: string): boolean {
+    return [...this.addresses.values()].some((ad) => ad.speakerId === id);
+  }
+
+  /**
+   * Start a part of an address: the speaker speaks to the room, line by line, the listeners hear
+   * it (an experiment's speech, sermon or lecture). Returns false when the speaker can't now.
+   */
+  startAddress(speaker: Character, listeners: Character[], o: { part: number; earlier: string[]; experimentId?: string; scenario?: string }): boolean {
+    const rt = this.runtime.get(speaker.id);
+    if (!rt || speaker.status !== 'active' || rt.conversationId || rt.addressId) return false;
+    const area = areaAt(this.grid.floor, rt.tile.x, rt.tile.y);
+    const ad: Address = {
+      id: newId(),
+      speakerId: speaker.id,
+      listenerIds: listeners.map((l) => l.id),
+      roomId: this.room(area)?.id,
+      startStep: this.step,
+      pending: true,
+      token: 1,
+      result: null,
+      lineIdx: 0,
+      nextLineStep: this.step,
+      dialogue: [],
+      experimentId: o.experimentId,
+    };
+    this.addresses.set(ad.id, ad);
+    rt.addressId = ad.id;
+    const ctx = this.buildAddressContext(speaker, listeners, o);
+    const useAI = !!this.opts.brain?.address && this.world.settings.aiEnabled && !this.fastForward && speaker.ai.providerId !== 'local';
+    let out: AddressResult | Promise<AddressResult>;
+    try {
+      out = useAI ? this.opts.brain!.address!(ctx) : this.plainAddress(ctx);
+    } catch {
+      out = this.plainAddress(ctx);
+    }
+    if (isPromise(out)) {
+      const token = ad.token;
+      out.then(
+        (r) => this.inbox.push({ kind: 'address', id: ad.id, token, address: r }),
+        (err: Error) => this.inbox.push({ kind: 'address', id: ad.id, token, error: err?.message ?? 'failed' }),
+      );
+    } else {
+      ad.pending = false;
+      ad.result = out;
+    }
+    this.touch();
+    return true;
+  }
+
+  buildAddressContext(speaker: Character, listeners: Character[], o: { part: number; earlier: string[]; scenario?: string }): AddressContext {
+    const rt = this.runtime.get(speaker.id)!;
+    const area = areaAt(this.grid.floor, rt.tile.x, rt.tile.y);
+    return {
+      speaker: {
+        self: this.selfSummary(speaker),
+        relationship: null,
+        memories: retrieveMemories(this.world.memories, { characterId: speaker.id, now: this.now, roomId: this.room(area)?.id, peopleIds: listeners.map((l) => l.id), limit: clamp(speaker.ai.memoryDepth, 2, 16) }),
+      },
+      audience: listeners.map((l) => ({ id: l.id, name: displayName(l), occupation: l.occupation, relationship: this.relationship(speaker.id, l.id) ? pickRel(this.relationship(speaker.id, l.id)!) : null })),
+      location: { areaId: area, areaName: areaName(this.world.facility, area) },
+      time: { simMinutes: this.now, label: formatSimTime(this.now), block: scheduleBlock(this.now) },
+      scenario: o.scenario,
+      part: o.part,
+      earlier: o.earlier.slice(-12),
+      maxLines: 5,
+    };
+  }
+
+  /** The words when no model is at hand: the local brain's, or a plain opening and close. */
+  private plainAddress(ctx: AddressContext): AddressResult {
+    const r = this.opts.fallback.address?.(ctx);
+    if (r && !isPromise(r) && r.lines.length) return r;
+    const who = ctx.speaker.self.name.split(' ')[0];
+    return { lines: ctx.part === 1 ? ['Settle, everyone. Thank you for coming.', 'Listen closely; I will not say this twice.'] : ['Where was I. Yes.', 'Hold on to what you have heard.'], summary: `${who} spoke to the room.`, source: 'local' };
+  }
+
+  private localAddress(ad: Address): AddressResult {
+    const speaker = this.character(ad.speakerId)!;
+    const listeners = ad.listenerIds.map((id) => this.character(id)).filter((c): c is Character => !!c);
+    return this.plainAddress(this.buildAddressContext(speaker, listeners, { part: 1, earlier: [] }));
+  }
+
+  private updateAddresses(): void {
+    for (const ad of [...this.addresses.values()]) {
+      const speaker = this.character(ad.speakerId);
+      if (!speaker || speaker.status !== 'active') {
+        this.endAddress(ad.id, true);
+        continue;
+      }
+      if (speaker.autonomy === 'frozen') continue;
+      if (ad.pending) {
+        if (this.step - ad.startStep > CONVERSE_WAIT_STEPS) {
+          ad.pending = false;
+          ad.token++;
+          this.world.aiUsage.fallbacks++;
+          ad.result = this.localAddress(ad);
+          ad.nextLineStep = this.step;
+        } else continue;
+      }
+      const res = ad.result!;
+      if (this.step < ad.nextLineStep) continue;
+      if (ad.lineIdx < res.lines.length) {
+        const text = res.lines[ad.lineIdx++];
+        const label = res.source === 'ai' ? res.model ?? 'ai' : res.source;
+        // Speeches are read more slowly than chat: a line stays up a little longer.
+        const steps = Math.min(90, 32 + Math.round(text.length / 2.4));
+        this.say(speaker, text, label, steps);
+        ad.dialogue.push({ speakerId: speaker.id, text, at: this.now, source: res.source, model: res.model });
+        ad.nextLineStep = this.step + steps + 6;
+      } else this.endAddress(ad.id, false);
+    }
+  }
+
+  endAddress(id: string, aborted: boolean): void {
+    const ad = this.addresses.get(id);
+    if (!ad) return;
+    this.addresses.delete(id);
+    const speaker = this.character(ad.speakerId);
+    const rt = this.runtime.get(ad.speakerId);
+    if (rt) rt.addressId = null;
+    if (aborted || !speaker || !ad.result || !ad.dialogue.length) {
+      this.touch();
+      return;
+    }
+    const res = ad.result;
+    this.lastAddress.set(speaker.id, ad.dialogue.map((d) => d.text));
+    if (res.mood) speaker.emotion.mood = res.mood;
+    const where = ad.roomId ? this.room(ad.roomId)?.name ?? 'the room' : 'the room';
+    const summary = res.summary.trim() || `${displayName(speaker)} spoke to ${where}.`;
+    const listeners = ad.listenerIds.map((i) => this.character(i)).filter((c): c is Character => !!c && c.status === 'active');
+    this.addMemory({ characterId: speaker.id, category: 'conversation', epistemic: 'experienced', content: `Spoke to ${where}: ${summary}`.slice(0, 400), importance: 5, private: false, aboutCharacterIds: listeners.map((l) => l.id), roomId: ad.roomId, tags: ['address'], source: res.source });
+    // The listeners heard it: what was said, in the speaker's words (the strongest line) and in sum.
+    const strongest = [...ad.dialogue].sort((x, y) => y.text.length - x.text.length)[0]?.text ?? '';
+    for (const l of listeners) {
+      if (this.areaOf(l) !== (ad.roomId ?? this.areaOf(speaker))) continue;
+      this.addMemory({ characterId: l.id, category: 'conversation', epistemic: 'told', content: `${displayName(speaker)} addressed ${where}: ${summary}${strongest ? ` ("${strongest.slice(0, 160)}")` : ''}`.slice(0, 400), importance: 5, private: false, sourceCharacterId: speaker.id, aboutCharacterIds: [speaker.id], roomId: ad.roomId, tags: ['told', 'address'], source: res.source });
+    }
+    this.recordIncident('conversation', `${displayName(speaker)} addressed ${where}: ${summary}`.slice(0, 300), {
+      participants: [speaker.id, ...listeners.map((l) => l.id)],
+      roomId: ad.roomId,
+      dialogue: ad.dialogue,
+      source: res.source,
+      severity: 1,
+      ...(ad.experimentId ? { experimentId: ad.experimentId } : {}),
+    });
+    this.touch();
   }
 
   buildConversationContext(a: Character, b: Character): ConversationContext {
@@ -1734,7 +1971,7 @@ export class Simulation {
       b: forPart(b, a),
       location: { areaId: area, areaName: areaName(this.world.facility, area) },
       time: { simMinutes: this.now, label: formatSimTime(this.now), block: scheduleBlock(this.now) },
-      scenario: this.world.activeEvents.map((e) => e.kind + (e.message ? `: ${e.message}` : '')).join('; ') || undefined,
+      scenario: [this.experimentSituation(a), this.world.activeEvents.map((e) => e.kind + (e.message ? `: ${e.message}` : '')).join('; ')].filter(Boolean).join(' ') || undefined,
       maxLines: 6,
     };
   }
@@ -1777,7 +2014,7 @@ export class Simulation {
         experimentId: experimentFor(this, [c.id])?.id,
         emotion: c.emotion.mood,
         appearanceKey: appearanceKey(c),
-        thinking: !!rt.pendingDecision || [...this.conversations.values()].some((cv) => cv.pending && (cv.aId === c.id || cv.bId === c.id)),
+        thinking: !!rt.pendingDecision || [...this.conversations.values()].some((cv) => cv.pending && (cv.aId === c.id || cv.bId === c.id)) || [...this.addresses.values()].some((ad) => ad.pending && ad.speakerId === c.id),
       });
     }
     const doors: Record<string, number> = {};

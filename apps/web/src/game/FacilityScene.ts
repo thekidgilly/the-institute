@@ -37,6 +37,7 @@ import { FLAT_TYPES, objectKey, paintFrontObject } from './front/furniture';
 import { paintDoor } from './front/doors';
 import { paintWindow } from './front/windows';
 import { outlineSheet } from './front/paint';
+import { Occluders } from './front/occlusion';
 
 interface CharView {
   tether?: Phaser.GameObjects.Graphics;
@@ -64,6 +65,10 @@ interface CharView {
   thoughtText: Phaser.GameObjects.Text;
   thoughtBg: Phaser.GameObjects.Graphics;
   thoughtKey: string;
+  /** A faint silhouette shown over art that hides them (see Occluders). */
+  ghost?: Phaser.GameObjects.Sprite;
+  /** Drawn cut off at the waist (sat in a tall seat). */
+  seatCrop?: boolean;
   textureKey: string;
   /** Tile coordinates (centre of the tile), interpolated between frames. */
   from: { x: number; y: number };
@@ -75,6 +80,14 @@ interface CharView {
 interface DoorView {
   img: Phaser.GameObjects.Image;
   light: Phaser.GameObjects.Rectangle;
+}
+
+/** A seat's art on the map (world px): its middle, top, height and draw depth. */
+interface SeatArt {
+  cx: number;
+  top: number;
+  h: number;
+  depth: number;
 }
 
 /** Draw order. The world sits below the lightmap; interface sits above it. */
@@ -101,6 +114,12 @@ const FONT_UI = '"IBM Plex Mono", monospace';
 const FONT_TAG = '"Barlow Condensed", "Arial Narrow", sans-serif';
 const FONT_LABEL = '"Barlow Condensed", sans-serif';
 const FRAME_MS = 100;
+/** How far down a tall seat's art a seated person's feet go (its seat, under the backrest). */
+const SEAT_SIT = 0.8;
+/** How much of a seated person shows over a tall seat's back (from the top of their frame). */
+const SEAT_CROP = 0.72;
+/** The silhouette colour of someone hidden behind art. */
+const GHOST_TINT = 0xd6e6ff;
 /** Activities done sitting down (when performing them). */
 const SEATED = new Set(['eat', 'read', 'work', 'rest', 'experiment']);
 const BEDS = new Set(['bed', 'bunk', 'cot', 'medical-bed']);
@@ -385,7 +404,11 @@ export class FacilityScene extends Phaser.Scene {
   }
 
   /** Furniture images by piece id, with the signature they were drawn for. */
-  private objViews = new Map<string, { sig: string; imgs: (Phaser.GameObjects.Image | Phaser.GameObjects.Sprite)[] }>();
+  private objViews = new Map<string, { sig: string; imgs: (Phaser.GameObjects.Image | Phaser.GameObjects.Sprite)[]; seat?: SeatArt }>();
+  /** Where furniture art stands in front of people (for the silhouettes of anyone behind it). */
+  private occluders = new Occluders();
+  /** Seats drawn taller than their tile (a hall's rows): whoever sits in one is drawn in its art. */
+  private seatArt = new Map<string, SeatArt>();
   /** Special effects on the map and their timing. */
   private fxViews = new Map<string, { sprite: Phaser.GameObjects.Sprite; next: number; stopAt: number; playAt: number; obj?: string; effect?: string }>();
   private nightLevel = 0;
@@ -409,6 +432,8 @@ export class FacilityScene extends Phaser.Scene {
   private clearObjects(): void {
     for (const v of this.objViews.values()) for (const i of v.imgs) i.destroy();
     this.objViews.clear();
+    this.occluders.clear();
+    this.seatArt.clear();
   }
 
   /**
@@ -419,7 +444,8 @@ export class FacilityScene extends Phaser.Scene {
     const outdoorRooms = new Set(facility.rooms.filter((r) => r.outdoor).map((r) => r.id));
     this.objTiles.clear();
     this.longObjects = [];
-    for (const o of facility.objects) for (let y = o.y; y < o.y + o.h; y++) for (let x = o.x; x < o.x + o.w; x++) this.objTiles.set(`${x},${y}`, o.type);
+    // (Flat pieces, a rug or a stage, are walked on: nobody sits at them.)
+    for (const o of facility.objects) if (!FLAT_TYPES.has(o.type) && !isFlatObject(o)) for (let y = o.y; y < o.y + o.h; y++) for (let x = o.x; x < o.x + o.w; x++) this.objTiles.set(`${x},${y}`, o.type);
     const seen = new Set<string>();
     for (const o of facility.objects) {
       seen.add(o.id);
@@ -440,6 +466,7 @@ export class FacilityScene extends Phaser.Scene {
           this.fxViews.get(o.id)?.sprite.destroy();
           this.fxViews.set(o.id, { sprite: sp, next: 0, stopAt: 0, playAt: 0 });
           this.objViews.set(o.id, { sig, imgs: [sp] });
+          this.occluders.remove(o.id);
           continue;
         }
       }
@@ -476,8 +503,12 @@ export class FacilityScene extends Phaser.Scene {
       img.setOrigin(0, 0).setScale(k).setFlipX(!!o.flip);
       // The gaming chair sits under whoever is in it, so the Head Doctor reads clearly at his desk.
       const under = o.type === 'gaming-chair';
-      img.setDepth(flat ? DEPTH.BUILDING + 1 : under ? 10 + p.y : 10 + (o.y + o.h) * T - 0.5);
+      const depth = flat ? DEPTH.BUILDING + 1 : under ? 10 + p.y : 10 + (o.y + o.h) * T - 0.5;
+      img.setDepth(depth);
       imgs.push(img);
+      if (flat || under) this.occluders.remove(o.id);
+      else this.occluders.set(o.id, art.base, x, y, k, depth, !!o.flip);
+      const seat = o.type === 'prop' && /\bseat\b/i.test(o.label ?? '') && art.base.height * k > T * 1.5 ? { cx: x + (art.base.width * k) / 2, top: y, h: art.base.height * k, depth } : undefined;
       if (art.emissive) {
         const ek = `${key}-emissive`;
         if (!this.textures.exists(ek)) this.textures.addCanvas(ek, art.emissive);
@@ -498,15 +529,21 @@ export class FacilityScene extends Phaser.Scene {
           this.fxViews.set(key, { sprite: sp, next: 0, stopAt: 0, playAt: 0, obj: o.id, effect: g.effect });
           imgs.push(sp as unknown as Phaser.GameObjects.Image);
         });
-      this.objViews.set(o.id, { sig, imgs });
+      this.objViews.set(o.id, { sig, imgs, seat });
     }
     for (const [id, v] of this.objViews)
       if (!seen.has(id)) {
         for (const i of v.imgs) i.destroy();
         this.objViews.delete(id);
+        this.occluders.remove(id);
         this.fxViews.delete(id);
         for (const [k, f] of this.fxViews) if (f.obj === id) this.fxViews.delete(k);
       }
+    this.seatArt.clear();
+    for (const o of facility.objects) {
+      const seat = this.objViews.get(o.id)?.seat;
+      if (seat) for (let y = o.y; y < o.y + o.h; y++) for (let x = o.x; x < o.x + o.w; x++) this.seatArt.set(`${x},${y}`, seat);
+    }
   }
 
   /** The effects can be drawn (their sheet has loaded). */
@@ -1217,6 +1254,7 @@ export class FacilityScene extends Phaser.Scene {
     v.anchorImage?.destroy();
     v.tether?.destroy();
     v.sprite.destroy();
+    v.ghost?.destroy();
     v.ring.destroy();
     v.shadow.destroy();
     v.name.destroy();
@@ -1428,9 +1466,11 @@ export class FacilityScene extends Phaser.Scene {
       // Seated and sleeping people sit on the chair or bed they face.
       const reach = onBed ? 0.85 : seated ? 0.3 : 0;
       const pp = reach ? (() => { const q = iso(v.tile.x + dir[0] * reach, v.tile.y + dir[1] * reach); return { x: q.x, y: q.y + this.liftAt(v.tile.x + dir[0] * reach, v.tile.y + dir[1] * reach) }; })() : p;
-      const x = Math.round(pp.x);
-      const y = Math.round(pp.y) - (onBed ? 6 : 0);
-      const depth = 10 + pp.y + (reach ? 4 : 0);
+      // A seat drawn taller than its tile (a hall's rows, seen from behind): sat in, over its art.
+      const inSeat = seated && f.facing === 'up' ? this.seatArt.get(`${Math.floor(v.tile.x)},${Math.floor(v.tile.y) - 1}`) : undefined;
+      const x = inSeat ? Math.round(inSeat.cx) : Math.round(pp.x);
+      const y = inSeat ? Math.round(inSeat.top + inSeat.h * SEAT_SIT) : Math.round(pp.y) - (onBed ? 6 : 0);
+      const depth = inSeat ? inSeat.depth + 0.3 : 10 + pp.y + (reach ? 4 : 0);
       if (f.appearanceKey.startsWith('goat|')) {
         const anchor = castMember(v.id)?.leashAnchor;
         if (anchor) {
@@ -1443,8 +1483,23 @@ export class FacilityScene extends Phaser.Scene {
         }
       }
       v.sprite.setPosition(x, y).setDepth(depth);
-      v.shadow.setPosition(x, y - 0.5).setDepth(depth - 0.2).setVisible(!onBed);
+      v.shadow.setPosition(x, y - 0.5).setDepth(depth - 0.2).setVisible(!onBed && !inSeat);
+      // Behind art (a backdrop, a tall cabinet): a faint silhouette over it, so they're never lost.
+      const hid = onBed || cine ? 0 : this.occluders.hidden(x, y, depth);
+      if (hid) {
+        const g = (v.ghost ??= this.add.sprite(x, y, v.sprite.texture.key, v.sprite.frame.name).setOrigin(v.sprite.originX, v.sprite.originY).setTintFill(GHOST_TINT).setAlpha(0.55));
+        if (g.texture.key !== v.sprite.texture.key) g.setTexture(v.sprite.texture.key);
+        g.setFrame(v.sprite.frame.name).setScale(v.sprite.scaleX, v.sprite.scaleY).setPosition(x, y).setDepth(hid).setVisible(true);
+      } else v.ghost?.setVisible(false);
       v.sprite.setFrame(asleep && v.sprite.texture.has(`lie${row}`) ? `lie${row}` : `f${row * FRAMES_PER_FACING + col}`);
+      // In a tall seat, seen from behind: the seat's back hides them below the waist.
+      if (inSeat) {
+        v.sprite.setCrop(0, 0, v.sprite.frame.width, Math.round(v.sprite.frame.height * SEAT_CROP));
+        v.seatCrop = true;
+      } else if (v.seatCrop) {
+        v.sprite.setCrop();
+        v.seatCrop = false;
+      }
       v.ring.setPosition(x, y).setDepth(9 + p.y);
       v.name.setPosition(x, y + 3).setDepth(DEPTH.NAMES).setScale(Phaser.Math.Clamp(1.5 / zoom, 0.45, 2));
       v.status.setPosition(x, y - 42).setDepth(DEPTH.STATUS);

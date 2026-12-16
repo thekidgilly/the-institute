@@ -88,6 +88,11 @@ Experimental Lab Equipment Set A adds 18 individually placeable props under Tech
 
 ## Licensed art and secrets (important)
 
+- The Obsidian Assembly Hall pack is the Director's private art: it is imported on the device
+  (`game/hallPack.ts`, checked by its digest) and never committed. The repo keeps only geometry
+  derived from it: `shared/facility/hallRevision.ts` (which floor each piece's art hides, the flat
+  stage pieces, the podium's speaking place) and a few piece positions in `sim/test/hall.test.ts`.
+
 - Licensed art packs and the art atlas must **never** be committed or uploaded anywhere public, and must not
   be given to AI tools to train on or generate from (several licences forbid it). `apps/web/public/licensed/`
   is gitignored. The atlas lives in the private Supabase bucket `licensed-assets`; CI downloads it with the
@@ -128,6 +133,11 @@ Experimental Lab Equipment Set A adds 18 individually placeable props under Tech
   therefore need a signed-in test user's token now instead of the anon key.
 - Characters and Proctor's people default to Kimi K3.1 Pro Highspeed (`buildContext` defaults);
   Pro only when the Director asks for it.
+- Places and conduct: a plan's people can have `post` (seat · podium · front · any) and `conduct`
+  (free · hold · address); `places.ts` reads seats and podiums from a room's furniture and
+  `postsFor` hands them out; the run keeps holders in place and speakers address the room
+  (`sim/src/experiments.ts`: `keepPost`, `tickSpeeches`; `engine.ts`: `startAddress`). Tune ops
+  can change them during a run (`setPost`).
 
 ## Checking work
 

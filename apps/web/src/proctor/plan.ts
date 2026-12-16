@@ -24,12 +24,16 @@ import {
   type CommandResult,
   type DirectorCommand,
   type Experiment,
+  type ParticipantConduct,
+  type ParticipantPost,
   type FacialHair,
   type HairStyle,
   type RelationshipValues,
   type ResponseStyle,
   type WorldView,
 } from '@institute/shared';
+
+import { furnitureOf, placesIn, takenPlaces, type Place } from './places';
 
 /** The goat from the Goat communication pack (not a look of the characters atlas). */
 export const GOAT_LOOK = 'goat';
@@ -63,6 +67,8 @@ export interface RoomInfo {
   people: string[];
   /** Free floor to stand on (not furniture, not taken). */
   free: number;
+  /** Seats and podiums, in a few words ("112 seats in rows facing the front, a podium to speak from"). */
+  furniture?: string;
   newest?: true;
   selected?: true;
   inView?: true;
@@ -134,7 +140,13 @@ export interface PlanCharacter {
   /** A room of their own (else the plan's room). */
   roomId?: string;
   hints?: LookHints;
+  /** Where they are for the run: a seat, the podium, the front of the room, or anywhere (spread out). */
+  post?: PostKind;
+  /** free: about the room, paired up to talk; hold: stay in their place, listening; address: speak to the room from it. */
+  conduct?: ParticipantConduct;
 }
+
+export type PostKind = 'seat' | 'podium' | 'front' | 'any';
 
 export interface ProctorPlan {
   title: string;
@@ -163,6 +175,9 @@ export interface TuneOp {
   addKnowledge?: string[];
   personality?: Partial<CharacterPersonality>;
   moveToRoom?: string;
+  /** Their place in their experiment (a seat, the podium; 'none': no place), even during a run. */
+  post?: PostKind | 'none';
+  conduct?: ParticipantConduct;
   /** Take them off the map (archived: undo brings them back). */
   remove?: boolean;
 }
@@ -191,8 +206,10 @@ export function freeTiles(world: WorldView, roomId: string): number[] {
   const W = fl.width;
   const blocked = new Set<number>();
   for (const o of world.facility.objects) {
-    if (o.floorId !== fl.id || !o.blocking) continue;
-    for (let y = o.y; y < o.y + o.h; y++) for (let x = o.x; x < o.x + o.w; x++) blocked.add(y * W + x);
+    if (o.floorId !== fl.id) continue;
+    if (o.blocking) for (let y = o.y; y < o.y + o.h; y++) for (let x = o.x; x < o.x + o.w; x++) blocked.add(y * W + x);
+    // Floor a piece's art covers (a hall's backdrop, walls, seats): nobody is put there.
+    for (const [dx, dy, w, h] of o.blocks ?? []) for (let y = o.y + dy; y < o.y + dy + h; y++) for (let x = o.x + dx; x < o.x + dx + w; x++) blocked.add(y * W + x);
   }
   for (const c of world.characters) if (c.status === 'active') blocked.add(c.position.y * W + c.position.x);
   const out: number[] = [];
@@ -215,20 +232,24 @@ export function buildContext(world: WorldView, providers: AIProvider[], looks: L
   const lookingAt = opts.lookingAt && ids.has(opts.lookingAt) ? opts.lookingAt : undefined;
   const selected = opts.selected && ids.has(opts.selected) ? opts.selected : undefined;
   const active = world.characters.filter((c) => c.status === 'active' && c.kind !== 'director');
-  const rooms: RoomInfo[] = usable.map((r) => ({
-    id: r.id,
-    name: r.name,
-    code: r.code,
-    theme: r.theme,
-    outdoor: !!r.outdoor,
-    w: r.bounds.w,
-    h: r.bounds.h,
-    people: active.filter((c) => roomOf(c.position.x, c.position.y) === r.id).map(displayName),
-    free: freeTiles(world, r.id).length,
-    ...(r.id === newest ? { newest: true as const } : {}),
-    ...(r.id === selected ? { selected: true as const } : {}),
-    ...(r.id === lookingAt ? { inView: true as const } : {}),
-  }));
+  const rooms: RoomInfo[] = usable.map((r) => {
+    const furniture = furnitureOf(world, r.id);
+    return {
+      id: r.id,
+      name: r.name,
+      code: r.code,
+      theme: r.theme,
+      outdoor: !!r.outdoor,
+      w: r.bounds.w,
+      h: r.bounds.h,
+      people: active.filter((c) => roomOf(c.position.x, c.position.y) === r.id).map(displayName),
+      free: freeTiles(world, r.id).length,
+      ...(furniture ? { furniture } : {}),
+      ...(r.id === newest ? { newest: true as const } : {}),
+      ...(r.id === selected ? { selected: true as const } : {}),
+      ...(r.id === lookingAt ? { inView: true as const } : {}),
+    };
+  });
   const models: ProctorContext['models'] = [];
   for (const p of providers) {
     if (p.id === 'local') continue;
@@ -288,7 +309,9 @@ export function buildContext(world: WorldView, providers: AIProvider[], looks: L
       roomId: e.roomId,
       participants: e.participants.map((p) => {
         const c = world.characters.find((x) => x.id === p.characterId);
-        return c ? displayName(c) : p.characterId;
+        // How they take part ("seated, listens"), so a change can build on it.
+        const how = p.conduct === 'address' ? 'speaks to the room' : p.conduct === 'hold' ? (p.post?.objectId ? 'seated, listens' : 'stays in place') : '';
+        return `${c ? displayName(c) : p.characterId}${how ? ` (${how})` : ''}`;
       }),
     })),
   };
@@ -395,6 +418,24 @@ const STAYS = /\b(sit|sits|seated|sitting|desk|stationary|stays?|still|statue|gu
  * one revises: people marked keep take their details from it. `want` is how many people were asked
  * for. Returns null when there is nobody to place.
  */
+const CONDUCTS: ParticipantConduct[] = ['free', 'hold', 'address'];
+const POSTS: PostKind[] = ['seat', 'podium', 'front', 'any'];
+
+/** A person's place and conduct from the model: a speaker needs somewhere to speak from. */
+function placeOk(c: Record<string, unknown>, before?: PlanCharacter): Pick<PlanCharacter, 'post' | 'conduct'> {
+  const conduct = CONDUCTS.find((x) => x === c.conduct) ?? before?.conduct;
+  let post = POSTS.find((x) => x === c.post) ?? before?.post;
+  if (conduct === 'address' && (!post || post === 'seat' || post === 'any')) post = 'podium';
+  if (conduct === 'hold' && !post) post = 'any';
+  return { ...(post ? { post } : {}), ...(conduct && conduct !== 'free' ? { conduct } : {}) };
+}
+
+function groupBy<T>(xs: T[], key: (x: T) => string): Map<string, T[]> {
+  const m = new Map<string, T[]>();
+  for (const x of xs) m.set(key(x), [...(m.get(key(x)) ?? []), x]);
+  return m;
+}
+
 export function checkPlan(raw: unknown, ctx: ProctorContext, opts: { prev?: ProctorPlan; want?: number | null; distinct?: boolean } = {}): { plan: ProctorPlan; problems: string[]; needsRoom: boolean; renamed: [string, string][] } | null {
   if (!raw || typeof raw !== 'object') return null;
   const o = raw as Record<string, unknown>;
@@ -448,6 +489,7 @@ export function checkPlan(raw: unknown, ctx: ProctorContext, opts: { prev?: Proc
       autonomy: c.autonomy === 'directed' || c.autonomy === 'autonomous' ? c.autonomy : 'frozen',
       roomId: text(c.roomId, 80) || before?.roomId,
       hints: hintsOk(c.hints) ?? before?.hints,
+      ...placeOk(c, before),
     });
   }
   if (!characters.length) return null;
@@ -458,6 +500,21 @@ export function checkPlan(raw: unknown, ctx: ProctorContext, opts: { prev?: Proc
   roomId = roomId ? roomOk(roomId) : '';
   if (!roomId) roomId = opts.prev?.roomId && ctx.rooms.some((r) => r.id === opts.prev!.roomId) ? opts.prev.roomId : defaultRoom(ctx);
   for (const c of characters) if (c.roomId) c.roomId = roomOk(c.roomId) || undefined;
+  // Places the room has to give: a speaker with no podium speaks from the front; seats that
+  // aren't there (or too few) mean standing in place.
+  for (const [rid, group] of groupBy(characters, (c) => c.roomId ?? roomId)) {
+    const info = ctx.rooms.find((r) => r.id === rid);
+    const seats = Number(/(\d+) seats?/.exec(info?.furniture ?? '')?.[1] ?? 0);
+    const podium = /to speak from|podiums/.test(info?.furniture ?? '');
+    let seated = 0;
+    for (const c of group) {
+      if (c.post === 'podium' && !podium) c.post = 'front';
+      if (c.post === 'seat' && ++seated > seats) {
+        c.post = 'any';
+        if (seated === seats + 1) problems.push(seats ? `Only ${seats} seats in ${info?.name ?? 'the room'}: the rest stand` : `No seats in ${info?.name ?? 'the room'}: they stand in place`);
+      }
+    }
+  }
 
   // Sprites: each person their own while unused ones remain; posed sprites only for people who
   // stay put; a spirit's sprite only for a spirit; drawn looks for the rest (each copy drawn
@@ -607,6 +664,14 @@ export function checkTune(raw: unknown, ctx: ProctorContext): TuneOp[] {
     if (p && Object.keys(p).length) op.personality = p;
     const room = typeof t.moveToRoom === 'string' ? (ctx.rooms.find((r) => r.id === t.moveToRoom)?.id ?? findRoom(ctx, t.moveToRoom)) : null;
     if (room) op.moveToRoom = room;
+    // A place in their experiment: a speaker needs somewhere to speak from.
+    const conduct = CONDUCTS.find((x) => x === t.conduct);
+    const post = t.post === 'none' ? 'none' : POSTS.find((x) => x === t.post);
+    if (conduct) op.conduct = conduct;
+    if (post) op.post = post;
+    if (conduct === 'address' && (!post || post === 'seat' || post === 'any' || post === 'none')) op.post = 'podium';
+    if (conduct === 'hold' && !post) op.post = 'any';
+    if (conduct === 'free' && !post) op.post = 'none';
     if (Object.keys(op).length > 1) out.push(op);
   }
   return out;
@@ -736,6 +801,41 @@ export function stepsOf(plan: ProctorPlan): Step[] {
  * Carry the plan out, step by step (progress after each). Stops at the first failure; what was done
  * stays done (and can be undone from the log). Returns the new characters and the experiment.
  */
+/** The front of a room for a speaker with no podium: free floor before the seats (or the top), mid-way. */
+function frontOf(world: WorldView, roomId: string, taken: Set<string>): ParticipantPost | undefined {
+  const fl = world.facility.floors[0];
+  const W = fl.width;
+  const { seats } = placesIn(world, roomId);
+  const room = world.facility.rooms.find((r) => r.id === roomId);
+  if (!room) return undefined;
+  const tiles = freeTiles(world, roomId).map((i) => ({ x: i % W, y: Math.floor(i / W) })).filter((t) => !taken.has(`${t.x},${t.y}`));
+  const firstRow = seats.length ? Math.min(...seats.map((s) => s.tile.y)) : Infinity;
+  const ahead = tiles.filter((t) => t.y < firstRow - 1);
+  const pool = ahead.length ? ahead : tiles;
+  const mid = seats.length ? seats.reduce((a, s) => a + s.tile.x, 0) / seats.length : room.bounds.x + room.bounds.w / 2;
+  // The row nearest the seats (else the top of the room), as near the middle as it gets.
+  const rowY = seats.length && ahead.length ? Math.max(...ahead.map((t) => t.y)) : Math.min(...pool.map((t) => t.y));
+  const best = pool.filter((t) => t.y === rowY).sort((a, b) => Math.abs(a.x - mid) - Math.abs(b.x - mid))[0];
+  return best ? { tile: best, facing: 'down', label: 'the front of the room' } : undefined;
+}
+
+/** Each person's post in their room: seats front rows first, the podium, the front of the room. */
+export function postsFor(world: WorldView, roomId: string, people: PlanCharacter[], taken = takenPlaces(world)): Map<string, ParticipantPost> {
+  const out = new Map<string, ParticipantPost>();
+  const { seats, podiums } = placesIn(world, roomId);
+  const free = (p: Place) => !taken.has(`${p.tile.x},${p.tile.y}`);
+  for (const c of people) {
+    let p: ParticipantPost | undefined;
+    if (c.post === 'seat') p = seats.find(free);
+    else if (c.post === 'podium') p = podiums.find(free);
+    if (c.post === 'front' || (c.post === 'podium' && !p)) p = frontOf(world, roomId, taken);
+    if (!p) continue;
+    out.set(c.key, { tile: { ...p.tile }, ...(p.facing ? { facing: p.facing } : {}), ...(p.objectId ? { objectId: p.objectId, spotIndex: p.spotIndex } : {}), ...(p.label ? { label: p.label } : {}) });
+    taken.add(`${p.tile.x},${p.tile.y}`);
+  }
+  return out;
+}
+
 export async function runPlan(plan: ProctorPlan, world: WorldView, looks: LookInfo[], run: Runner, progress: (steps: Step[]) => void): Promise<{ ok: boolean; characterIds: string[]; experimentId?: string; started?: boolean; error?: string }> {
   plan = { ...plan, characters: plan.characters.map((c) => ({ ...c, knowledge: c.knowledge.map((k) => k.trim()).filter(Boolean) })) };
   const steps = stepsOf(plan);
@@ -761,7 +861,21 @@ export async function runPlan(plan: ProctorPlan, world: WorldView, looks: LookIn
     const rid = c.roomId && world.facility.rooms.some((r) => r.id === c.roomId) ? c.roomId : plan.roomId;
     byRoom.set(rid, [...(byRoom.get(rid) ?? []), c]);
   }
-  for (const [rid, cs] of byRoom) spots(world, rid, cs.length, taken).forEach((p, i) => where.set(cs[i].key, p));
+  // Posts first (seats, the podium), then everyone else spread over what's left.
+  const posts = new Map<string, ParticipantPost>();
+  const W = world.facility.floors[0].width;
+  const claimed = takenPlaces(world);
+  for (const [rid, cs] of byRoom) {
+    for (const [k, p] of postsFor(world, rid, cs, claimed)) {
+      posts.set(k, p);
+      where.set(k, { ...p.tile });
+      taken.add(p.tile.y * W + p.tile.x);
+    }
+    const rest = cs.filter((c) => !posts.has(c.key));
+    spots(world, rid, rest.length, taken).forEach((p, i) => where.set(rest[i].key, p));
+  }
+  // Holding their place without a seat: where they were put, facing the front.
+  for (const c of plan.characters) if (c.conduct === 'hold' && !posts.has(c.key) && where.get(c.key)) posts.set(c.key, { tile: { ...where.get(c.key)! }, facing: 'up', label: 'their place' });
   const ids = new Map<string, string>();
   const drawnCount = new Map<string, number>();
   for (const c of plan.characters) {
@@ -809,7 +923,14 @@ export async function runPlan(plan: ProctorPlan, world: WorldView, looks: LookIn
     end(last);
   }
   begin();
-  const newParticipants = plan.characters.map((c) => ({ characterId: ids.get(c.key)!, role: c.role, providerId: c.model.providerId, modelId: c.model.modelId }));
+  const newParticipants = plan.characters.map((c) => ({
+    characterId: ids.get(c.key)!,
+    role: c.role,
+    providerId: c.model.providerId,
+    modelId: c.model.modelId,
+    ...(posts.get(c.key) ? { post: posts.get(c.key) } : {}),
+    ...(c.conduct ? { conduct: c.conduct } : {}),
+  }));
   const existing = plan.experimentId ? world.experiments.find((e) => e.id === plan.experimentId) : undefined;
   const ex = end(
     await run(
@@ -894,6 +1015,24 @@ export async function runTune(ops: TuneOp[], world: WorldView, run: Runner): Pro
       if (!r.ok) return { ok: false, error: r.error, done };
     }
     done++;
+  }
+  // Places in their experiments (the latest one each is in), seats front rows first.
+  const placed = ops.filter((op) => !op.remove && (op.post || op.conduct));
+  const claimed = takenPlaces(world);
+  for (const op of placed) {
+    const ex = [...world.experiments].reverse().find((e) => e.status !== 'aborted' && e.participants.some((p) => p.characterId === op.characterId));
+    const c = world.characters.find((x) => x.id === op.characterId);
+    if (!ex || !c) continue;
+    const mine = ex.participants.find((p) => p.characterId === c.id)!.post?.tile;
+    if (mine) claimed.delete(`${mine.x},${mine.y}`);
+    claimed.delete(`${c.position.x},${c.position.y}`);
+    let post: ParticipantPost | null | undefined;
+    if (op.post === 'none') post = null;
+    else if (op.post === 'any') post = { tile: { ...c.position }, facing: 'up', label: 'their place' };
+    else if (op.post && ex.roomId) post = postsFor(world, ex.roomId, [{ key: c.id, post: op.post } as PlanCharacter], claimed).get(c.id) ?? null;
+    if (post) claimed.add(`${post.tile.x},${post.tile.y}`);
+    const r = await run({ type: 'setPost', experimentId: ex.id, characterId: c.id, ...(post !== undefined ? { post } : {}), ...(op.conduct ? { conduct: op.conduct } : {}) }, `${displayName(c)}: new place`);
+    if (!r.ok) return { ok: false, error: r.error, done };
   }
   return { ok: true, done };
 }

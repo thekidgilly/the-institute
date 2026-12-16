@@ -26,8 +26,11 @@ import {
   type Experiment,
   type ExperimentDraft,
   type ExperimentEvent,
+  type ExperimentParticipant,
   type ExperimentRun,
   type ExperimentRunMetrics,
+  type ParticipantConduct,
+  type ParticipantPost,
 } from '@institute/shared';
 import type { Simulation } from './engine';
 import { applyDirectorCommand } from './director';
@@ -91,10 +94,44 @@ export function saveExperiment(sim: Simulation, d: ExperimentDraft): Experiment 
     if (!sim.character(p.characterId)) fail('Unknown participant');
     if (seen.has(p.characterId)) fail('A character is listed twice');
     seen.add(p.characterId);
+    // A place that isn't on the map is dropped (the participant then has none).
+    if (p.post && (!sim.grid.inBounds(Math.round(p.post.tile?.x ?? -1), Math.round(p.post.tile?.y ?? -1)) || (p.post.objectId && !w.facility.objects.some((o) => o.id === p.post!.objectId)))) delete p.post;
+    if (p.conduct && !['free', 'hold', 'address'].includes(p.conduct)) delete p.conduct;
   }
   if (existing) Object.assign(existing, next);
   else w.experiments.push(next);
   return existing ?? next;
+}
+
+/**
+ * Give a participant a place and conduct, or take them away (post null, conduct 'free'). Allowed
+ * during a run: they leave what the run had them doing (a talk, a seat) and take up the new place
+ * straight away. Returns what they had before (for undo).
+ */
+export function setParticipantPost(sim: Simulation, id: string, characterId: string, post: ParticipantPost | null | undefined, conduct: ParticipantConduct | undefined): { ex: Experiment; before: { post: ParticipantPost | null; conduct: ParticipantConduct } } {
+  const ex = need(sim, id);
+  const p = ex.participants.find((x) => x.characterId === characterId) ?? fail('They are not in that experiment');
+  const before = { post: p.post ? deepClone(p.post) : null, conduct: p.conduct ?? 'free' };
+  if (post) {
+    if (!sim.grid.inBounds(Math.round(post.tile?.x ?? -1), Math.round(post.tile?.y ?? -1))) fail('That place is not on the map');
+    if (post.objectId && !sim.world.facility.objects.some((o) => o.id === post.objectId)) fail('That seat is gone');
+    p.post = deepClone(post);
+  } else if (post === null) delete p.post;
+  if (conduct && !['free', 'hold', 'address'].includes(conduct)) fail('Unknown conduct');
+  if (conduct === 'free') delete p.conduct;
+  else if (conduct) p.conduct = conduct;
+  const c = sim.character(characterId);
+  const rt = c && sim.runtime.get(c.id);
+  if (ex.status === 'running' && c && rt && c.status === 'active') {
+    if (rt.conversationId) sim.endConversation(rt.conversationId, true);
+    if (rt.addressId && p.conduct !== 'address') sim.endAddress(rt.addressId, true);
+    if (c.objective?.issuedBy === 'experiment') {
+      c.objective = null;
+      sim.endActivity(c, rt);
+    }
+    if (p.post && (p.conduct === 'hold' || p.conduct === 'address')) keepPost(sim, ex, c, p);
+  }
+  return { ex, before };
 }
 
 export function deleteExperiment(sim: Simulation, id: string): Experiment {
@@ -169,6 +206,15 @@ export function startExperiment(sim: Simulation, id: string): Experiment {
     const rt = sim.runtime.get(c.id);
     if (rt?.conversationId) sim.endConversation(rt.conversationId, true);
     applyDirectorCommand(sim, { type: 'teleport', id: c.id, roomId: room.id }, false);
+  }
+  // People with a place start in it (the audience in their seats, the speaker at the podium).
+  for (const p of ex.participants) {
+    const c = sim.character(p.characterId);
+    const rt = c && sim.runtime.get(c.id);
+    if (!c || !rt || !p.post) continue;
+    if (rt.tile.x === p.post.tile.x && rt.tile.y === p.post.tile.y) continue;
+    if (!sim.isFreeStandTile(p.post.tile.x, p.post.tile.y, c.id)) continue;
+    applyDirectorCommand(sim, { type: 'teleport', id: c.id, tile: { ...p.post.tile }, quiet: true }, false);
   }
   applyStartingConditions(sim, ex, people, room.id);
   for (const a of people) {
@@ -282,12 +328,19 @@ function applyStartingConditions(sim: Simulation, ex: Experiment, people: Charac
  * number, the last one joins the pair before. `hold` also gives everyone else in the room something
  * to do there (at the start and at each nudge); between nudges they are left to their own minds.
  */
-function gather(sim: Simulation, ex: Experiment, people: Character[], talk = true, hold = true): void {
+function gather(sim: Simulation, ex: Experiment, everyone: Character[], talk = true, hold = true): void {
   const roomId = ex.roomId!;
   const roomName = sim.room(roomId)!.name;
   const inRoom = (c: Character) => sim.areaOf(c) === roomId;
   const kind = ex.templateId;
   const purposes = sim.room(roomId)!.purposes as string[];
+  // People with a place (a seat, the podium) keep to it; only the others pair up to talk.
+  const part = (c: Character) => ex.participants.find((p) => p.characterId === c.id);
+  for (const c of everyone) {
+    const p = part(c);
+    if (p && (p.conduct === 'hold' || p.conduct === 'address')) keepPost(sim, ex, c, p);
+  }
+  const people = everyone.filter((c) => !part(c) || !part(c)!.conduct || part(c)!.conduct === 'free');
   const solo: ActivityKind =
     kind === 'tpl-mystery' || kind === 'tpl-empty-room' ? 'investigate' : kind === 'tpl-collective' && purposes.includes('work') ? 'work' : purposes.includes('experiment') && people.length === 1 ? 'experiment' : 'idle';
   people.forEach((c, i) => {
@@ -307,6 +360,78 @@ function gather(sim: Simulation, ex: Experiment, people: Character[], talk = tru
       sim.requestDecision(c, rt, 'objective');
     }
   });
+}
+
+/** Is this character at their post (on its tile)? */
+function atPost(sim: Simulation, c: Character, post: ParticipantPost): boolean {
+  const rt = sim.runtime.get(c.id);
+  return !!rt && rt.tile.x === post.tile.x && rt.tile.y === post.tile.y && !rt.next;
+}
+
+/**
+ * Keep a participant at their post for the run: there (seated if it is a seat; standing, facing
+ * the room, at a podium) for as long as the run lasts. No pairing up, no wandering off; their own
+ * model isn't asked where to go meanwhile (they listen; a speaker speaks, see tickSpeeches).
+ */
+function keepPost(sim: Simulation, ex: Experiment, c: Character, p: ExperimentParticipant): void {
+  if (c.autonomy === 'frozen' || c.status !== 'active' || !p.post) return;
+  if (c.objective?.status === 'active' && c.objective.issuedBy === 'experiment' && (c.objective.targetSpot || c.objective.targetTile)) return;
+  const rt = sim.runtime.get(c.id);
+  if (!rt || rt.conversationId) return;
+  const post = p.post;
+  const obj = post.objectId ? sim.world.facility.objects.find((o) => o.id === post.objectId) : undefined;
+  const spot = obj && post.spotIndex !== undefined ? obj.spots[post.spotIndex] : undefined;
+  const seat = !!spot?.activities.includes('rest');
+  const activity: ActivityKind = seat ? 'rest' : spot ? (spot.activities.includes('observe') ? 'observe' : spot.activities[0] ?? 'idle') : 'idle';
+  const left = Math.max(5, Math.ceil(ex.durationMin - (sim.now - (ex.startedAt ?? sim.now))) + 2);
+  const where = post.label ?? (seat ? 'their seat' : 'their place');
+  c.objective = {
+    id: newId(),
+    description: `${ex.name}: ${p.conduct === 'address' ? `speak from ${where}` : `stay in ${where}`}`,
+    activity,
+    targetRoomId: ex.roomId,
+    ...(spot ? { targetSpot: { objectId: obj!.id, index: post.spotIndex! } } : { targetTile: { ...post.tile } }),
+    ...(post.facing ? { facing: post.facing } : {}),
+    durationMin: Math.min(720, left),
+    issuedBy: 'experiment',
+    issuedAt: sim.now,
+    status: 'active',
+  };
+  sim.endActivity(c, rt);
+  sim.requestDecision(c, rt, 'objective');
+}
+
+/**
+ * Speakers address the room from their post, part by part, with a short pause between parts;
+ * everyone in the room hears it. Each part carries on from what was said before.
+ */
+function tickSpeeches(sim: Simulation, ex: Experiment, r: NonNullable<Experiment['restore']>): void {
+  const speakers = ex.participants.filter((p) => p.conduct === 'address');
+  if (!speakers.length) return;
+  r.speeches ??= {};
+  for (const p of speakers) {
+    const c = sim.character(p.characterId);
+    if (!c || c.status !== 'active' || c.autonomy === 'frozen') continue;
+    const st = (r.speeches[c.id] ??= { part: 0, next: (ex.startedAt ?? sim.now) + 1, said: [], speaking: false });
+    if (sim.isAddressing(c.id)) continue;
+    if (st.speaking) {
+      // A part just finished: what was said, and a pause before the next.
+      st.speaking = false;
+      st.said.push(...(sim.lastAddress.get(c.id) ?? []));
+      st.said = st.said.slice(-16);
+      st.next = sim.now + 3;
+    }
+    if (sim.now < st.next) continue;
+    if (p.post && !atPost(sim, c, p.post)) continue;
+    const room = ex.roomId!;
+    const listeners = sim.world.characters.filter((o) => o.id !== c.id && o.status === 'active' && sim.areaOf(o) === room);
+    if (!listeners.length) continue;
+    if (sim.startAddress(c, listeners, { part: st.part + 1, earlier: st.said, experimentId: ex.id, scenario: sim.experimentSituation(c) })) {
+      st.part++;
+      st.speaking = true;
+      if (st.part === 1) event(sim, ex, 'stimulus', `${displayName(c)} began to address the room`, [c.id]);
+    } else st.next = sim.now + 1;
+  }
 }
 
 /** Called by the engine every few steps. */
@@ -330,10 +455,11 @@ export function tickExperiments(sim: Simulation): void {
       const talk = sim.now - r.lastNudge >= 12;
       if (talk) {
         r.lastNudge = sim.now;
-        // Release the waiting objectives so the next pairing can start.
-        for (const c of people) if (c.objective?.issuedBy === 'experiment' && c.objective.activity !== 'goto' && c.objective.activity !== 'socialize') c.objective = null;
+        // Release the waiting objectives so the next pairing can start (not anyone's post).
+        for (const c of people) if (c.objective?.issuedBy === 'experiment' && c.objective.activity !== 'goto' && c.objective.activity !== 'socialize' && !c.objective.targetSpot && !c.objective.targetTile) c.objective = null;
       }
       gather(sim, ex, people, true, talk);
+      tickSpeeches(sim, ex, r);
     }
   }
 }

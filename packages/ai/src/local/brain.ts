@@ -9,6 +9,8 @@ import {
   hashString,
   Rng,
   type ActivityKind,
+  type AddressContext,
+  type AddressResult,
   type Brain,
   type ConversationContext,
   type ConversationResult,
@@ -17,6 +19,7 @@ import {
   type PersonSummary,
   type ThoughtContext,
 } from '@institute/shared';
+import { localAddress } from './address';
 import { localConversation } from './dialogue';
 import { localThought } from './thoughts';
 
@@ -61,6 +64,10 @@ export class LocalBrain implements Brain {
 
   converse(ctx: ConversationContext): ConversationResult {
     return localConversation(ctx, this.seed);
+  }
+
+  address(ctx: AddressContext): AddressResult {
+    return localAddress(ctx, this.seed);
   }
 
   think(ctx: ThoughtContext): string | null {

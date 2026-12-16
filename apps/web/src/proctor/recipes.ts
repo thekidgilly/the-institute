@@ -126,6 +126,9 @@ function generalPlan(ctx: ProctorContext, roomId: string, said: string, people: 
     ['Luka', 'Varga', 'Male', 'A dry joker who notices what others miss.', { humor: 85, curiosity: 70, introversion: 60 }],
   ];
   const n = Math.max(1, Math.min(8, people || 2));
+  // A speech to a seated room (a sermon, a lecture, a leader's address): the first person speaks
+  // from the podium and the others sit and listen.
+  const assembly = n >= 2 && /\b(speech|sermon|lecture|address|preach\w*|speaks?|speaking|talk to)\b/i.test(goal) && /\b(sit|seats?|seated|listen\w*|audience|congregation|crowd|assembly|class)\b/i.test(goal);
   return {
     title: 'Custom study',
     summary: goal,
@@ -136,6 +139,7 @@ function generalPlan(ctx: ProctorContext, roomId: string, said: string, people: 
     durationMin: 120,
     characters: Array.from({ length: n }, (_, i) => {
       const [first, last, gender, temper, personality] = cast[i];
+      const speaker = assembly && i === 0;
       return {
         key: `p${i + 1}`,
         look: looks[i % Math.max(1, looks.length)]?.id ?? '',
@@ -143,7 +147,8 @@ function generalPlan(ctx: ProctorContext, roomId: string, said: string, people: 
         lastName: last,
         gender,
         kind: 'subject' as const,
-        role: `Participant ${i + 1}`,
+        role: speaker ? 'Speaker' : assembly ? `Listener ${i}` : `Participant ${i + 1}`,
+        ...(assembly ? (speaker ? { post: 'podium' as const, conduct: 'address' as const } : { post: 'seat' as const, conduct: 'hold' as const }) : {}),
         occupation: 'Research participant',
         brief: temper,
         background: `Volunteered for a study at the facility. ${temper}`,
@@ -160,7 +165,7 @@ function generalPlan(ctx: ProctorContext, roomId: string, said: string, people: 
 export function recipeTurn(ctx: ProctorContext, said: string, pending?: string): ProctorTurn & { pending?: string } {
   const request = pending ? `${pending}\n${said}` : said;
   // A change to people already set up ("make the agent more patient"): that takes the model.
-  if (!pending && /^\s*(make|change|switch|set|give|tweak|tune|adjust|move|let)\b/i.test(said) && !/\b(experiment|study|new)\b/i.test(said))
+  if (!pending && /^\s*(make|change|switch|set(?!\s*up\b)|give|tweak|tune|adjust|move|let)\b/i.test(said) && !/\b(experiment|study|new)\b/i.test(said))
     return {
       reply:
         'Fine-tuning people after setup needs my model, and I’m on built-in recipes right now (sign in for Kimi). Meanwhile you can tap the character on the map for their settings: story, instructions, mind and model. Or describe a new experiment and I’ll set it up.',

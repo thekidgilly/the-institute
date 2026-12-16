@@ -48,6 +48,18 @@ const NEEDS = {
   comfort: ['This chair is killing me.', 'It is cold in here.', 'I would give anything for a proper pillow.'],
 };
 
+/** Listening to someone address the room ({speaker}). */
+const HEARING = [
+  'Listen. {speaker} chose every word of this.',
+  'Where is {speaker} going with this?',
+  'Remember this part.',
+  'Does everyone here believe it?',
+  '{speaker} is looking right at me.',
+  'Sit still. Hear it out.',
+  'That is not what we were told before.',
+  'I want to believe {speaker}.',
+];
+
 const NEAR_LIKE = ['Good, {other} is here.', '{other} always makes this easier.', 'I should check on {other}.'];
 const NEAR_DISLIKE = ['Not {other} again.', 'Keep your distance, {other}.', 'Why is {other} always around?'];
 const NEAR_STRANGER = ['Who is that?', 'I have not met {other} yet.', '{other}. New face.'];
@@ -82,7 +94,9 @@ export function localThought(ctx: ThoughtContext, seed = 1971): string | null {
     const general = ctx.kind === 'director' ? DIRECTOR_EXPERIMENT : ctx.kind === 'staff' ? STAFF_EXPERIMENT : EXPERIMENT_GENERAL;
     pool.push({ w: 3, lines: general });
     if (byCat.length && (other || !byCat.every((l) => l.includes('{other}')))) pool.push({ w: 3, lines: other ? byCat : byCat.filter((l) => !l.includes('{other}')) });
-    if (ctx.experiment.role) pool.push({ w: 1, lines: [`I am the ${ctx.experiment.role.toLowerCase()} here. Act like it.`, `They made me the ${ctx.experiment.role.toLowerCase()}. Why me?`] });
+    // (Only a short role reads as a thought: Proctor's roles are often a whole sentence.)
+    const role = ctx.experiment.role.trim().replace(/[.!]+$/, '');
+    if (role && role.split(/\s+/).length <= 3) pool.push({ w: 1, lines: [`I am the ${role.toLowerCase()} here. Act like it.`, `They made me the ${role.toLowerCase()}. Why me?`] });
     if (ctx.experiment.minutesIn > 30) pool.push({ w: 1, lines: ['How much longer is this going to take?', 'They must have enough by now.'] });
   }
   const mood = MOOD[ctx.mood];
@@ -97,7 +111,9 @@ export function localThought(ctx: ThoughtContext, seed = 1971): string | null {
     else if (other.affinity < -15) pool.push({ w: 2, lines: NEAR_DISLIKE });
     else if (other.affinity === 0) pool.push({ w: 1, lines: NEAR_STRANGER });
   }
-  const act = Object.entries(ACTIVITY).find(([k]) => ctx.activity.toLowerCase().startsWith(k));
+  if (ctx.hearing) pool.push({ w: 6, lines: HEARING.map((l) => l.replace(/\{speaker\}/g, firstName(ctx.hearing!))) });
+  // (Resting in a seat through a speech isn't "a minute to myself".)
+  const act = ctx.hearing ? undefined : Object.entries(ACTIVITY).find(([k]) => ctx.activity.toLowerCase().startsWith(k));
   if (act) pool.push({ w: 1, lines: act[1] });
   if (ctx.event) pool.push({ w: 3, lines: [`${ctx.event}? What now?`, 'Did everyone hear that?', 'This is not a drill. Is it?'] });
   if (ctx.reason && ctx.reason.length < 60) pool.push({ w: 1, lines: [`${ctx.reason}.`] });

@@ -25,7 +25,7 @@ import {
 } from '@institute/shared';
 import { CHOOSABLE_ACTIVITIES } from './activities';
 import type { Simulation } from './engine';
-import { deleteExperiment, endExperiment, ExperimentError, pauseExperiment, restartExperiment, resumeExperiment, saveExperiment, startExperiment } from './experiments';
+import { deleteExperiment, endExperiment, ExperimentError, pauseExperiment, restartExperiment, resumeExperiment, saveExperiment, setParticipantPost, startExperiment } from './experiments';
 
 const MAX_ADVANCE_MINUTES = 720;
 const MAX_LOG = 2000;
@@ -315,6 +315,7 @@ function handle(sim: Simulation, cmd: DirectorCommand): Outcome {
         where = sim.room(sim.world.facility.floors[0].areas[sim.grid.idx(tile.x, tile.y)])?.name ?? 'the hallway';
       } else fail('Give a room or a tile');
       if (rt.conversationId) sim.endConversation(rt.conversationId, true);
+      if (rt.addressId) sim.endAddress(rt.addressId, true);
       sim.endActivity(c, rt);
       sim.clearMovement(rt);
       const oi = sim.grid.idx(rt.tile.x, rt.tile.y);
@@ -517,6 +518,13 @@ function handle(sim: Simulation, cmd: DirectorCommand): Outcome {
     case 'endExperiment': {
       const ex = endExperiment(sim, cmd.id, !!cmd.aborted);
       return { summary: `${cmd.aborted ? 'Aborted' : 'Ended'} "${ex.name}" run ${ex.runNumber}` };
+    }
+    case 'setPost': {
+      const { ex, before } = setParticipantPost(sim, cmd.experimentId, cmd.characterId, cmd.post, cmd.conduct);
+      const who = sim.character(cmd.characterId);
+      const p = ex.participants.find((x) => x.characterId === cmd.characterId)!;
+      const what = p.conduct === 'address' ? `speaks from ${p.post?.label ?? 'their place'}` : p.conduct === 'hold' ? `stays in ${p.post?.label ?? 'their place'}` : 'moves about';
+      return { summary: `${who ? displayName(who) : 'Participant'} ${what} in "${ex.name}"`, inverse: { type: 'setPost', experimentId: ex.id, characterId: cmd.characterId, post: before.post, conduct: before.conduct } };
     }
     case 'setRunDocument': {
       const ex = sim.world.experiments.find((e) => e.id === cmd.id);

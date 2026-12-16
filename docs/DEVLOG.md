@@ -2,6 +2,60 @@
 
 Newest entries at the top.
 
+## 2026-12-15 — Obsidian hall: nobody vanishes behind the art; seats, a podium and speeches
+
+Mike's run in the Obsidian Assembly Hall ("sit in the seats and listen to the leader's speech"):
+the avatars disappeared and nobody sat or listened. Causes and fixes:
+
+- **Hidden behind the art.** The pack's layout marks only each piece's base row, but its big
+  pieces (the eye backdrop, the side walls, the drapery, the facades, the rows of seats) are drawn
+  tall over walkable floor, and the stage and its apron were drawn as furniture, so anyone on that
+  floor or on the stage was drawn under the art. `shared/facility/hallRevision.ts` (`reviseHall`,
+  applied on load, when a map is loaded or opened, and by the furnished-hall builder) closes the
+  floor each piece's art hides (`FacilityObject.blocks`: rects relative to the piece, from the
+  art's opaque pixels; `NavGrid` applies them), makes the stage and apron flat, gives the podium a
+  speaking place behind it (facing the hall, head and shoulders over it) and each seat its place,
+  and makes the hall a room to watch from. People saved standing behind the art are moved onto the
+  floor when the world loads. The revision first sealed the double entrance; the doorway through
+  it to the hall's door is open again, and the floor right behind the podium is closed (only its
+  sides, the speaker's way in, stay open). Checked with the real pack: every seat, the podium and
+  the door can be reached; of 809 tiles of open floor, 23 are still partly behind art (the
+  doorway, the podium's two sides, two seat ends and one tile by the east armillary), where the
+  silhouette below shows whoever stands there.
+- **A silhouette for anyone behind art** (`game/front/occlusion.ts`): the scene keeps a coarse map
+  of each piece's opaque pixels and draw depth; someone whose head, face and chest are covered gets
+  a pale silhouette over the art. Works for every pack, not only the hall.
+- **Sitting in the hall's seats.** A seat drawn taller than its tile, sat in from behind, now draws
+  its sitter in its art: centred on the seat, over it, cut off at the waist so the seat's back
+  hides the rest (`SEAT_SIT`, `SEAT_CROP` in `FacilityScene`). Flat pieces no longer count as
+  furniture to sit at.
+- **Directions not followed.** A run paired everyone up to talk ("talk with Bram"), and a plan had
+  no way to say "sit here" or "give a speech" (Proctor's plan even said nobody speaks). Now an
+  experiment participant can have a **post** (a seat, the podium, a tile, with a facing) and a
+  **conduct**: `free` (as before), `hold` (stay in their place, listening: no pairing, no
+  wandering, seated if it's a seat) or `address` (speak to the room from it). Starting a run puts
+  everyone with a post on it. A speaker addresses the room in parts with pauses
+  (`tickSpeeches` → `Simulation.startAddress`): each part is one call to the speaker's own model
+  (`addressPrompt`, max 600 tokens, carrying on from what was said; local words when there's no
+  model), its lines shown one by one in the speaker's bubble; everyone in the room remembers it,
+  and it goes into the run's dialogue and report. Listeners think about the speech.
+- **Proctor** reads each room's furniture ("112 seats in rows facing the front, a podium to speak
+  from") and gives people a `post` (seat, podium, front, any) and `conduct`. Its rules: an
+  audience, jury or class sits and holds; whoever speaks to them gets the podium (or the front) and
+  addresses the room, and the brief says what the speech is about. `places.ts` hands out seats
+  front row first, from the middle out, skipping seats other experiments have taken. The card
+  shows each person's **Place** (Moves about · Seated, listens · At the podium, speaks · At the
+  front, speaks · Stays in place) and it can be changed there. Without a model, the built-in recipe
+  seats an audience for a speech too. An experiment already set up, even while it runs, can be
+  re-seated by asking Proctor (tune `post`/`conduct` → the new `setPost` command, undoable).
+- Fixed on the way: "Set up 3 people…" was taken as a request to change people (the offline recipe
+  read "set" as "tune").
+- Tests: `sim/test/hall.test.ts` (closed floor, open seats, the podium's place and sides, the
+  doorway, people moved out from behind the art, a seated audience and a speech, the speaker's model
+  asked part by part), `ai/test/address.test.ts`, and Proctor tests for posts, seat limits, a
+  second experiment's seats, the recipe and re-seating a running experiment (172 tests in all).
+  Browser checks with the real pack (`fv/audit/hall.mjs`, `hall2.mjs`, `tune.mjs`).
+
 ## 2026-12-15 — Characters in the edit toolbar; the lock moved there; Night switch gone
 
 - The edit toolbar's handle on the right edge is always there, locked or not. Its first button is

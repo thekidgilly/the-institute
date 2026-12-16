@@ -337,6 +337,126 @@ describe('Proctor', () => {
     expect(sim.character(out.characterIds[1])!.ai.customInstructions).toBe('You are a goat. Bleat.');
   });
 
+  it('seats an audience and puts the speaker at the podium, and the run keeps them there', async () => {
+    const sim = world(1);
+    const lab = roomId(sim, 'Lab 1');
+    const b = sim.world.facility.rooms.find((r) => r.id === lab)!.bounds;
+    const add = (o: object) => expect(applyDirectorCommand(sim, { type: 'editFacility', edit: { op: 'add', object: o } } as never, true).ok).toBe(true);
+    // A podium near the top; two rows of three chairs below it, facing it.
+    add({ type: 'podium', x: b.x + 5, y: b.y + 2, w: 2, h: 1 });
+    for (const row of [4, 6]) for (const dx of [3, 5, 7]) add({ type: 'chair', x: b.x + dx, y: b.y + row, w: 1, h: 1 });
+    const ctx = ctxOf(sim, { looks: LIBRARY });
+    expect(ctx.rooms.find((r) => r.id === lab)!.furniture).toBe('6 seats, a podium to speak from');
+    expect(systemPrompt(ctx)).toContain('"conduct": "address"');
+    // The model gives the leader the podium and the others seats (one asks for a seat too many).
+    const roster = {
+      reply: 'Set.',
+      plan: {
+        title: 'Passive Assembly',
+        roomId: lab,
+        scenario: 'The acolytes sit and listen to the High Priest.',
+        characters: [
+          person('aldric', 'Aldric', 'rt-cultist-1', { role: 'High Priest', conduct: 'address' }),
+          person('bram', 'Bram', 'rt-cultist-2', { role: 'Acolyte', post: 'seat', conduct: 'hold' }),
+          person('celia', 'Celia', 'rt-cultist-3', { role: 'Acolyte', post: 'seat', conduct: 'hold' }),
+          person('dorian', 'Dorian', 'rt-cultist-4', { role: 'Acolyte', post: 'seat', conduct: 'hold' }),
+        ],
+      },
+    };
+    const k = kimi(roster);
+    const a = await answer([{ role: 'user', text: 'Four people: a leader speaks, the others sit in the seats and listen.' }], ctx, { call: k.call });
+    const plan = a.plan!;
+    expect(plan.characters.map((c) => [c.post, c.conduct])).toEqual([
+      ['podium', 'address'],
+      ['seat', 'hold'],
+      ['seat', 'hold'],
+      ['seat', 'hold'],
+    ]);
+    // Each profile is written knowing the person's part.
+    const forAldric = k.asked.find((q) => q.user.includes('"firstName":"Aldric"') && q.system.startsWith('You write the profile'))!;
+    expect(forAldric.user).toContain('"conduct":"address"');
+    expect(forAldric.system).toContain('"address" means they speak to the whole room');
+    const out = await runPlan(plan, sim.world as never, LIBRARY, runner(sim), () => {});
+    expect(out.error ?? 'ok').toBe('ok');
+    const ex = sim.world.experiments.find((e) => e.id === out.experimentId)!;
+    const [leader, ...audience] = out.characterIds;
+    // The speaker behind the podium, facing the room; the audience in the front row, middle out.
+    const post = (id: string) => ex.participants.find((p) => p.characterId === id)!;
+    expect(post(leader)).toMatchObject({ conduct: 'address', post: { tile: { x: b.x + 5, y: b.y + 1 }, facing: 'down' } });
+    expect(audience.map((id) => post(id).post!.tile)).toEqual([
+      { x: b.x + 5, y: b.y + 5 },
+      { x: b.x + 3, y: b.y + 5 },
+      { x: b.x + 7, y: b.y + 5 },
+    ]);
+    for (const id of out.characterIds) expect(sim.character(id)!.position).toEqual(post(id).post!.tile);
+    // Another experiment in the room doesn't get the same seats.
+    const second = await runPlan({ ...plan, title: 'Second', characters: [{ ...plan.characters[1], key: 'eve', firstName: 'Eve', look: 'rt-cultist-5' }] }, sim.world as never, LIBRARY, runner(sim), () => {});
+    const eve = sim.world.experiments.find((e) => e.id === second.experimentId)!.participants[0];
+    expect(eve.post!.tile).toEqual({ x: b.x + 5, y: b.y + 7 });
+    // The run: the audience stays seated and quiet; the leader speaks from the podium.
+    expect(applyDirectorCommand(sim, { type: 'startExperiment', id: ex.id }, true).ok).toBe(true);
+    let moved = 0;
+    for (let i = 0; i < 600; i++) {
+      sim.tick();
+      for (const id of audience) if (sim.runtime.get(id)!.conversationId || sim.runtime.get(id)!.tile.y !== b.y + 5) moved++;
+    }
+    expect(moved).toBe(0);
+    for (const id of audience) expect(sim.character(id)!.activity).toMatchObject({ kind: 'rest', facing: 'up' });
+    expect(sim.runtime.get(leader)!.tile).toEqual({ x: b.x + 5, y: b.y + 1 });
+    expect(sim.world.incidents.filter((i) => i.summary.startsWith(`${sim.character(leader)!.firstName} Stone addressed`)).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('re-seats an experiment that is already running: the audience sits, the leader speaks', async () => {
+    const sim = world(1);
+    const lab = roomId(sim, 'Lab 1');
+    const b = sim.world.facility.rooms.find((r) => r.id === lab)!.bounds;
+    const add = (o: object) => expect(applyDirectorCommand(sim, { type: 'editFacility', edit: { op: 'add', object: o } } as never, true).ok).toBe(true);
+    add({ type: 'podium', x: b.x + 5, y: b.y + 2, w: 2, h: 1 });
+    for (const dx of [3, 5, 7]) add({ type: 'chair', x: b.x + dx, y: b.y + 4, w: 1, h: 1 });
+    // Set up as before the fix: nobody has a place, so the run pairs them off to talk.
+    const ctx = ctxOf(sim, { looks: LIBRARY });
+    const plan = readTurn(JSON.stringify({ reply: 'ok', plan: { title: 'Passive Assembly', roomId: lab, characters: [person('al', 'Aldric', 'rt-cultist-1'), person('br', 'Bram', 'rt-cultist-2'), person('ce', 'Celia', 'rt-cultist-3'), person('do', 'Dorian', 'rt-cultist-4')] } }), ctx).plan!;
+    const out = await runPlan(plan, sim.world as never, LIBRARY, runner(sim), () => {});
+    expect(applyDirectorCommand(sim, { type: 'startExperiment', id: out.experimentId! }, true).ok).toBe(true);
+    for (let i = 0; i < 60; i++) sim.tick();
+    const [aldric, ...rest] = out.characterIds;
+    // "Have Aldric give the speech and the others sit and listen."
+    const turn = readTurn(JSON.stringify({ reply: 'Done.', tune: [{ characterId: aldric, conduct: 'address' }, ...rest.map((id) => ({ characterId: id, post: 'seat', conduct: 'hold' }))] }), ctxOf(sim, { looks: LIBRARY }));
+    expect(turn.tune!.map((t) => [t.post, t.conduct])).toEqual([['podium', 'address'], ['seat', 'hold'], ['seat', 'hold'], ['seat', 'hold']]);
+    expect((await runTune(turn.tune!, sim.world as never, runner(sim))).ok).toBe(true);
+    const ex = sim.world.experiments.find((e) => e.id === out.experimentId)!;
+    expect(ex.status).toBe('running');
+    expect(ex.participants.find((p) => p.characterId === aldric)!.post!.tile).toEqual({ x: b.x + 5, y: b.y + 1 });
+    expect(rest.map((id) => ex.participants.find((p) => p.characterId === id)!.post!.tile.x).sort()).toEqual([b.x + 3, b.x + 5, b.x + 7].sort());
+    let late = 0;
+    for (let i = 0; i < 700; i++) {
+      sim.tick();
+      if (i > 350) for (const id of rest) if (sim.runtime.get(id)!.conversationId || sim.runtime.get(id)!.tile.y !== b.y + 5) late++;
+    }
+    expect(late).toBe(0);
+    expect(sim.runtime.get(aldric)!.tile).toEqual({ x: b.x + 5, y: b.y + 1 });
+    expect(sim.world.incidents.some((i) => i.summary.startsWith('Aldric Stone addressed'))).toBe(true);
+    // Undo puts the old way back (no place, free to move about).
+    const undo = applyDirectorCommand(sim, { type: 'setPost', experimentId: ex.id, characterId: rest[0], post: null, conduct: 'free' }, true);
+    expect(undo.ok).toBe(true);
+    expect(ex.participants.find((p) => p.characterId === rest[0])!.post).toBeUndefined();
+  });
+
+  it('gives a leader the front when the room has no podium, and sits an offline audience', () => {
+    const sim = world(1);
+    const ctx = ctxOf(sim);
+    const t = readTurn(JSON.stringify({ reply: 'ok', plan: { title: 'Talk', roomId: ctx.rooms[0].id, characters: [person('a', 'Ann', 'rt-discoverer-1', { conduct: 'address' }), person('b', 'Bob', 'rt-discoverer-2', { post: 'seat', conduct: 'hold' })] } }), ctx);
+    expect(t.plan!.characters.map((c) => c.post)).toEqual(['front', 'any']);
+    expect(t.problems).toContain('No seats in Lab 1: they stand in place');
+    // Built-in recipe: a speech to a seated room.
+    const r = recipeTurn(ctx, 'Set up 3 people in Lab 1: one gives a sermon, the others sit and listen');
+    expect(r.plan!.characters.map((c) => [c.post, c.conduct])).toEqual([
+      ['podium', 'address'],
+      ['seat', 'hold'],
+      ['seat', 'hold'],
+    ]);
+  });
+
   it('keeps chips for its questions only', () => {
     const sim = world(2);
     const t = readTurn(JSON.stringify({ reply: 'Which room should it run in?', chips: ['Lab 1', 'Lab 2'] }), ctxOf(sim));

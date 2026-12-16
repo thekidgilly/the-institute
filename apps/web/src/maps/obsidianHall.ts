@@ -1,4 +1,4 @@
-import { applyFacilityEdit, blankFacility, type Facility, type FacilityObject } from '@institute/shared';
+import { applyFacilityEdit, blankFacility, reviseHall, type Facility, type FacilityObject } from '@institute/shared';
 import { hallLayout } from '../game/licensed';
 
 export const HALL_NAME = 'Obsidian Assembly Hall';
@@ -32,5 +32,6 @@ export function obsidianHall(): Facility {
       tile: { x: margin + part.x, y: margin + part.y + 1 }, facing: 'up', activities: ['observe', 'rest'],
     }] : [],
   }));
-  return facility;
+  // Floor behind the art closed, the stage walked on, a place to speak from (hallRevision.ts).
+  return reviseHall(facility);
 }

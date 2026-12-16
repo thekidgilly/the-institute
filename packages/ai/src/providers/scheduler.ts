@@ -13,9 +13,9 @@
  * Any failure rejects the promise; the engine then falls back to local behaviour for that turn.
  */
 import { AUTO_MODEL, conversationTier, decisionTier, type FocusCheck, type ModelTier } from './tiers';
-import type { Brain, ConversationContext, ConversationResult, Decision, DecisionContext } from '@institute/shared';
+import type { AddressContext, AddressResult, Brain, ConversationContext, ConversationResult, Decision, DecisionContext } from '@institute/shared';
 import { ProviderError, type ChatAdapter } from './adapters';
-import { conversationPrompt, decisionPrompt, parseConversation, parseDecision } from './prompts';
+import { addressPrompt, conversationPrompt, decisionPrompt, parseAddress, parseConversation, parseDecision } from './prompts';
 
 export interface SchedulerLimits {
   maxConcurrent: number;
@@ -193,5 +193,15 @@ export class AIScheduler implements Brain {
     const why = this.blocked(ctx.a.self.id, providerId, modelId);
     if (why) return this.opts.fallback.converse(ctx);
     return this.call(ctx.a.self.id, providerId, modelId!, conversationPrompt(ctx), 700, (t) => parseConversation(t, ctx, modelId!));
+  }
+
+  address(ctx: AddressContext): AddressResult | Promise<AddressResult> {
+    const ai = ctx.speaker.self.ai;
+    const providerId = ai.providerId;
+    // A speech is the speaker's moment in front of the Director: the strong tier when automatic.
+    const modelId = this.pick(providerId, ai.modelId, () => 'focus');
+    const local = () => (this.opts.fallback.address?.(ctx) as AddressResult | undefined) ?? { lines: ['…'], summary: 'Spoke to the room.', source: 'local' as const };
+    if (this.blocked(ctx.speaker.self.id, providerId, modelId)) return local();
+    return this.call(ctx.speaker.self.id, providerId, modelId!, addressPrompt(ctx), 600, (t) => parseAddress(t, ctx, modelId!));
   }
 }

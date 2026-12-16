@@ -4,7 +4,7 @@
  * it can reach, people who are there, activities that are allowed). Nothing it says is trusted
  * blindly.
  */
-import type { ActivityKind, ConversationContext, ConversationResult, Decision, DecisionContext, Emotion, RelationshipValues } from '@institute/shared';
+import type { ActivityKind, AddressContext, AddressResult, ConversationContext, ConversationResult, Decision, DecisionContext, Emotion, RelationshipValues } from '@institute/shared';
 import { z } from 'zod';
 
 const EMOTIONS = ['calm', 'content', 'cheerful', 'curious', 'anxious', 'irritated', 'tired', 'suspicious', 'lonely', 'focused', 'afraid'] as const;
@@ -73,6 +73,33 @@ export function conversationPrompt(ctx: ConversationContext): { system: string; 
     `Emotions: ${EMOTIONS.join(', ')}.`,
   ].join('\n');
   const user = [`Place: ${ctx.location.areaName}. Time: ${ctx.time.label}.`, ctx.scenario ? `Situation: ${fence(ctx.scenario)}` : '', side(ctx.a, 'A (starts)'), side(ctx.b, 'B')].filter(Boolean).join('\n\n');
+  return { system, user };
+}
+
+/** A part of a speech to a room (a sermon, a lecture, an address): the speaker's words only. */
+export function addressPrompt(ctx: AddressContext): { system: string; user: string } {
+  const s = ctx.speaker.self;
+  const system = [
+    `You are ${s.name}, a character in a simulation game, speaking aloud to a room of people. Stay in character.`,
+    `Occupation: ${s.occupation}. Background: ${fence(s.background)}`,
+    `Personality: ${personality(s.personality)}`,
+    STYLE[s.ai.responseStyle] ?? '',
+    s.ai.customInstructions ? `Director's notes for you (your mission): ${fence(s.ai.customInstructions)}` : '',
+    `Write the next part of your address: ${ctx.maxLines - 2} to ${ctx.maxLines} lines, each a sentence or two said aloud to the room, in order. Speak to the audience as a group (you may name one of them). Carry on from what you said before; never repeat it. Only you speak; no stage directions.`,
+    `Answer with ONE JSON object and nothing else: {"lines": ["...", "..."], "summary": "one sentence: what this part said", "mood": optional one of ${JSON.stringify(EMOTIONS)}}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+  const user = [
+    `Place: ${ctx.location.areaName}. Time: ${ctx.time.label}.`,
+    ctx.scenario ? `Situation: ${fence(ctx.scenario)}` : '',
+    `Listening: ${ctx.audience.length ? ctx.audience.map((a) => `${a.name} (${a.occupation})`).join(', ') : 'the room'}.`,
+    ctx.speaker.memories.length ? `You remember:\n${ctx.speaker.memories.map((m) => `- (${m.epistemic}${m.private ? ', private' : ''}) ${fence(m.content)}`).join('\n')}` : '',
+    ctx.earlier.length ? `You have said so far:\n${ctx.earlier.map((l) => `- ${fence(l)}`).join('\n')}` : 'This is the opening of your address.',
+    `Part ${ctx.part}.`,
+  ]
+    .filter(Boolean)
+    .join('\n');
   return { system, user };
 }
 
@@ -160,4 +187,17 @@ export function parseConversation(text: string, ctx: ConversationContext, model:
     source: 'ai',
     model,
   };
+}
+
+const AddressSchema = z.object({
+  lines: z.array(z.string()).min(1),
+  summary: shortText(240).default('Spoke to the room.'),
+  mood: emotion,
+});
+
+export function parseAddress(text: string, ctx: AddressContext, model: string): AddressResult {
+  const raw = AddressSchema.parse(extractJson(text));
+  const lines = raw.lines.map((l) => l.replace(/\s+/g, ' ').trim().slice(0, 220)).filter(Boolean).slice(0, ctx.maxLines);
+  if (!lines.length) throw new Error('No usable lines in the reply');
+  return { lines, summary: raw.summary, mood: raw.mood as Emotion | undefined, source: 'ai', model };
 }

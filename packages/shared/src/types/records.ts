@@ -1,4 +1,4 @@
-import type { DecisionSource, ID, SimMinutes } from './core';
+import type { DecisionSource, Facing, ID, SimMinutes, Vec2 } from './core';
 
 // ---------- AI providers ----------
 
@@ -132,6 +132,26 @@ export interface ExperimentParticipant {
   /** Provider/model used during this run, so runs can be compared across models. */
   providerId: string;
   modelId: string;
+  /** Their place in the room for the run (a seat, the podium), if they have one. */
+  post?: ParticipantPost;
+  /**
+   * How they take part. free (the default): their own minds, paired up to talk; hold: go to their
+   * post and stay there for the whole run (seated, if it is a seat), listening; address: from their
+   * post, speak to the room at intervals (a speech, a sermon, a lecture) while the others listen.
+   */
+  conduct?: ParticipantConduct;
+}
+
+export type ParticipantConduct = 'free' | 'hold' | 'address';
+
+/** A participant's place: a piece's spot (a seat, behind the podium) or a bare tile. */
+export interface ParticipantPost {
+  tile: Vec2;
+  facing?: Facing;
+  objectId?: ID;
+  spotIndex?: number;
+  /** What it is, for the Director: "West seat 1.4", "Podium". */
+  label?: string;
 }
 
 export interface Experiment {
@@ -172,6 +192,8 @@ export interface ExperimentRestore {
   incidentFrom: number;
   pausedAutonomy?: Record<ID, string>;
   lastNudge: number;
+  /** Speakers (conduct "address"): which part of their address is next, when, and what they've said. */
+  speeches?: Record<ID, { part: number; next: number; said: string[]; speaking: boolean }>;
 }
 
 /** Structural copy of CharacterAISettings (records.ts cannot import character.ts without a cycle). */

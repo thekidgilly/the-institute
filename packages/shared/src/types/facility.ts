@@ -375,6 +375,11 @@ export interface FacilityObject {
   flip?: boolean;
   /** For special effects: when the animation plays. */
   fx?: FxSettings;
+  /**
+   * Floor the piece's art covers beyond its footprint, made impassable: [dx, dy, w, h] from the
+   * piece's x, y (a wall or a backdrop drawn as one piece; people standing there would be hidden).
+   */
+  blocks?: [number, number, number, number][];
 }
 
 /**

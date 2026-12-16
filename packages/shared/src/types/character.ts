@@ -188,6 +188,12 @@ export interface CharacterObjective {
   activity?: ActivityKind;
   targetRoomId?: ID;
   targetCharacterId?: ID;
+  /** A particular place: a piece's spot (a seat) or a tile, and which way to face there. */
+  targetSpot?: { objectId: ID; index: number };
+  targetTile?: Vec2;
+  facing?: Facing;
+  /** How long to keep at it once there (minutes). */
+  durationMin?: number;
   issuedBy: 'director' | 'experiment' | 'self';
   issuedAt: SimMinutes;
   status: ObjectiveStatus;

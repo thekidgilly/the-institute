@@ -36,6 +36,7 @@ export class NavGrid {
       const t = floor.tiles[i];
       this.cost[i] = (t === TILE.FLOOR || t === TILE.HALL || t === TILE.DOOR) && !isVoidTile(facility, floor, i) ? 1 : 0;
     }
+    const covered = new Map<number, number>();
     for (const o of facility.objects) {
       if (o.floorId !== floor.id) continue;
       if (DECOR_TYPES.includes(o.type) || (o.roomId === 'grounds' && !o.blocking)) continue;
@@ -44,7 +45,27 @@ export class NavGrid {
           const i = this.idx(x, y);
           this.cost[i] = o.blocking ? 0 : Math.max(this.cost[i], 6);
         }
+      // Floor the piece's art covers beyond its footprint (a wall or backdrop drawn as a piece).
+      for (const [dx, dy, w, h] of o.blocks ?? [])
+        for (let y = o.y + dy; y < o.y + dy + h; y++)
+          for (let x = o.x + dx; x < o.x + dx + w; x++) {
+            if (!this.inBounds(x, y)) continue;
+            const i = this.idx(x, y);
+            if (this.cost[i] > 0) covered.set(i, this.cost[i]);
+            this.cost[i] = 0;
+          }
     }
+    // Spots on pieces stay reachable even where a neighbour's art reaches over them.
+    if (covered.size)
+      for (const o of facility.objects) {
+        if (o.floorId !== floor.id) continue;
+        for (const s of o.spots) {
+          if (!this.inBounds(s.tile.x, s.tile.y)) continue;
+          const i = this.idx(s.tile.x, s.tile.y);
+          const was = covered.get(i);
+          if (was) this.cost[i] = was;
+        }
+      }
     this.doors.forEach((d, di) => {
       for (const t of d.tiles) this.doorAt[this.idx(t.x, t.y)] = di + 1;
     });
