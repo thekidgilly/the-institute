@@ -31,6 +31,10 @@ export interface ObjectArt {
   scale?: number;
   /** Laid flat under everyone at the same place: what a cut-out piece's rectangle used to cover. */
   under?: HTMLCanvasElement;
+  /** False: no drop shadow (a piece cut from a painting that already has its own shadows). */
+  shadow?: boolean;
+  /** Drawn with smooth filtering (painted, not pixel, art: no stair-stepped edges when zoomed). */
+  smooth?: boolean;
 }
 
 /** Flat pieces lie on the floor under everyone. */
@@ -1331,10 +1335,11 @@ export function paintFrontObject(o: FacilityObject): ObjectArt {
   const key = objectKey(o);
   const hit = cache.get(key);
   if (hit) return hit;
+  // A biodome scene piece: cut from the floor painting at 32 px per tile; it sits back on it exactly.
   const bd = o.sprite && biodomeAnchor(o.sprite);
   if (bd && o.sprite) {
     const base = sprite(o.sprite);
-    if (base) return {base, emissive:null, ox:bd[0], oy:bd[1], scale:1.6};
+    if (base) return { base, emissive: null, ox: bd[0], oy: bd[1], scale: 0.5, shadow: false, smooth: true };
   }
   const anchor = o.sprite && hallAnchor(o.sprite);
   if (anchor && o.sprite) {

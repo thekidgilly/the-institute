@@ -148,6 +148,8 @@ export interface Room {
   lighting?: RoomLighting;
   /** The room's wall type (WALL_STYLES id; missing = standard). */
   wall?: string;
+  /** Where the room's name sign hangs on the map, in tiles (its centre); missing = no sign. */
+  sign?: Vec2;
 }
 
 export interface Hallway {

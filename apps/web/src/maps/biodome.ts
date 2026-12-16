@@ -1,66 +1,95 @@
-import { blankFacility, TILE, type Facility, type FacilityObject, type RoomTheme, type RoomPurpose } from '@institute/shared';
+import { blankFacility, TILE, type Facility, type FacilityObject, type Facing, type ActivityKind, type RoomTheme, type RoomPurpose } from '@institute/shared';
 import plan from './biodomePlan.json';
 
+/**
+ * The furnished Biodome Research Complex. Its picture is one painting (public/biodome/floor.webp,
+ * 32 px per tile) with the standing pieces cut out of it as furniture; biodomePlan.json says which
+ * tiles are floor, which room each belongs to, where every piece stands and where people use it.
+ * (Made from the art by the scripts described in docs/DEVLOG.md, 2026-12-16.)
+ */
 export const BIODOME_NAME = 'Biodome Research Complex';
 const margin = 4;
 const width = plan.walk[0].length;
 const height = plan.walk.length;
-type District = [string, number, number, number, number, RoomTheme, RoomPurpose[]];
-const districts: District[] = [
-  ['Command and observation',24,8,42,10,'command',['command','observe']],
-  ['Desert biome',8,15,21,16,'garden',['observe','experiment']],
-  ['Marsh wetland',62,15,17,16,'garden',['observe','experiment']],
-  ['Tropical rainforest',25,19,40,33,'garden',['observe','experiment']],
-  ['Hydroponics farm',5,33,17,21,'garden',['work','experiment']],
-  ['Orchard garden',66,33,16,21,'garden',['work','observe']],
-  ['Social common',28,54,33,14,'cafeteria',['social','eat']],
-  ['Life support and utilities',4,58,23,16,'medical',['work']],
-  ['Workshop and construction',62,58,20,16,'simulation-lab',['work']],
-];
+const CORRIDOR = 'bd-promenade';
 
 export function biodomeFacility(): Facility {
-  const f = blankFacility(width + 2 * margin,height + 2 * margin,'void');
-  const floor=f.floors[0];
-  const finish=floor.finish=Array<string>(floor.tiles.length).fill('');
-  const at=(x:number,y:number)=>(y+margin)*floor.width+x+margin;
-  const corridor='bd-promenade';
-  floor.name=BIODOME_NAME;
-  f.hallways=[{id:corridor,name:'Glasshouse promenade',floorId:floor.id,rects:[],lights:[]}];
-  for(let y=0;y<height;y++) for(let x=0;x<width;x++){
-    const i=at(x,y);
-    const open=plan.walk[y][x]==='1';
-    floor.tiles[i]=open?TILE.FLOOR:TILE.ROCK;
-    floor.areas[i]=open?corridor:'';
-    finish[i]='bd-floor-'+(y*width+x);
-  }
-  for(const [name,x,y,w,h,theme,purposes] of districts){
-    const id='bd-room-'+f.rooms.length;
-    f.rooms.push({id,name,code:'BD-'+f.rooms.length,floorId:floor.id,theme,purposes,
-      bounds:{x:x+margin,y:y+margin,w,h},manualWalls:true,description:name,accessLevel:0,
-      capacity:Math.max(2,Math.floor(w*h/10)),lights:[{x:x+margin+w/2,y:y+margin+h/2,radius:8,color:0xffe1af,intensity:0.45}]});
-    for(let yy=y;yy<y+h;yy++)for(let xx=x;xx<x+w;xx++)if(floor.tiles[at(xx,yy)]===TILE.FLOOR)floor.areas[at(xx,yy)]=id;
-  }
-  for(let y=0;y<height;y++){
-    let start=-1;
-    for(let x=0;x<=width;x++){
-      if(x<width&&floor.areas[at(x,y)]===corridor){if(start<0)start=x;}
-      else if(start>=0){f.hallways[0].rects.push({x:margin+start,y:margin+y,w:x-start,h:1});start=-1;}
+  const f = blankFacility(width + 2 * margin, height + 2 * margin, 'void');
+  const floor = f.floors[0];
+  const finish = (floor.finish = Array<string>(floor.tiles.length).fill(''));
+  const at = (x: number, y: number) => (y + margin) * floor.width + x + margin;
+  floor.name = BIODOME_NAME;
+  // The open ground round the dome is empty: nobody is sent out there to work or read.
+  const ground = f.rooms[0];
+  ground.purposes = [];
+  f.hallways = [{ id: CORRIDOR, name: 'Glasshouse promenade', floorId: floor.id, rects: [], lights: [] }];
+  f.rooms.push(
+    ...plan.rooms.map((r, i) => {
+      const [x, y, w, h] = r.bounds;
+      return {
+        id: `bd-${r.key}`,
+        name: r.name,
+        code: `BD-${String(i + 1).padStart(2, '0')}`,
+        floorId: floor.id,
+        theme: r.theme as RoomTheme,
+        purposes: r.purposes as RoomPurpose[],
+        bounds: { x: x + margin, y: y + margin, w, h },
+        manualWalls: true,
+        description: r.name,
+        accessLevel: 0 as const,
+        capacity: Math.max(4, Math.round((w * h) / 12)),
+        lights: [{ x: x + margin + w / 2, y: y + margin + h / 2, radius: 8, color: 0xffe1af, intensity: 0.45 }],
+        sign: { x: r.sign[0] + margin, y: r.sign[1] + margin },
+      };
+    }),
+  );
+  const roomOf = (c: string) => (c === '.' ? CORRIDOR : `bd-${plan.rooms[Number(c)].key}`);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const i = at(x, y);
+      const open = plan.walk[y][x] === '1';
+      floor.tiles[i] = open ? TILE.FLOOR : TILE.ROCK;
+      floor.areas[i] = open ? roomOf(plan.areas[y][x]) : '';
+      finish[i] = 'bd-floor-' + (y * width + x);
+    }
+  // The margin round the painting is rock, not open ground.
+  for (let i = 0; i < floor.tiles.length; i++)
+    if (!finish[i]) {
+      floor.tiles[i] = TILE.ROCK;
+      floor.areas[i] = '';
+    }
+  // The promenade: every corridor tile, as runs along each row.
+  for (let y = 0; y < height; y++) {
+    let start = -1;
+    for (let x = 0; x <= width; x++) {
+      const corridor = x < width && floor.areas[at(x, y)] === CORRIDOR;
+      if (corridor && start < 0) start = x;
+      else if (!corridor && start >= 0) {
+        f.hallways[0].rects.push({ x: margin + start, y: margin + y, w: x - start, h: 1 });
+        start = -1;
+      }
     }
   }
-  f.objects=plan.parts.map((p):FacilityObject=>{
-    const dx=p.x+margin,dy=p.y+margin;
-    const room=f.rooms.find(r=>!r.outdoor && dx>=r.bounds.x && dx<r.bounds.x+r.bounds.w && dy>=r.bounds.y && dy<r.bounds.y+r.bounds.h);
-    return {id:p.sprite,sprite:p.sprite,label:p.label,type:'prop',floorId:floor.id,roomId:room?.id??corridor,x:dx,y:dy,w:p.w,h:p.h,
-      blocking:p.blocking,spots:p.spot?[{tile:{x:p.spot[0]+margin,y:p.spot[1]+margin},facing:'up',activities:/bench|table/i.test(p.label)&&p.label.startsWith('Commons')?['rest','socialize']:['work','observe']}]:[]};
+  const inRoom = (x: number, y: number) => f.rooms.find((r) => !r.outdoor && x >= r.bounds.x && x < r.bounds.x + r.bounds.w && y >= r.bounds.y && y < r.bounds.y + r.bounds.h);
+  f.objects = plan.parts.map((p): FacilityObject => {
+    const x = p.x + margin;
+    const y = p.y + margin;
+    return {
+      id: p.sprite,
+      sprite: p.sprite,
+      label: p.label,
+      type: 'prop',
+      floorId: floor.id,
+      roomId: inRoom(x, y)?.id ?? CORRIDOR,
+      x,
+      y,
+      w: p.w,
+      h: p.h,
+      blocking: p.blocking,
+      ...(p.blocks.length ? { blocks: p.blocks.map((b) => b as [number, number, number, number]) } : {}),
+      spots: p.spots.map((s) => ({ tile: { x: s.x + margin, y: s.y + margin }, facing: s.facing as Facing, activities: s.activities as ActivityKind[] })),
+    };
   });
-  const gate=(id:string,x:number,y:number,w:number,areaA:string)=>{
-    const tiles=Array.from({length:w},(_,i)=>({x:x+margin+i,y:y+margin}));
-    for(const t of tiles){floor.tiles[t.y*floor.width+t.x]=TILE.DOOR;floor.areas[t.y*floor.width+t.x]=id;}
-    f.doors.push({id,tiles,floorId:floor.id,areaA,areaB:corridor,orientation:'horizontal',accessLevel:0,locked:false,kind:'gilded'});
-  };
-  gate('bd-entrance',43,81,3,corridor);
-  gate('bd-west-service',20,75,2,'bd-room-8');
-  gate('bd-east-service',66,75,2,'bd-room-9');
-  f.cameras[0]={...f.cameras[0],name:'CAM 01 · RAINFOREST',roomId:'bd-room-4',center:{x:margin+45,y:margin+41}};
+  f.cameras[0] = { ...f.cameras[0], name: 'CAM 01 · RAINFOREST', roomId: 'bd-rainforest', center: { x: margin + 45, y: margin + 45 } };
   return f;
 }

@@ -136,6 +136,16 @@ export function scoreOptions(ctx: DecisionContext): Option[] {
   }
   // Work
   const work = reachable(ctx, s.workRoomId) ? s.workRoomId : undefined;
+  // No workplace on this map (one of the Director's own, where the cast's old rooms are gone):
+  // they pitch in wherever there is work, rather than never working at all.
+  const unplaced = !work && !ctx.rooms.some((r) => r.id === s.workRoomId) && anyRoomFor(ctx, 'work');
+  if (unplaced) {
+    add({
+      activity: 'work',
+      score: (WORK_BLOCKS.has(block) ? (staff ? 62 : 44) : 6) + n.focus * 0.1 + p.competitiveness * 0.08 - tired * 0.2,
+      reason: WORK_BLOCKS.has(block) ? 'Working hours' : 'Catching up on work',
+    });
+  }
   if (work) {
     add({
       activity: s.kind === 'subject' ? 'experiment' : 'work',

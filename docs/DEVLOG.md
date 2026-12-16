@@ -2,6 +2,57 @@
 
 Newest entries at the top.
 
+## 2026-12-16 — Biodome Research Complex: walkable, workable, high-resolution, sharp signs
+
+Mike asked for a review of the furnished biodome (map and tileset): every path walkable, people
+able to work in every district, a final premium polish, and the blurred district names fixed.
+
+What the review found:
+- **Most of the floor could not be walked.** The plan's walkable tiles missed the whole outer
+  promenade, the desert's sand and the rooms' floors; some tiles that were walkable lay under the
+  rainforest dome's glass and the pond.
+- **Every piece was a plain rectangle** cut from the painting, floor and all: anyone walking behind
+  a console or a tree vanished behind a patch of floor, and thin seams showed round every piece.
+- **The art was blown up 1.6 times without smoothing** (10 painting pixels per tile shown over 16),
+  which made uneven, jagged pixels; the district names were part of that painting, so they could
+  never be sharp. The floor had gaps (a black bar by the orchard, lines at the top, grid-patterned
+  fills where pieces had been cut out) and the game's own door plates were drawn over the arches.
+- **Nobody worked**: people only work in their own workplace, and the cast's workplaces are rooms
+  of the original facility. There was nowhere to sleep.
+
+What changed:
+- **Art (public/biodome).** The scene was put back together from its pieces, the ten painted
+  names removed (each filled from what surrounds it; where the hydroponics sign was, a third bed in
+  the right-hand column), stray lines cleaned, then enlarged with a super-resolution model (EDSR,
+  4x) to 32 px per tile: `floor.webp` (the whole painting) and `sprites.webp` (the standing pieces,
+  each cut along its own outline, plus the Library's biodome pieces, unchanged). Smaller than before
+  (2.6 MB against 2.9 MB). The flat pieces (glass walls, the dome's crown, canopies) are now part of
+  the floor painting.
+- **Drawing.** `FacilityScene.paintedFloor` lays the painting in under the building, in blocks of
+  16 tiles (each reaching a pixel into the next, so no hairline opens), smoothly filtered; a tile
+  with floor finish `bd-floor-n` shows square n, so repainting or moving floor still works. The
+  building layer leaves those tiles clear. Biodome pieces are drawn at 32 px per tile, smoothly
+  filtered, without the extra drop shadow (the painting has its own).
+- **Walking (biodomePlan.json).** Walkable tiles come from the painting: stone floor, carpets and
+  the desert's sand, plus stairs, the marsh's boardwalk, the orchard's paths and lawns and the
+  hydroponic aisle; two tiles only join if the floor runs between them in the picture (a rail drawn
+  across the seam keeps them apart). Everything connects to the main entrance (tested).
+- **Furniture.** Footprints at each piece's base, the tiles its art covers held by the piece
+  (`blocks`, freed if it is moved), work places in front of consoles, tanks, beds, trees and
+  benches, chairs at the tables. The hydroponic aisle is one tile wide, so people work only at its
+  ends and from the side aisle (nobody is shut in it). Rooms: command deck, desert, marsh,
+  rainforest (the walk round the sealed dome and the benches facing it), hydroponics, orchard,
+  social commons (meals, rest and, for now, sleeping), life support, workshop.
+- **Signs.** Rooms can say where their name sign hangs (`Room.sign`); `front/signLayer.ts` letters
+  them over the map as page text, like the name plates: sharp at any zoom, sized with the map.
+- **Work.** People with no workplace on the map (`workRoomId` missing or not on it) now pitch in
+  wherever there is work (LocalBrain proposes work; the engine lets them use any work room).
+
+Checked: biodome.test.ts (reachability, every spot usable, a day and a half of life: work in at
+least three districts, meals, sleep); three simulated days with ten people (no one stuck for long
+beyond the engine's usual rare waits, which the original facility shows too); screenshots by day and
+night with people working, eating and sleeping.
+
 ## 2026-12-16 — Name plates crisp and a little larger
 
 Mike's screenshot: the name tags over people were badly blurred.

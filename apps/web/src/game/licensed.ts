@@ -73,22 +73,38 @@ export function artDensity(name: string): number {
 }
 
 let collection: Atlas | null = null;
+/**
+ * The Biodome Research Complex (public/biodome): its floor is one painting at 32 px per tile
+ * (floor.webp; tile n of the plan is the 32 px square at n's place), and its standing pieces are
+ * cut from the same painting (sprites.webp, anchored so they sit on it exactly).
+ */
 let biodome: Atlas | null = null;
+let biodomeFloorImg: HTMLImageElement | null = null;
 const biodomeAnchors: Record<string, number[]> = biodomePlan.anchors;
+/** A biodome scene piece's anchor (its footprint's top-left inside the image, at 32 px per tile). */
 export const biodomeAnchor = (name: string) => biodomeAnchors[name];
+/** Tiles across the biodome painting (floor finish bd-floor-n is tile n, counted along its rows). */
+export const BIODOME_TILES_W = biodomePlan.walk[0].length;
+/** The biodome floor painting, once loaded (the scene lays it in under everyone). */
+export const biodomeFloor = () => biodomeFloorImg;
 let biodomeSurface: ImageData | null = null;
-export function biodomePixel(index:number, x:number, y:number): [number,number,number] | null {
+/** One pixel of the biodome floor at 16 px per tile (for anything that paints floors small). */
+export function biodomePixel(index: number, x: number, y: number): [number, number, number] | null {
   if (!biodomeSurface) {
-    const surface=sprite('bd_floor_surface');
-    if (!surface) return null;
-    biodomeSurface=surface.getContext('2d')!.getImageData(0,0,surface.width,surface.height);
+    if (!biodomeFloorImg) return null;
+    const c = document.createElement('canvas');
+    c.width = Math.round(biodomeFloorImg.naturalWidth / 2);
+    c.height = Math.round(biodomeFloorImg.naturalHeight / 2);
+    const g = c.getContext('2d', { willReadFrequently: true })!;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(biodomeFloorImg, 0, 0, c.width, c.height);
+    biodomeSurface = g.getImageData(0, 0, c.width, c.height);
   }
-  const width=biodomePlan.walk[0].length;
-  const sx=(index%width)*10+Math.floor((x&15)*10/16);
-  const sy=Math.floor(index/width)*10+Math.floor((y&15)*10/16);
-  if(sx>=biodomeSurface.width || sy>=biodomeSurface.height)return [2,3,4];
-  const i=(sy*biodomeSurface.width+sx)*4;
-  return [biodomeSurface.data[i],biodomeSurface.data[i+1],biodomeSurface.data[i+2]];
+  const sx = (index % BIODOME_TILES_W) * 16 + (x & 15);
+  const sy = Math.floor(index / BIODOME_TILES_W) * 16 + (y & 15);
+  if (sx >= biodomeSurface.width || sy >= biodomeSurface.height) return [9, 8, 7];
+  const i = (sy * biodomeSurface.width + sx) * 4;
+  return [biodomeSurface.data[i], biodomeSurface.data[i + 1], biodomeSurface.data[i + 2]];
 }
 let hall: Atlas | null = null;
 let hallFloor: ImageData | null = null;
@@ -121,7 +137,8 @@ const cache = new Map<string, HTMLCanvasElement>();
 /** Load the atlas if this build has it. Never throws; gives up after a few seconds. */
 export async function loadLicensed(base = import.meta.env.BASE_URL ?? '/'): Promise<boolean> {
   const [original, approved, people, hallArt, biodomeArt] = await Promise.all([readAtlas(base, "atlas"), readAtlas(base, "collection"), readAtlas(base, "characters"), readHallPack<Atlas>(), readBiodomeAtlas(base)]);
-  biodome = biodomeArt;
+  biodome = biodomeArt?.atlas ?? null;
+  biodomeFloorImg = biodomeArt?.floor ?? null;
   biodomeSurface = null;
   hall = hallArt;
   hallFloor = null;
@@ -138,12 +155,17 @@ export function lookEntries(): LookEntry[] {
   return Object.entries(characters?.looks ?? {}).map(([id, l]) => ({ id, ...l }));
 }
 
-async function readBiodomeAtlas(base: string): Promise<Atlas | null> {
-  try {
+async function readBiodomeAtlas(base: string): Promise<{ atlas: Atlas; floor: HTMLImageElement | null } | null> {
+  const load = async (file: string) => {
     const img = new Image();
-    img.src = base + 'biodome/sprites.png';
+    img.src = base + 'biodome/' + file;
     await img.decode();
-    return {img, items: biodomeAtlas.items, frames: Object.fromEntries(Object.entries(biodomeAtlas.frames).map(([key, [x, y, w, h]]) => [key, [x, y, w, h] as [number, number, number, number]]))};
+    return img;
+  };
+  try {
+    const [img, floor] = await Promise.all([load('sprites.webp'), load('floor.webp').catch(() => null)]);
+    const frames = Object.fromEntries(Object.entries(biodomeAtlas.frames).map(([key, [x, y, w, h]]) => [key, [x, y, w, h] as [number, number, number, number]]));
+    return { atlas: { img, items: biodomeAtlas.items, frames }, floor };
   } catch {
     return null;
   }
@@ -238,6 +260,7 @@ export function tinted(name: string, tint: string, amount: number): HTMLCanvasEl
 /** Test hook: drop the loaded atlas. */
 export function resetLicensed(): void {
   biodome = null;
+  biodomeFloorImg = null;
   biodomeSurface = null;
   hall = null;
   hallFloor = null;

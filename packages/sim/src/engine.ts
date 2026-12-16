@@ -881,7 +881,9 @@ export class Simulation {
     let rooms = this.world.facility.rooms.filter((r) => spec.purposes.length === 0 || spec.purposes.some((p) => r.purposes.includes(p)));
     rooms = rooms.filter((r) => r.accessLevel <= c.clearance || r.id === areaAt(this.grid.floor, c.position.x, c.position.y));
     // Subjects do not wander into staff work areas to "work"; they go to their assigned lab.
-    if (kind === 'work' && c.kind === 'subject') rooms = rooms.filter((r) => r.id === c.workRoomId || r.purposes.includes('read'));
+    // (Without a workplace on this map, such as a map of the Director's own, they pitch in wherever
+    // there is work to do.)
+    if (kind === 'work' && c.kind === 'subject' && c.workRoomId && this.room(c.workRoomId)) rooms = rooms.filter((r) => r.id === c.workRoomId || r.purposes.includes('read'));
     if (kind === 'sleep') rooms.sort((a) => (a.id === c.residenceRoomId ? -1 : 1));
     return rooms;
   }

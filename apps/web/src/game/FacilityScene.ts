@@ -1,4 +1,4 @@
-import { collectionAnimation, sprite as atlasSprite } from './licensed';
+import { BIODOME_TILES_W, biodomeFloor, collectionAnimation, sprite as atlasSprite } from './licensed';
 /**
  * The renderer. Draws the facility, its doors, furniture, lights and characters from the world
  * view and render frames, in front-facing pixel art (see front/): the floor seen from above, walls
@@ -39,6 +39,7 @@ import { paintWindow } from './front/windows';
 import { outlineSheet } from './front/paint';
 import { Occluders } from './front/occlusion';
 import { NameLayer, PLATE_H } from './front/nameLayer';
+import { SignLayer } from './front/signLayer';
 
 interface CharView {
   tether?: Phaser.GameObjects.Graphics;
@@ -325,6 +326,8 @@ export class FacilityScene extends Phaser.Scene {
       },
     });
     // (Before anyone is drawn: each person's plate is made with them.)
+    // Room signs first, so people's name plates lie over them.
+    this.signLayer = new SignLayer(this.game.canvas);
     this.nameLayer = new NameLayer(this.game.canvas);
     const st = useStore.getState();
     if (st.world) this.syncWorld(st.world);
@@ -354,6 +357,8 @@ export class FacilityScene extends Phaser.Scene {
       this.game.events.off(Phaser.Core.Events.POST_RENDER, this.placeNamePlates, this);
       this.nameLayer?.destroy();
       this.nameLayer = undefined;
+      this.signLayer?.destroy();
+      this.signLayer = undefined;
     };
     // A destroyed game fires 'destroy' rather than 'shutdown'; stop listening either way.
     this.events.once('shutdown', stop);
@@ -426,6 +431,7 @@ export class FacilityScene extends Phaser.Scene {
   private occluders = new Occluders();
   /** People's name plates, as page text over the map. */
   private nameLayer?: NameLayer;
+  private signLayer?: SignLayer;
   /** How big people are drawn (1: their sheets at half size, 20 × 38 world px). */
   private charScale = CHAR_SCALE;
   /** Seats drawn taller than their tile (a hall's rows): whoever sits in one is drawn in its art. */
@@ -492,7 +498,11 @@ export class FacilityScene extends Phaser.Scene {
         }
       }
       const art = paintFrontObject(o);
-      if (!this.textures.exists(key)) this.textures.addCanvas(key, art.base);
+      if (!this.textures.exists(key)) {
+        const tex = this.textures.addCanvas(key, art.base);
+        // Painted (not pixel) art is filtered smoothly, so it has no stair-stepped edges up close.
+        if (art.smooth) tex?.setFilter(Phaser.Textures.FilterMode.LINEAR);
+      }
       const p = iso(o.x, o.y);
       const flat = FLAT_TYPES.has(o.type) || (o.type === 'training-rig' && o.variant === 2) || isFlatObject(o);
       // Art-pack pieces carry twice the pixels (32 per tile) and are shown at half size.
@@ -500,7 +510,7 @@ export class FacilityScene extends Phaser.Scene {
       const x = p.x - art.ox * k;
       const y = p.y - art.oy * k;
       const imgs: (Phaser.GameObjects.Image | Phaser.GameObjects.Sprite)[] = [];
-      if (!flat) {
+      if (!flat && art.shadow !== false) {
         const sk = `${key}-shadow`;
         if (!this.textures.exists(sk)) this.textures.addCanvas(sk, shadowOf(art.base));
         imgs.push(this.add.image(x + 3, y + 2, sk).setOrigin(0, 0).setScale(k).setAlpha(0.26).setDepth(DEPTH.BUILDING + 0.5).setFlipX(!!o.flip));
@@ -754,6 +764,75 @@ export class FacilityScene extends Phaser.Scene {
       }
   }
 
+  /** Blocks of the biodome's floor painting (paintedFloor), keyed like the building's blocks. */
+  private painted = new Map<string, { sig: string; img: Phaser.GameObjects.Image; key: string }>();
+  private paintedSerial = 0;
+
+  /**
+   * The biodome's floor painting under everything, at its own 32 px per tile (shown at half size,
+   * smoothly filtered), in blocks of 16 tiles square. A tile whose floor finish is bd-floor-n shows
+   * square n of the painting; the building is drawn over it (and leaves those tiles clear). Only
+   * blocks whose tiles changed are redone.
+   */
+  private paintedFloor(floor: FacilityFloor, fresh: boolean): void {
+    const art = biodomeFloor();
+    const fin = floor.finish;
+    const drop = (k: string) => {
+      const v = this.painted.get(k)!;
+      v.img.destroy();
+      this.textures.remove(v.key);
+      this.painted.delete(k);
+    };
+    if (fresh || !art || !fin) for (const k of [...this.painted.keys()]) drop(k);
+    if (!art || !fin) return;
+    const B = 16;
+    const W = floor.width;
+    const seen = new Set<string>();
+    for (let by = 0; by * B < floor.height; by++)
+      for (let bx = 0; bx * B < W; bx++) {
+        // Which square of the painting each tile of the block shows (-1: none), and one more
+        // column and row: each block reaches a pixel into the next, so no hairline opens between
+        // blocks however the map is zoomed.
+        const cells: number[] = [];
+        let any = false;
+        for (let y = by * B; y < Math.min(floor.height, by * B + B + 1); y++)
+          for (let x = bx * B; x < Math.min(W, bx * B + B + 1); x++) {
+            const f = fin[y * W + x];
+            const n = f && f.startsWith('bd-floor-') ? Number(f.slice(9)) : -1;
+            cells.push(n);
+            if (n >= 0 && x < bx * B + B && y < by * B + B) any = true;
+          }
+        if (!any) continue;
+        const k = `${bx},${by}`;
+        const sig = cells.join(',');
+        seen.add(k);
+        if (this.painted.get(k)?.sig === sig) continue;
+        if (this.painted.has(k)) drop(k);
+        const cols = Math.min(B + 1, W - bx * B);
+        const rows = cells.length / cols;
+        const c = document.createElement('canvas');
+        c.width = Math.min(cols, B) * 32 + (cols > B ? 2 : 0);
+        c.height = Math.min(rows, B) * 32 + (rows > B ? 2 : 0);
+        const g = c.getContext('2d')!;
+        cells.forEach((n, j) => {
+          if (n < 0) return;
+          // Runs of tiles showing consecutive squares of one row go in one copy.
+          const col = j % cols;
+          if (col > 0 && cells[j - 1] === n - 1 && n % BIODOME_TILES_W !== 0) return;
+          let len = 1;
+          while (col + len < cols && cells[j + len] === n + len && (n + len) % BIODOME_TILES_W !== 0) len++;
+          const sx = (n % BIODOME_TILES_W) * 32;
+          const sy = Math.floor(n / BIODOME_TILES_W) * 32;
+          g.drawImage(art, sx, sy, len * 32, 32, col * 32, Math.floor(j / cols) * 32, len * 32, 32);
+        });
+        const key = `bd-painted-${++this.paintedSerial}`;
+        this.textures.addCanvas(key, c)?.setFilter(Phaser.Textures.FilterMode.LINEAR);
+        const img = this.add.image(bx * B * T, by * B * T, key).setOrigin(0, 0).setScale(0.5).setDepth(DEPTH.BUILDING - 0.5);
+        this.painted.set(k, { sig, img, key });
+      }
+    for (const k of [...this.painted.keys()]) if (!seen.has(k)) drop(k);
+  }
+
   /** The last whole building picture and what it was painted from (paintShell). */
   private shell: { snap: ShellSnap; cb: { x: number; y: number; w: number; h: number }; base: HTMLCanvasElement; emissive: HTMLCanvasElement } | null = null;
   private shellParts: { x: number; y: number; w: number; h: number }[] | null = null;
@@ -976,6 +1055,7 @@ export class FacilityScene extends Phaser.Scene {
     this.buildObjects(facility);
     // Floors and walls at 32 px per tile (shown at half size), in blocks: only changed ones are redone.
     this.buildingBlocks(b.base, cb, newWorld, this.shellParts ?? undefined);
+    this.paintedFloor(floor, newWorld);
     this.cutawayEm = this.add.image(cb.x, cb.y, this.addTexture(ASSET_KEYS.buildingEmissive, b.emissive)).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.9);
     this.staticLayer.push(this.cutawayEm);
     if (newWorld || !this.roof.length) this.setRoof(b, cb);
@@ -1368,6 +1448,16 @@ export class FacilityScene extends Phaser.Scene {
     // Screen size: the same as before the plates moved to the page (constant over most zooms).
     const s = (Phaser.Math.Clamp(1.5 / zoom, 0.45, 2) * zoom) / 1.5;
     const live = this.sys.isActive() && this.sys.isVisible();
+    // Room signs: lettering that grows with the map, within readable bounds.
+    if (this.signLayer && this.facility) {
+      this.signLayer.sync(this.facility.rooms);
+      const c = this.game.canvas;
+      const ox = c.offsetLeft;
+      const oy = c.offsetTop;
+      const k = c.width ? c.clientWidth / c.width : 1;
+      const toScreen = (wx: number, wy: number) => ({ x: ox + (cam.x + (wx - cam.worldView.x) * zoom) * k, y: oy + (cam.y + (wy - cam.worldView.y) * zoom) * k });
+      this.signLayer.place(toScreen, T, Phaser.Math.Clamp(6.6 * zoom, 7.5, 16) * k, live);
+    }
     layer.begin();
     for (const v of this.chars.values()) {
       const x = cam.x + (v.name.x - cam.worldView.x) * zoom;
