@@ -10,7 +10,7 @@
 import { fxEffect } from '../fx';
 import { polishedStill } from '../fxPolish';
 import { paintGroundPiece } from './groundsArt';
-import { biodomeAnchor, artDensity, hallAnchor, hallUnderlay, hasLicensed, sprite } from '../licensed';
+import { operationsAnchor, biodomeAnchor, artDensity, hallAnchor, hallUnderlay, hasLicensed, sprite } from '../licensed';
 const OUT_DARK = '#11111a';
 import type { FacilityObject } from '@institute/shared';
 import { FACE_DROP, T } from './front';
@@ -1336,7 +1336,7 @@ export function paintFrontObject(o: FacilityObject): ObjectArt {
   const hit = cache.get(key);
   if (hit) return hit;
   // A biodome scene piece: cut from the floor painting at 32 px per tile; it sits back on it exactly.
-  const bd = o.sprite && biodomeAnchor(o.sprite);
+  const bd = o.sprite && (operationsAnchor(o.sprite) ?? biodomeAnchor(o.sprite));
   if (bd && o.sprite) {
     const base = sprite(o.sprite);
     if (base) return { base, emissive: null, ox: bd[0], oy: bd[1], scale: 0.5, shadow: false, smooth: true };

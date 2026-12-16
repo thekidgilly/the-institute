@@ -1,4 +1,4 @@
-import { BIODOME_TILES_W, BIODOME_WATER, biodomeFloor, collectionAnimation, sprite as atlasSprite } from './licensed';
+import { operationsFloor, BIODOME_TILES_W, BIODOME_WATER, biodomeFloor, collectionAnimation, sprite as atlasSprite } from './licensed';
 /**
  * The renderer. Draws the facility, its doors, furniture, lights and characters from the world
  * view and render frames, in front-facing pixel art (see front/): the floor seen from above, walls
@@ -546,7 +546,7 @@ export class FacilityScene extends Phaser.Scene {
       imgs.push(img);
       if (flat || under) this.occluders.remove(o.id);
       else this.occluders.set(o.id, art.base, x, y, k, depth, !!o.flip);
-      const operationsChair = o.sprite === 'ak_ops_chair_n' || o.sprite === 'ak_ops_executive_chair_n';
+      const operationsChair = o.sprite?.startsWith('ak_ops2_seat_') || o.sprite === 'ak_ops_chair_n' || o.sprite === 'ak_ops_executive_chair_n';
       const seat = o.type === 'prop' && (operationsChair || (/\bseat\b/i.test(o.label ?? '') && art.base.height * k > T * 1.5)) ? { cx: x + (art.base.width * k) / 2, top: y, h: art.base.height * k, depth } : undefined;
       if (art.emissive) {
         const ek = `${key}-emissive`;
@@ -776,8 +776,7 @@ export class FacilityScene extends Phaser.Scene {
    * square n of the painting; the building is drawn over it (and leaves those tiles clear). Only
    * blocks whose tiles changed are redone.
    */
-  private paintedFloor(floor: FacilityFloor, fresh: boolean): void {
-    const art = biodomeFloor();
+  private paintedFloor(floor: FacilityFloor, fresh: boolean, prefix: string, art: HTMLImageElement | HTMLCanvasElement | null, columns: number): void {
     const fin = floor.finish;
     const drop = (k: string) => {
       const v = this.painted.get(k)!;
@@ -785,7 +784,7 @@ export class FacilityScene extends Phaser.Scene {
       this.textures.remove(v.key);
       this.painted.delete(k);
     };
-    if (fresh || !art || !fin) for (const k of [...this.painted.keys()]) drop(k);
+    if (fresh || !art || !fin) for (const k of [...this.painted.keys()]) if (k.startsWith(prefix)) drop(k);
     if (!art || !fin) return;
     const B = 16;
     const W = floor.width;
@@ -800,12 +799,12 @@ export class FacilityScene extends Phaser.Scene {
         for (let y = by * B; y < Math.min(floor.height, by * B + B + 1); y++)
           for (let x = bx * B; x < Math.min(W, bx * B + B + 1); x++) {
             const f = fin[y * W + x];
-            const n = f && f.startsWith('bd-floor-') ? Number(f.slice(9)) : -1;
+            const n = f && f.startsWith(prefix) ? Number(f.slice(prefix.length)) : -1;
             cells.push(n);
             if (n >= 0 && x < bx * B + B && y < by * B + B) any = true;
           }
         if (!any) continue;
-        const k = `${bx},${by}`;
+        const k = `${prefix}${bx},${by}`;
         const sig = cells.join(',');
         seen.add(k);
         if (this.painted.get(k)?.sig === sig) continue;
@@ -820,11 +819,11 @@ export class FacilityScene extends Phaser.Scene {
           if (n < 0) return;
           // Runs of tiles showing consecutive squares of one row go in one copy.
           const col = j % cols;
-          if (col > 0 && cells[j - 1] === n - 1 && n % BIODOME_TILES_W !== 0) return;
+          if (col > 0 && cells[j - 1] === n - 1 && n % columns !== 0) return;
           let len = 1;
-          while (col + len < cols && cells[j + len] === n + len && (n + len) % BIODOME_TILES_W !== 0) len++;
-          const sx = (n % BIODOME_TILES_W) * 32;
-          const sy = Math.floor(n / BIODOME_TILES_W) * 32;
+          while (col + len < cols && cells[j + len] === n + len && (n + len) % columns !== 0) len++;
+          const sx = (n % columns) * 32;
+          const sy = Math.floor(n / columns) * 32;
           g.drawImage(art, sx, sy, len * 32, 32, col * 32, Math.floor(j / cols) * 32, len * 32, 32);
         });
         const key = `bd-painted-${++this.paintedSerial}`;
@@ -832,7 +831,7 @@ export class FacilityScene extends Phaser.Scene {
         const img = this.add.image(bx * B * T, by * B * T, key).setOrigin(0, 0).setScale(0.5).setDepth(DEPTH.BUILDING - 0.5);
         this.painted.set(k, { sig, img, key });
       }
-    for (const k of [...this.painted.keys()]) if (!seen.has(k)) drop(k);
+    for (const k of [...this.painted.keys()]) if (k.startsWith(prefix) && !seen.has(k)) drop(k);
   }
 
   private water: Phaser.GameObjects.Sprite[] = [];
@@ -1114,7 +1113,9 @@ export class FacilityScene extends Phaser.Scene {
     this.buildObjects(facility);
     // Floors and walls at 32 px per tile (shown at half size), in blocks: only changed ones are redone.
     this.buildingBlocks(b.base, cb, newWorld, this.shellParts ?? undefined);
-    this.paintedFloor(floor, newWorld);
+    this.paintedFloor(floor, newWorld, 'bd-floor-', biodomeFloor(), BIODOME_TILES_W);
+    const opsArt = operationsFloor();
+    this.paintedFloor(floor, newWorld, 'ops-floor-', opsArt, (opsArt?.width ?? 0) / 32);
     this.movingWater(facility, floor);
     this.cutawayEm = this.add.image(cb.x, cb.y, this.addTexture(ASSET_KEYS.buildingEmissive, b.emissive)).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.9);
     this.staticLayer.push(this.cutawayEm);
@@ -1131,10 +1132,14 @@ export class FacilityScene extends Phaser.Scene {
     // between. Open doors fade to a ghost.
     for (const d of facility.doors) {
       const look = doorLook(facility, d);
-      const key = ASSET_KEYS.frontDoor(d.kind, look.key);
+      const entry = d.id === 'ops-grand-entrance' && d.orientation === 'horizontal' && d.kind === 'temple' ? atlasSprite('ops_entry_leaf') : null;
+      const key = entry ? 'ops-grand-entry-leaf' : ASSET_KEYS.frontDoor(d.kind, look.key);
       const art = paintDoor(d.kind, look);
-      if (!this.textures.exists(key)) this.textures.addCanvas(key, art.base);
-      const img = this.add.image(look.x, look.y, key).setOrigin(0, 0).setScale(art.scale ?? 1);
+      if (!this.textures.exists(key)) this.textures.addCanvas(key, entry || art.base);
+      const first = d.tiles[0];
+      const img = entry
+        ? this.add.image(first.x * T + 3, first.y * T - 50, key).setOrigin(0, 0).setScale(0.5)
+        : this.add.image(look.x, look.y, key).setOrigin(0, 0).setScale(art.scale ?? 1);
       img.setDepth(look.depth);
       const light = this.add.rectangle(look.light.x, look.light.y, look.light.w, look.light.h, 0x7dffb0);
       light.setDepth(DEPTH.EMISSIVE);

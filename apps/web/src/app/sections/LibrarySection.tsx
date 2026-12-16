@@ -593,8 +593,8 @@ export function LibrarySection() {
                 }
               }} />
             </label>}
-            {!packs.includes(OPERATIONS_NAME) && <label className="btn">
-              Import Digital Operations pack
+            <label className="btn">
+              {packs.includes(OPERATIONS_NAME) ? 'Update Digital Operations pack' : 'Import Digital Operations pack'}
               <input type="file" accept=".akpack" hidden onChange={async e => {
                 const file = e.target.files?.[0];
                 e.target.value = '';
@@ -607,7 +607,7 @@ export function LibrarySection() {
                   useStore.getState().toast(error instanceof Error ? error.message : 'Could not import pack.', 'error');
                 }
               }} />
-            </label>}
+            </label>
             <PackCards items={items} packs={packs} onOpen={setPack} />
           </>
         )

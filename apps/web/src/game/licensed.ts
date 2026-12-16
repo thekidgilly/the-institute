@@ -113,6 +113,9 @@ export function biodomePixel(index: number, x: number, y: number): [number, numb
 let hall: Atlas | null = null;
 let operations: Atlas | null = null;
 let operationsFacility: Facility | null = null;
+export const operationsAnchor = (name: string) => operations?.anchors?.[name];
+export const operationsFloor = () => sprite('ops_floor_surface');
+
 export function operationsMap(): Facility | null {
   return operationsFacility ? structuredClone(operationsFacility) : null;
 }
