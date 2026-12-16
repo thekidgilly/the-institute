@@ -7,7 +7,7 @@
  * carry a dark outline where they meet the floor, and the floor under a back wall is shaded, so the
  * rooms read cleanly at any zoom.
  */
-import { biodomeFloor } from '../licensed';
+import { operationsFloor, biodomeFloor } from '../licensed';
 import { TILE, YARD_COURT, type Door, type Facility, type FacilityFloor, type RoomTheme } from '@institute/shared';
 import { hexToRgb, shade } from '../art/palette';
 import { PixelBuffer, type RGB } from '../art/pixelBuffer';
@@ -885,6 +885,7 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
     for (let tx = TX0; tx < TX1; tx++) {
       if (!hit(tx * T, ty * T, T, T)) continue;
       const t = tile(tx, ty);
+      if (floor.finish?.[ty * W + tx]?.startsWith('ops-floor-') && operationsFloor()) continue;
       const painted = floor.finish?.[ty * W + tx]?.startsWith('bd-floor-');
       // The biodome's tiles show its floor painting, laid in under the building at its own detail
       // (FacilityScene.paintedFloor): leave them clear here.
