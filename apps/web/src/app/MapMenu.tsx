@@ -18,10 +18,21 @@ export function showWholeFacility(): void {
   if (!w || !scene) return;
   const rooms = w.facility.rooms.filter((r) => !r.outdoor);
   if (!rooms.length) return;
-  const x0 = Math.min(...rooms.map((r) => r.bounds.x));
-  const y0 = Math.min(...rooms.map((r) => r.bounds.y));
-  const x1 = Math.max(...rooms.map((r) => r.bounds.x + r.bounds.w));
-  const y1 = Math.max(...rooms.map((r) => r.bounds.y + r.bounds.h));
+  let x0 = Math.min(...rooms.map((r) => r.bounds.x));
+  let y0 = Math.min(...rooms.map((r) => r.bounds.y));
+  let x1 = Math.max(...rooms.map((r) => r.bounds.x + r.bounds.w));
+  let y1 = Math.max(...rooms.map((r) => r.bounds.y + r.bounds.h));
+  // The command wall and entrance facade extend beyond the occupied room tiles.
+  const floor = w.facility.floors[0];
+  floor?.finish?.forEach((finish, index) => {
+    if (!finish?.startsWith('ops-floor-')) return;
+    const x = index % floor.width;
+    const y = Math.floor(index / floor.width);
+    x0 = Math.min(x0, x);
+    x1 = Math.max(x1, x + 1);
+    y0 = Math.min(y0, y);
+    y1 = Math.max(y1, y + 1);
+  });
   const cam = scene.cameras.main;
   const zoom = Math.min(cam.width / ((x1 - x0) * 16 + 48), cam.height / ((y1 - y0) * 16 + 48));
   focusMap((x0 + x1) / 2, (y0 + y1) / 2, Math.max(0.25, zoom));
