@@ -884,7 +884,7 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
     for (let tx = TX0; tx < TX1; tx++) {
       if (!hit(tx * T, ty * T, T, T)) continue;
       const t = tile(tx, ty);
-      if (!walkable(t)) continue;
+      if (!walkable(t) && !floor.finish?.[ty * W + tx]?.startsWith('bd-floor-')) continue;
       let kind = kindAt(tx, ty);
       if (t === TILE.DOOR) kind = 'hall';
       const fin = t === TILE.DOOR ? '' : (floor.finish?.[ty * W + tx] ?? '');

@@ -43,6 +43,7 @@ export class NavGrid {
       for (let y = o.y; y < o.y + o.h; y++)
         for (let x = o.x; x < o.x + o.w; x++) {
           const i = this.idx(x, y);
+          if (floor.tiles[i] === TILE.ROCK && floor.finish?.[i]?.startsWith("bd-floor-")) continue;
           this.cost[i] = o.blocking ? 0 : Math.max(this.cost[i], 6);
         }
       // Floor the piece's art covers beyond its footprint (a wall or backdrop drawn as a piece).

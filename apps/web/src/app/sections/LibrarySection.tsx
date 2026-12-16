@@ -16,6 +16,7 @@ import { windowSwatch } from '../../game/front/windows';
 import { getScene } from '../../game/PhaserGame';
 import { installHallPack } from '../../game/hallPack';
 import { refreshHallPack } from '../../game/licensed';
+import { BIODOME_NAME, biodomeFacility } from '../../maps/biodome';
 import { HALL_NAME, obsidianHall } from '../../maps/obsidianHall';
 import { loadMap } from '../../store/maps';
 import { confirmAction } from '../components/ui';
@@ -545,17 +546,17 @@ export function LibrarySection() {
               <b>{pack}</b>
               <span className="muted small">{items.filter((i) => i.tags === pack).length} assets</span>
             </div>
-            {pack === HALL_NAME && <button className="btn primary" onClick={() => confirmAction({
-              title: 'Open the furnished hall?',
-              body: 'Save the current map first if you want to keep it. This opens the hall as an editable map.',
-              confirmLabel: 'Open furnished hall',
+            {(pack === HALL_NAME || pack === BIODOME_NAME) && <button className="btn primary" onClick={() => confirmAction({
+              title: pack === BIODOME_NAME ? 'Open the furnished biodome?' : 'Open the furnished hall?',
+              body: 'Save the current map first if you want to keep it. This opens the furnished layout as an editable map.',
+              confirmLabel: pack === BIODOME_NAME ? 'Open furnished biodome' : 'Open furnished hall',
               onConfirm: async () => {
-                if (await loadMap(obsidianHall(), HALL_NAME)) {
+                if (await loadMap(pack === BIODOME_NAME ? biodomeFacility() : obsidianHall(), pack)) {
                   closeLibrary();
                   requestAnimationFrame(showWholeFacility);
                 }
               },
-            })}>Open furnished hall</button>}
+            })}>{pack === BIODOME_NAME ? 'Open furnished biodome' : 'Open furnished hall'}</button>}
             <PieceGrid key={pack} items={items.filter((i) => i.tags === pack)} tile={tile} />
           </div>
         ) : (
