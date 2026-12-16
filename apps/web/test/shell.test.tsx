@@ -128,6 +128,16 @@ describe('director interface (browser mode)', () => {
     expect(errors).toEqual([]);
   });
 
+  it('keeps working when the map editor is switched off and back on (edit handle comes and goes)', async () => {
+    const before = errors.length;
+    act(() => useEditor.getState().setUnlocked(false));
+    expect(el.querySelector('.edit-dock-tab')).toBeNull();
+    act(() => useEditor.getState().setUnlocked(true));
+    expect(el.querySelector('.edit-dock-tab')).not.toBeNull();
+    expect(el.querySelector('.rail')).not.toBeNull();
+    expect(errors.slice(before).filter((e) => String(e).includes('hooks') || String(e).includes('Hooks'))).toEqual([]);
+  });
+
   it('opens a character inspector and switches tabs', async () => {
     const c = useStore.getState().world!.characters.find((x) => x.firstName === 'Walter')!;
     act(() => useStore.getState().select({ kind: 'character', id: c.id }));

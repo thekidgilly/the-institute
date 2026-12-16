@@ -2,6 +2,14 @@
 
 Newest entries at the top.
 
+## 2026-12-15 — Fix: the app went black when the edit handle came back
+
+- The edit toolbar read two settings (floor drag mode, ring width) after its "hidden" early
+  return. With the map editor switched off (☰ → Map editor), the handle is hidden; picking
+  something in the Library switches editing back on, the toolbar appeared with more hooks than
+  before, and React took the whole app down (black screen). The hooks now come first; a shell
+  test switches the editor off and on.
+
 ## 2026-12-15 — Proctor fills a room: different sprites, full profiles, mission prompts; tested live with Kimi
 
 - A new chat opens with a plain hello ("What do you need set up today?"), no ready-made requests.

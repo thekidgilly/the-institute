@@ -159,6 +159,10 @@ export function EditDock() {
     if (selectedId || roomEdit || doorId || windowId) setOpenState(true);
   }, [selectedId, roomEdit, doorId, windowId]);
   const selected = useStore((s) => (selectedId ? s.world?.facility.objects.find((o) => o.id === selectedId) ?? null : null));
+  // Every hook above this line: the dock comes and goes (editing locked, a screen over the map),
+  // and a hook after the early return crashed the whole app when it came back.
+  const finishMode = useEditor((s) => s.finishMode);
+  const ringWidth = useEditor((s) => s.ringWidth);
   if (!unlocked || !active) return null;
 
   const setOpen = (v: boolean) => {
@@ -171,8 +175,6 @@ export function EditDock() {
   };
   const ed = () => useEditor.getState();
   const toggleEraser = () => ed().setTool(tool === 'erase' ? 'select' : 'erase');
-  const finishMode = useEditor((s) => s.finishMode);
-  const ringWidth = useEditor((s) => s.ringWidth);
   const done = () => {
     ed().cancel();
     ed().select(null);
