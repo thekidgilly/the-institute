@@ -2,6 +2,19 @@
 
 Newest entries at the top.
 
+## 2026-12-15 — Characters in the edit toolbar; the lock moved there; Night switch gone
+
+- The edit toolbar's handle on the right edge is always there, locked or not. Its first button is
+  the map editor lock (Locked / Editing); the ☰ menu's Map editor and Night switches are gone.
+  Locked, the strip has the lock, a tapped character's tools and Undo; editing adds the map tools.
+- Tapping a character (locked or not) puts their picture at the top of the strip, like a piece:
+  tap it to edit them, Follow (camera) and **Remove** (one tap; Undo brings them back). Their info
+  card opens at the bottom as before, and the strip now stops above any bottom sheet so the
+  sheet's close button isn't covered.
+- Checked in the browser: tap a character locked and unlocked, change how often their model
+  decides, speech and autonomy on the card, rename them in the editor (their Library sprite kept),
+  remove and undo, lock and unlock from the strip.
+
 ## 2026-12-15 — My experiments (cards) and the experiment report document
 
 - Proctor has two tabs: Chat and **My experiments** (`app/sections/ExperimentBoard.tsx`). Every

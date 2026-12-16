@@ -1168,3 +1168,8 @@ html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%
   .rdoc-bar { display: none; }
   .rdoc-backdrop { position: static; background: #0e0f12; }
 }
+/* The lock: first button of the edit toolbar (shown locked or not). */
+.edit-dock-btn.lock { color: var(--amber-2); }
+.edit-dock-btn.lock span { color: var(--amber); }
+.edit-dock-btn.lock.on { color: #62a8ff; }
+.edit-dock-btn.lock.on span { color: #62a8ff; }

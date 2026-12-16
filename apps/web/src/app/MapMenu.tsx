@@ -1,13 +1,12 @@
 /**
  * The menu in the top bar: a plain list of tools. New map, Load map, Save map and Meeting room open
- * in place; Night and Map editor are switches.
+ * in place. (The map editor lock is the first button of the edit toolbar on the right edge.)
  */
 import { useEffect, useRef, useState } from 'react';
 import { focusMap, getScene } from '../game/PhaserGame';
 import { startSharing, stopSharing } from '../share/host';
 import { useShare } from '../share/store';
 import { roomLink } from '../share/wire';
-import { useEditor } from '../store/editor';
 import { loadMap, newBlankMap, useMaps } from '../store/maps';
 import { useStore } from '../store/store';
 import { confirmAction } from './components/ui';
@@ -51,10 +50,6 @@ export function MapMenu() {
   const close = () => setOpen(false);
   const [panel, setPanel] = useState<Panel>('');
   const toggle = (p: Panel) => setPanel((x) => (x === p ? '' : p));
-  const unlocked = useEditor((s) => s.unlocked);
-  const setUnlocked = useEditor((s) => s.setUnlocked);
-  const night = useStore((s) => s.world?.facility.ambient === 'night');
-  const run = useStore((s) => s.run);
   const hosting = useShare((s) => s.role === 'host');
 
   return (
@@ -88,9 +83,6 @@ export function MapMenu() {
           {panel === 'save' && <SaveMap onDone={() => setPanel('')} />}
           <MenuRow icon="⇪" label="Meeting room" note={hosting ? 'Live' : undefined} open={panel === 'share'} onClick={() => toggle('share')} />
           {panel === 'share' && <ShareSection />}
-          <div className="menu-line" />
-          <Switch label="Night" on={night} onChange={(v) => void run({ type: 'editFacility', edit: { op: 'setAmbient', ambient: v ? 'night' : 'day' } })} />
-          <Switch label="Map editor" on={unlocked} onChange={setUnlocked} />
         </div>
       )}
     </div>
@@ -112,16 +104,6 @@ function MenuRow({ icon, label, note, open, onClick }: { icon: string; label: st
   );
 }
 
-function Switch({ label, on, onChange }: { label: string; on: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <button className="menu-row menu-switch" role="switch" aria-checked={on} onClick={() => onChange(!on)}>
-      <span className="grow">{label}</span>
-      <span className={`switch ${on ? 'on' : ''}`} aria-hidden>
-        <span />
-      </span>
-    </button>
-  );
-}
 
 /** Share this map as a meeting room: a link guests open on the web to join and chat. */
 function ShareSection() {

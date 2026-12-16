@@ -26,6 +26,10 @@ import { useEditor } from '../store/editor';
 import { useStore } from '../store/store';
 import { getScene } from '../game/PhaserGame';
 import { thumbOf, wallPic, WALL_ICONS } from './sections/LibrarySection';
+import { characterThumb } from './sections/ExperimentBoard';
+import { displayName } from '@institute/shared';
+import { focusMap } from '../game/PhaserGame';
+import { openEditor } from './sections/CharactersSection';
 
 const swatches = new Map<string, string>();
 const swatch = (id: string) => {
@@ -35,8 +39,9 @@ const swatch = (id: string) => {
 };
 
 /** What is in hand: the piece, floor or wall tool being used (null when just tapping pieces). */
-function useCurrent(): { pic: ReactNode; name: string; piece?: boolean; room?: string; door?: string; window?: string } | null {
+function useCurrent(): { pic: ReactNode; name: string; piece?: boolean; room?: string; door?: string; window?: string; character?: string } | null {
   const tool = useEditor((s) => s.tool);
+  const person = useStore((s) => (s.selection?.kind === 'character' ? s.world?.characters.find((c) => c.id === s.selection!.id && c.status === 'active') ?? null : null));
   const item = useEditor((s) => s.item);
   const character = useEditor((s) => s.character);
   const finish = useEditor((s) => s.finish);
@@ -55,6 +60,8 @@ function useCurrent(): { pic: ReactNode; name: string; piece?: boolean; room?: s
   const doorName = (kind: string) => DOOR_STYLES.find((d) => d.id === kind)?.name ?? 'Door';
   const windowPic = (kind: string) => <img src={windowSwatch(kind)} alt="" style={{ imageRendering: 'pixelated', objectFit: 'cover' }} />;
   const windowName = (kind: string) => WINDOW_STYLES.find((w) => w.id === kind)?.name ?? 'Window';
+  // A tapped character (locked or not): their picture, with their tools.
+  if (tool === 'select' && person && !sel && !picked && !door && !win) return { pic: <img src={characterThumb(person)} alt="" />, name: displayName(person), character: person.id };
   if (tool === 'select' && door) return { pic: doorPic(door.kind), name: doorName(door.kind), door: door.id };
   if (tool === 'door' && doorKind) return { pic: doorPic(doorKind), name: doorName(doorKind) };
   if (tool === 'select' && win) return { pic: windowPic(win.kind), name: windowName(win.kind), window: win.id };
@@ -104,6 +111,9 @@ const DuplicateIcon = () => svg(<><rect x="8" y="8" width="12" height="12" rx="2
 const FlipIcon = () => svg(<><path d="M12 3v18" strokeDasharray="2 2.2" /><path d="M9 7L3.5 17H9z" /><path d="M15 7l5.5 10H15z" fill="currentColor" fillOpacity="0.25" /></>);
 const DeleteIcon = () => svg(<><path d="M4.5 7h15" /><path d="M9.5 7V4.8h5V7" /><path d="M6.5 7l1 12.2h9l1-12.2" /><path d="M10.3 10.5v5.5M13.7 10.5v5.5" /></>);
 const DragIcon = () => svg(<><path d="M4 18c3-1 4-4 6-6s5-3 10-4" /><rect x="3" y="15" width="4" height="4" rx="1" /><rect x="17" y="5" width="4" height="4" rx="1" /></>);
+const LockedIcon = () => svg(<><rect x="5" y="10.5" width="14" height="10" rx="2" /><path d="M8 10.5V7.5a4 4 0 018 0v3" /><path d="M12 14.5v2.5" /></>);
+const UnlockedIcon = () => svg(<><rect x="5" y="10.5" width="14" height="10" rx="2" /><path d="M8 10.5V7.5a4 4 0 017.6-1.7" /><path d="M12 14.5v2.5" /></>);
+const FollowIcon = () => svg(<><circle cx="12" cy="12" r="3.2" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3" /><circle cx="12" cy="12" r="7.5" /></>);
 const AroundIcon = () => svg(<><rect x="8" y="8" width="8" height="8" rx="1" /><rect x="3.5" y="3.5" width="17" height="17" rx="2" strokeDasharray="2.4 2" /></>);
 
 function FillIcon() {
@@ -155,15 +165,39 @@ export function EditDock() {
   const doorId = useEditor((s) => s.doorId);
   const windowId = useEditor((s) => s.windowId);
   // Tapping a piece, a room, a door or a window on the map brings the strip out, so its picture and tools are right there.
+  const personId = useStore((s) => (s.selection?.kind === 'character' ? s.selection.id : null));
+  const follow = useStore((s) => s.follow);
   useEffect(() => {
-    if (selectedId || roomEdit || doorId || windowId) setOpenState(true);
-  }, [selectedId, roomEdit, doorId, windowId]);
+    if (selectedId || roomEdit || doorId || windowId || personId) setOpenState(true);
+  }, [selectedId, roomEdit, doorId, windowId, personId]);
   const selected = useStore((s) => (selectedId ? s.world?.facility.objects.find((o) => o.id === selectedId) ?? null : null));
+  // A sheet rising from the bottom (a character's card, a section) on a phone: the strip stops
+  // above it, so neither covers the other (the sheet's close button stays in reach).
+  const dockRef = useRef<HTMLDivElement>(null);
+  const [lift, setLift] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => {
+      const dock = dockRef.current;
+      const stage = dock?.parentElement;
+      if (!dock || !stage) return;
+      const st = stage.getBoundingClientRect();
+      let top = Infinity;
+      for (const el of Array.from(stage.querySelectorAll<HTMLElement>('.panel'))) {
+        const r = el.getBoundingClientRect();
+        // Bottom sheets span the width; side panels on wide screens don't touch the strip.
+        if (r.width >= st.width - 4 && r.top > st.top + 60) top = Math.min(top, r.top);
+      }
+      const next = top === Infinity ? 0 : Math.max(0, Math.round(st.bottom - top + 6));
+      setLift((v) => (Math.abs(v - next) > 2 ? next : v));
+    }, 250);
+    return () => clearInterval(t);
+  }, []);
   // Every hook above this line: the dock comes and goes (editing locked, a screen over the map),
   // and a hook after the early return crashed the whole app when it came back.
   const finishMode = useEditor((s) => s.finishMode);
   const ringWidth = useEditor((s) => s.ringWidth);
-  if (!unlocked || !active) return null;
+  // Shown whether the map editor is locked or not: the lock itself is its first button.
+  if (!active) return null;
 
   const setOpen = (v: boolean) => {
     setOpenState(v);
@@ -176,12 +210,24 @@ export function EditDock() {
   const ed = () => useEditor.getState();
   const toggleEraser = () => ed().setTool(tool === 'erase' ? 'select' : 'erase');
   const done = () => {
+    useStore.getState().select(null);
     ed().cancel();
     ed().select(null);
     ed().editRoom(null);
     ed().selectDoor(null);
     ed().selectWindow(null);
     ed().pickChar(null);
+  };
+  const removePerson = (id: string) => {
+    const c = useStore.getState().world?.characters.find((x) => x.id === id);
+    void useStore
+      .getState()
+      .run({ type: 'archiveCharacter', id }, `${c ? displayName(c) : 'Character'} removed from the map · Undo brings them back`)
+      .then((r) => {
+        if (!r.ok) return;
+        useStore.getState().select(null);
+        ed().pickChar(null);
+      });
   };
   const toggleFill = () => {
     const on = !fill;
@@ -190,7 +236,7 @@ export function EditDock() {
   };
 
   return (
-    <div className={`edit-dock ${open ? 'open' : ''} ${gesture ? 'aside' : ''}`} role="toolbar" aria-label="Edit tools">
+    <div ref={dockRef} className={`edit-dock ${open ? 'open' : ''} ${gesture ? 'aside' : ''}`} role="toolbar" aria-label="Edit tools" style={lift ? { bottom: lift } : undefined}>
       <button
         className={`edit-dock-tab ${current ? '' : 'bare'}`}
         aria-label={open ? 'Tuck the edit tools away' : 'Show the edit tools'}
@@ -232,15 +278,33 @@ export function EditDock() {
       <div ref={toolsRef} className={`edit-dock-tools ${more.up ? 'more-up' : ''} ${more.down ? 'more-down' : ''}`} aria-hidden={!open} onScroll={measure}>
         {/* Put down what is in hand (stop drawing or placing, let go of the piece): a small x on
             the corner of its picture, or at the top when nothing is pictured. */}
-        {(tool !== 'select' || selected || roomEdit || current?.door || current?.window) && (
+        {(tool !== 'select' || selected || roomEdit || current?.door || current?.window || current?.character) && (
           <button className={`edit-dock-x ${current ? 'on-pic' : ''}`} title="Done: put it down" aria-label="Done: put it down" tabIndex={open ? 0 : -1} onClick={done}>
             <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden>
               <path d="M3 3l6 6M9 3L3 9" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
             </svg>
           </button>
         )}
+        <button
+          className={`edit-dock-btn lock ${unlocked ? 'on' : ''}`}
+          title={unlocked ? 'Map editor on: tap to lock the map' : 'Map locked: tap to edit the map'}
+          aria-pressed={unlocked}
+          tabIndex={open ? 0 : -1}
+          onClick={() => ed().setUnlocked(!unlocked)}
+        >
+          {unlocked ? <UnlockedIcon /> : <LockedIcon />}
+          <span>{unlocked ? 'Editing' : 'Locked'}</span>
+        </button>
+        <div className="edit-dock-sep" />
         {current &&
-          (current.room ? (
+          (current.character ? (
+            // A tapped character: their picture opens their full settings.
+            <button className="edit-dock-cur tap" title={`${current.name}: edit`} tabIndex={open ? 0 : -1} onClick={() => openEditor(current.character!)}>
+              <span className="pic">{current.pic}</span>
+              <span className="nm">{current.name}</span>
+              <span className="more">Edit</span>
+            </button>
+          ) : current.room ? (
             // A picked room: its picture opens the room's own sheet (name, lights, people).
             <button className="edit-dock-cur tap" title={`${current.name}: settings`} tabIndex={open ? 0 : -1} onClick={() => useStore.getState().select({ kind: 'room', id: current.room! })}>
               <span className="pic">{current.pic}</span>
@@ -274,6 +338,31 @@ export function EditDock() {
               <span className="nm">{current.name}</span>
             </div>
           ))}
+        {current?.character && (
+          <>
+            <button
+              className={`edit-dock-btn ${follow ? 'on' : ''}`}
+              title="Follow with the camera"
+              tabIndex={open ? 0 : -1}
+              onClick={() => {
+                const st = useStore.getState();
+                st.setFollow(!st.follow);
+                const c = st.world?.characters.find((x) => x.id === current.character);
+                if (!st.follow && c) focusMap(c.position.x, c.position.y, 3);
+              }}
+            >
+              <FollowIcon />
+              <span>Follow</span>
+            </button>
+            <button className="edit-dock-btn danger" title="Remove from the map (Undo brings them back)" tabIndex={open ? 0 : -1} onClick={() => removePerson(current.character!)}>
+              <DeleteIcon />
+              <span>Remove</span>
+            </button>
+            <div className="edit-dock-sep" />
+          </>
+        )}
+        {unlocked && (
+          <>
         {/* Laying a floor: drag it tile by tile, or lay a hallway round a room (1 to 3 wide). */}
         {finish && (
           <>
@@ -384,7 +473,9 @@ export function EditDock() {
             </button>
           </>
         )}
-        <div className="edit-dock-sep" />
+          <div className="edit-dock-sep" />
+          </>
+        )}
         <button className="edit-dock-btn" title="Undo" tabIndex={open ? 0 : -1} onClick={() => void useStore.getState().run({ type: 'undo' }, 'Undone')}>
           <UndoIcon />
           <span>Undo</span>

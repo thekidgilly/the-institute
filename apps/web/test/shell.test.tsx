@@ -131,12 +131,24 @@ describe('director interface (browser mode)', () => {
     expect(errors).toEqual([]);
   });
 
-  it('keeps working when the map editor is switched off and back on (edit handle comes and goes)', async () => {
+  it('keeps the edit handle (with its lock) whether the map editor is locked or not', async () => {
     const before = errors.length;
     act(() => useEditor.getState().setUnlocked(false));
-    expect(el.querySelector('.edit-dock-tab')).toBeNull();
-    act(() => useEditor.getState().setUnlocked(true));
     expect(el.querySelector('.edit-dock-tab')).not.toBeNull();
+    expect(el.querySelector('.edit-dock-btn.lock')?.textContent).toContain('Locked');
+    expect(el.querySelector('.edit-dock-btn[title="Eraser"]')).toBeNull();
+    act(() => (el.querySelector('.edit-dock-btn.lock') as HTMLElement).click());
+    expect(useEditor.getState().unlocked).toBe(true);
+    expect(el.querySelector('.edit-dock-btn.lock')?.textContent).toContain('Editing');
+    expect(el.querySelector('.edit-dock-btn[title="Eraser"]')).not.toBeNull();
+    // A tapped character shows in the strip, with Remove.
+    const c = useStore.getState().world!.characters.find((x) => x.status === 'active' && x.kind !== 'director')!;
+    act(() => useStore.getState().select({ kind: 'character', id: c.id }));
+    expect(el.querySelector('.edit-dock-cur .nm')?.textContent).toContain(c.firstName);
+    expect(byText('.edit-dock-btn', 'Remove')).toBeDefined();
+    act(() => useStore.getState().select(null));
+    // The menu no longer has the Night or Map editor switches.
+    expect(el.querySelector('.menu-switch')).toBeNull();
     expect(el.querySelector('.rail')).not.toBeNull();
     expect(errors.slice(before).filter((e) => String(e).includes('hooks') || String(e).includes('Hooks'))).toEqual([]);
   });
