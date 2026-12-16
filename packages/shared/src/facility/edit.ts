@@ -187,7 +187,12 @@ function tileAt(floor: FacilityFloor, x: number, y: number): number {
 }
 
 /** Default interaction spots: in front of the piece (below it on the map), facing it. */
-export function defaultSpots(o: { type: FacilityObjectType; x: number; y: number; w: number; h: number }): InteractionSpot[] {
+export function defaultSpots(o: { type: FacilityObjectType; x: number; y: number; w: number; h: number; sprite?: string }): InteractionSpot[] {
+  // North-facing operators sit in a separately editable chair, one tile south of the desk.
+  if (o.sprite === 'ak_ops_desk' || o.sprite === 'ak_ops_dual_desk' || o.sprite === 'ak_ops_triple_desk')
+    return [{ tile: { x: o.x + Math.floor(o.w / 2), y: o.y + o.h + 1 }, facing: 'up', activities: ['work'] }];
+  if (o.sprite === 'ak_ops_console')
+    return [0, 2, 4].filter(dx => dx < o.w).map(dx => ({ tile: { x: o.x + dx, y: o.y + o.h + 1 }, facing: 'up', activities: ['work'] }));
   const acts = USE[o.type];
   if (!acts) return [];
   if (o.type === 'ritual-circle') {
