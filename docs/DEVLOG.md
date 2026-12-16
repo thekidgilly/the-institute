@@ -2,6 +2,45 @@
 
 Newest entries at the top.
 
+## 2026-12-16 — Name plates crisp and a little larger
+
+Mike's screenshot: the name tags over people were badly blurred.
+
+- **Cause.** The map's canvas is drawn at page size (393×736 on his phone, whose screen has
+  2.75 pixels for each of those) and shown with pixelated scaling so the art stays sharp. Text
+  drawn into that canvas was blown up the same way: blocky and soft at once.
+- **Fix.** The plates are now ordinary page elements in a layer over the map
+  (`front/nameLayer.ts`, styles `.name-layer`/`.np` in theme.css), so the phone draws their text
+  at full screen resolution. After each frame the scene places every plate under its person's
+  feet (`placeNamePlates`, on the game's post-render event); they keep the old size rules
+  (shrink a little zooming in, hidden when far out), stack when people stand close, ignore
+  touches and sit under the sheets.
+- **Larger.** Plate 17px tall (was about 15), name 12.5px (was about 11.25), role line 9.5px.
+- The layer is made before anyone is drawn in `create()`, so people already on the map when the
+  app opens get plates too (scene.test.ts checks one plate per person).
+
+## 2026-12-16 — The map locking up after a person's card is put away
+
+Mike's recording: tap a person, drag their card down to put it away, tap the black map to let go
+of them; after that every touch zoomed the map wildly and taps picked the room and facades.
+
+- **Cause.** The game also tracks touches that start on the page around it (a card, a button).
+  The card closed in its pointer-up, so it was gone from the page before the touch's end event,
+  which then never reached the game: it kept that finger down for good, and every later
+  one-finger touch was taken for a pinch with it. Reproduced with real touch events (each with
+  its own id, as on a phone): a one-finger pan zoomed 0.62 → 0.37.
+- **Fixes.** The card closes (or shrinks) only once the touch has ended (`Panel` in
+  `components/ui.tsx`). The map counts only fingers that went down on the map for pinches and
+  taps (`FacilityScene.fingers`), and each time a touch starts or ends it lets go of any touch
+  the screen no longer has (`watchLostTouches`, ended far off the map so it taps nothing). A touch
+  the phone takes back (touch cancel: a system swipe) is no longer a tap and drops an edit under
+  way. The glow on a person picked in the editor now goes when their card is put away.
+- Checked with `fv/audit/gestures.mjs`: the recording's sequence, the card dragged by its title,
+  expanded, shrunk and closed, closed with ✕, switched to another person, the Library sheet
+  dragged away, a touch lost on purpose (an element removed under the finger), a two-finger pinch
+  then one finger, and the edit tools' tab: no finger left down, no pinch stuck, no zoom from one
+  finger, no glow left behind. The old code fails the first steps.
+
 ## 2026-12-16 — People half as big again, true colours, and the hall's pieces cut out
 
 - **No blue tint.** People waiting for a run (frozen) were drawn with a blue tint, which with the

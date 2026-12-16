@@ -94,6 +94,10 @@ describe('facility scene', () => {
       const src = scene.textures.get(v.sprite.texture.key).source[0];
       expect([src.width, src.height].every((n) => (n & (n - 1)) === 0)).toBe(true);
     }
+    // Name plates are page text over the map (sharp on any screen), one per person, untouchable.
+    const plates = parent.querySelectorAll('.name-layer .np');
+    expect(plates.length).toBe(views.length);
+    expect([...plates].some((e) => (e.textContent ?? '').length > 0)).toBe(true);
     // Selecting a character and following works.
     const c = useStore.getState().world!.characters[1];
     useStore.getState().select({ kind: 'character', id: c.id }, true);

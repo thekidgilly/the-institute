@@ -38,6 +38,7 @@ import { paintDoor } from './front/doors';
 import { paintWindow } from './front/windows';
 import { outlineSheet } from './front/paint';
 import { Occluders } from './front/occlusion';
+import { NameLayer, PLATE_H } from './front/nameLayer';
 
 interface CharView {
   tether?: Phaser.GameObjects.Graphics;
@@ -48,9 +49,6 @@ interface CharView {
   shadow: Phaser.GameObjects.Ellipse;
   /** Name plate under the feet: a dark rounded plate, a role dot, the name and (subjects) their number. */
   name: Phaser.GameObjects.Container;
-  nameBg: Phaser.GameObjects.Graphics;
-  nameText: Phaser.GameObjects.Text;
-  nameSub: Phaser.GameObjects.Text;
   nameKey: string;
   /** Plate width in world pixels before scaling. */
   nameW: number;
@@ -114,7 +112,6 @@ const DEPTH = {
 } as const;
 
 const FONT_UI = '"IBM Plex Mono", monospace';
-const FONT_TAG = '"Barlow Condensed", "Arial Narrow", sans-serif';
 const FONT_LABEL = '"Barlow Condensed", sans-serif';
 const FRAME_MS = 100;
 /**
@@ -327,12 +324,19 @@ export class FacilityScene extends Phaser.Scene {
         d?.light.setVisible(!h);
       },
     });
+    // (Before anyone is drawn: each person's plate is made with them.)
+    this.nameLayer = new NameLayer(this.game.canvas);
     const st = useStore.getState();
     if (st.world) this.syncWorld(st.world);
     this.unsub.push(
       useStore.subscribe((s, prev) => {
         if (s.world && s.world !== prev.world) this.syncWorld(s.world);
         if (s.selection !== prev.selection || s.highlight !== prev.highlight) this.updateSelectionVisuals();
+        // Their card put away (or someone else chosen): the editor lets go of them too, so their
+        // glow goes with the card.
+        const was = prev.selection?.kind === 'character' ? prev.selection.id : null;
+        const now = s.selection?.kind === 'character' ? s.selection.id : null;
+        if (was && was !== now && useEditor.getState().charId === was) useEditor.getState().pickChar(null);
       }),
     );
     this.unsub.push(frameBus.subscribe((f) => this.onFrame(f)));
@@ -343,9 +347,13 @@ export class FacilityScene extends Phaser.Scene {
     );
     if (frameBus.latest) this.onFrame(frameBus.latest);
     this.scale.on('resize', () => this.fitCamera(false));
+    this.game.events.on(Phaser.Core.Events.POST_RENDER, this.placeNamePlates, this);
     const stop = () => {
       this.unsub.forEach((u) => u());
       this.unsub = [];
+      this.game.events.off(Phaser.Core.Events.POST_RENDER, this.placeNamePlates, this);
+      this.nameLayer?.destroy();
+      this.nameLayer = undefined;
     };
     // A destroyed game fires 'destroy' rather than 'shutdown'; stop listening either way.
     this.events.once('shutdown', stop);
@@ -416,6 +424,8 @@ export class FacilityScene extends Phaser.Scene {
   private objViews = new Map<string, { sig: string; imgs: (Phaser.GameObjects.Image | Phaser.GameObjects.Sprite)[]; seat?: SeatArt }>();
   /** Where furniture art stands in front of people (for the silhouettes of anyone behind it). */
   private occluders = new Occluders();
+  /** People's name plates, as page text over the map. */
+  private nameLayer?: NameLayer;
   /** How big people are drawn (1: their sheets at half size, 20 × 38 world px). */
   private charScale = CHAR_SCALE;
   /** Seats drawn taller than their tile (a hall's rows): whoever sits in one is drawn in its art. */
@@ -1140,7 +1150,8 @@ export class FacilityScene extends Phaser.Scene {
     const sprite = this.add.sprite(p.x, p.y, textureKey, 'f0').setOrigin(0.5, FOOT_Y / SPRITE_H).setScale(SPRITE_SCALE * k);
     sprite.setInteractive({ useHandCursor: true, pixelPerfect: false });
     sprite.on('pointerup', (ptr: Phaser.Input.Pointer) => {
-      if (this.drag.moved || ptr.rightButtonReleased()) return;
+      // (A touch the phone took back, for its own gesture, is not a tap.)
+      if (this.drag.moved || ptr.rightButtonReleased() || ptr.wasCanceled) return;
       // Just dragged to another spot in the map editor: that was a move, not a tap.
       if (this.mapEditor?.swallowCharTap(cf.id)) return;
       // Editing: tapping someone picks them too (glowing, ready to drag to another spot).
@@ -1152,10 +1163,8 @@ export class FacilityScene extends Phaser.Scene {
     });
     const ring = this.add.ellipse(sprite.x, sprite.y, 18, 8).setStrokeStyle(1, 0xd8b45a, 1).setVisible(false).setScale(k);
     const shadow = this.add.ellipse(sprite.x, sprite.y, 12, 4.5, 0x120c1c, 0.32).setScale(k);
-    const nameBg = this.add.graphics();
-    const nameText = this.add.text(0, 0, '', { fontFamily: FONT_TAG, fontSize: '7.5px', fontStyle: '700', color: '#f3ecd6' }).setOrigin(0, 0.5).setResolution(8).setLetterSpacing(0.4);
-    const nameSub = this.add.text(0, 0, '', { fontFamily: FONT_UI, fontSize: '5.5px', fontStyle: '600', color: '#d6b25e' }).setOrigin(0, 0.5).setResolution(8);
-    const name = this.add.container(sprite.x, sprite.y + 3, [nameBg, nameText, nameSub]);
+    // Where their name plate goes (the plate itself is page text over the map: see NameLayer).
+    const name = this.add.container(sprite.x, sprite.y + 3);
     const status = this.add.text(sprite.x, sprite.y - 42 * k, '', { fontFamily: FONT_UI, fontSize: '7px', color: '#9fd0ff' }).setOrigin(0.5, 1).setResolution(5);
     const bubbleBg = this.add.graphics();
     const bubbleText = this.add.text(0, 0, '', { fontFamily: 'Inter, sans-serif', fontSize: '7px', color: '#151510', wordWrap: { width: 110 } }).setResolution(5);
@@ -1165,7 +1174,7 @@ export class FacilityScene extends Phaser.Scene {
     const thoughtText = this.add.text(0, 0, '', { fontFamily: 'Inter, sans-serif', fontSize: '7px', fontStyle: 'italic', color: '#2a2440', wordWrap: { width: 104 } }).setResolution(5);
     const thought = this.add.container(0, 0, [thoughtBg, thoughtText]).setVisible(false).setDepth(DEPTH.BUBBLES - 1);
     const tile = { x: cf.x + 0.5, y: cf.y + 0.5 };
-    const v: CharView = { id: cf.id, sprite, ring, shadow, name, nameBg, nameText, nameSub, nameKey: '', nameW: 0, status, bubble, bubbleBg, bubbleText, bubbleTag, bubbleKey: '', thought, thoughtText, thoughtBg, thoughtKey: '', textureKey, from: { ...tile }, to: { ...tile }, tile, frame: cf };
+    const v: CharView = { id: cf.id, sprite, ring, shadow, name, nameKey: '', nameW: 0, status, bubble, bubbleBg, bubbleText, bubbleTag, bubbleKey: '', thought, thoughtText, thoughtBg, thoughtKey: '', textureKey, from: { ...tile }, to: { ...tile }, tile, frame: cf };
     this.chars.set(cf.id, v);
     this.updateCharDecor(v);
     this.updateSelectionVisuals();
@@ -1311,6 +1320,7 @@ export class FacilityScene extends Phaser.Scene {
     v.ring.destroy();
     v.shadow.destroy();
     v.name.destroy();
+    this.nameLayer?.remove(v.id);
     v.status.destroy();
     v.bubble.destroy();
     v.thought.destroy();
@@ -1320,7 +1330,8 @@ export class FacilityScene extends Phaser.Scene {
   /** People standing close together: their name plates stack instead of covering each other. */
   private spreadNamePlates(zoom: number): void {
     const k = Phaser.Math.Clamp(1.5 / zoom, 0.45, 2);
-    const H = 11 * k;
+    // (A plate's height on screen and a gap, in the plates' world units: 1.5 screen px each.)
+    const H = ((PLATE_H + 2) / 1.5) * k;
     const shown = [...this.chars.values()].filter((v) => v.name.visible && v.nameW > 0).sort((a, b) => a.name.y - b.name.y || a.name.x - b.name.x);
     const placed: { x0: number; x1: number; y: number }[] = [];
     for (const v of shown) {
@@ -1336,35 +1347,33 @@ export class FacilityScene extends Phaser.Scene {
     }
   }
 
-  /** The name plate: redrawn only when the name or role changes. */
+  /** The name plate: set only when the name or role changes. */
   private drawNamePlate(v: CharView, c: ReturnType<typeof castMember>): void {
     const main = c ? (c.kind === 'subject' ? c.firstName : `${c.title ? c.title + ' ' : ''}${c.lastName}`) : '';
     const sub = c?.kind === 'subject' ? (c.subjectNumber ?? '') : '';
     const role = c?.kind ?? 'subject';
     const key = `${main}|${sub}|${role}`;
-    if (key === v.nameKey) return;
+    if (key === v.nameKey || !this.nameLayer) return;
     v.nameKey = key;
-    v.nameText.setText(main.toUpperCase());
-    v.nameSub.setText(sub);
-    const g = v.nameBg;
-    g.clear();
-    if (!main) return;
-    // Role colours: subjects amber, staff green, the Head Doctor gold.
-    const tone = role === 'director' ? 0xe8c25a : role === 'staff' ? 0x8fbf6a : 0xd89a4a;
-    const padL = 9;
-    const gap = sub ? 3.5 : 0;
-    const w = Math.ceil(padL + v.nameText.width + gap + v.nameSub.width + 5);
-    const h = 10;
-    v.nameW = w;
-    const x0 = -w / 2;
-    g.fillStyle(0x000000, 0.35).fillRoundedRect(x0 + 0.6, 0.9, w, h, 3);
-    g.fillStyle(0x0d1014, 0.9).fillRoundedRect(x0, 0, w, h, 3);
-    g.fillStyle(0xffffff, 0.06).fillRoundedRect(x0 + 1, 0.6, w - 2, h / 2 - 0.6, { tl: 2.4, tr: 2.4, bl: 0, br: 0 });
-    g.lineStyle(0.6, tone, 0.75).strokeRoundedRect(x0 + 0.3, 0.3, w - 0.6, h - 0.6, 2.8);
-    g.fillStyle(tone, 1).fillCircle(x0 + 5, h / 2, 1.7);
-    g.fillStyle(0xffffff, 0.35).fillCircle(x0 + 4.5, h / 2 - 0.5, 0.6);
-    v.nameText.setPosition(x0 + padL, h / 2 + 0.2);
-    v.nameSub.setPosition(x0 + padL + v.nameText.width + gap, h / 2 + 0.3);
+    // Its width in the plates' world units (1.5 screen px each), for spreading them out.
+    v.nameW = (this.nameLayer?.set(v.id, main, sub, role === 'director' || role === 'staff' ? role : 'subject') ?? 0) / 1.5;
+  }
+
+  /** After each frame is drawn: the name plates over the map, where the camera now shows them. */
+  private placeNamePlates(): void {
+    const layer = this.nameLayer;
+    if (!layer) return;
+    const cam = this.cameras.main;
+    const zoom = cam.zoom;
+    // Screen size: the same as before the plates moved to the page (constant over most zooms).
+    const s = (Phaser.Math.Clamp(1.5 / zoom, 0.45, 2) * zoom) / 1.5;
+    const live = this.sys.isActive() && this.sys.isVisible();
+    layer.begin();
+    for (const v of this.chars.values()) {
+      const x = cam.x + (v.name.x - cam.worldView.x) * zoom;
+      const y = cam.y + (v.name.y - cam.worldView.y) * zoom;
+      layer.place(v.id, x, y, s, live && v.name.visible && v.name.active);
+    }
   }
 
   private updateCharDecor(v: CharView): void {
@@ -1949,6 +1958,44 @@ export class FacilityScene extends Phaser.Scene {
     if (this.loupeLabel && this.loupeLabel.textContent !== at.label) this.loupeLabel.textContent = at.label;
   }
 
+  /**
+   * Fingers on the map: touches that went down on the map itself. A finger on a card, a button or
+   * the edit tools is tracked by the input system too, but it is not part of a pinch.
+   */
+  private fingers(): Phaser.Input.Pointer[] {
+    const canvas = this.game.canvas;
+    return this.input.manager.pointers.filter((q, i) => i > 0 && q.isDown && q.downElement === canvas);
+  }
+
+  /**
+   * A touch whose end never arrives (the card or button under the finger was taken away before
+   * the finger lifted) would stay down for good, and every later touch would pinch with it. Each
+   * time a touch starts or ends, let go of any the screen no longer has.
+   */
+  private watchLostTouches(): void {
+    const sweep = (e: TouchEvent) => {
+      const live = new Set<number>();
+      for (const t of Array.from(e.touches)) live.add(t.identifier);
+      // (The touch ending now is let go of by the input system itself.)
+      if (e.type !== 'touchstart') for (const t of Array.from(e.changedTouches)) live.add(t.identifier);
+      const manager = this.input?.manager;
+      if (!manager) return;
+      const lost = manager.pointers.filter((q, i) => i > 0 && (q.active || q.isDown) && !live.has(q.identifier));
+      if (!lost.length) return;
+      // Ended far off the map, so it lands on nothing (no tap on a person or a tile).
+      const off = { pageX: -1e5, pageY: -1e5, clientX: -1e5, clientY: -1e5, target: document.body };
+      (manager as unknown as { onTouchCancel(e: TouchEvent): void }).onTouchCancel({ changedTouches: lost.map((q) => ({ ...off, identifier: q.identifier })), timeStamp: e.timeStamp, target: document.body } as unknown as TouchEvent);
+      this.pinch = null;
+    };
+    const opts = { capture: true, passive: true } as const;
+    for (const type of ['touchstart', 'touchend', 'touchcancel'] as const) window.addEventListener(type, sweep, opts);
+    const stop = () => {
+      for (const type of ['touchstart', 'touchend', 'touchcancel'] as const) window.removeEventListener(type, sweep, opts);
+    };
+    this.events.once('shutdown', stop);
+    this.events.once('destroy', stop);
+  }
+
   private setupInput(): void {
     const cam = () => this.cameras.main;
     this.input.mouse?.disableContextMenu();
@@ -1957,9 +2004,10 @@ export class FacilityScene extends Phaser.Scene {
       // Captures off: these keys must still reach text fields in the panels.
       this.keys = kb.addKeys('W,A,S,D,Z,X,UP,DOWN,LEFT,RIGHT', false) as Record<string, Phaser.Input.Keyboard.Key>;
     }
+    this.watchLostTouches();
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
       // A second finger means a pinch, never a tap.
-      const multi = !!(this.input.pointer1?.isDown && this.input.pointer2?.isDown);
+      const multi = this.fingers().length >= 2;
       this.drag = { down: true, moved: multi, x: p.x, y: p.y, sx: cam().scrollX, sy: cam().scrollY };
       if (multi && this.editing) {
         // The first finger had started an edit (laying floor, a wall, drawing a room): it was a pinch.
@@ -1972,9 +2020,8 @@ export class FacilityScene extends Phaser.Scene {
       }
     });
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
-      const p1 = this.input.pointer1;
-      const p2 = this.input.pointer2;
-      if (p1?.isDown && p2?.isDown) {
+      const [p1, p2] = this.fingers();
+      if (p1 && p2) {
         const d = Math.hypot(p1.x - p2.x, p1.y - p2.y);
         const mx = (p1.x + p2.x) / 2;
         const my = (p1.y + p2.y) / 2;
@@ -2039,9 +2086,17 @@ export class FacilityScene extends Phaser.Scene {
     this.input.on('gameout', () => this.hoverTile?.setVisible(false));
     this.input.on('pointerdown', () => this.hoverTile?.setVisible(false));
     this.input.on('pointerup', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
-      if (this.pinch && !(this.input.pointer1?.isDown && this.input.pointer2?.isDown)) this.pinch = null;
+      if (this.pinch && this.fingers().length < 2) this.pinch = null;
       const wasDrag = this.drag.moved;
       this.drag.down = false;
+      if (p.wasCanceled) {
+        // The phone took the touch back (a system swipe, a call): nothing was tapped, and an edit
+        // under way is dropped rather than finished where the finger happened to be.
+        if (this.editing) this.mapEditor.cancelGesture();
+        this.editing = false;
+        this.time.delayedCall(0, () => (this.drag.moved = false));
+        return;
+      }
       if (this.editing) {
         // Finish dragging a piece or painting walls.
         this.editing = false;

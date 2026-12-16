@@ -47,10 +47,11 @@ export function Panel({ title, code, onClose, children, side = 'left', compact =
           setDrag(null);
           dragged.current = moved;
           if (!moved) return;
-          if (dy > 70) {
-            if (full) setFull(false);
-            else onClose();
-          } else if (dy < -50) setFull(true);
+          // Closing waits until the finger's touch has ended: a sheet taken away under the finger
+          // swallows the end of the touch, and the map went on thinking a finger was down (so
+          // every later touch pinched and zoomed it).
+          if (dy > 70) setTimeout(() => (full ? setFull(false) : onClose()), 0);
+          else if (dy < -50) setFull(true);
         },
         onPointerCancel: () => setDrag(null),
       }
