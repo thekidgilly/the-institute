@@ -1,4 +1,4 @@
-import { BIODOME_TILES_W, biodomeFloor, collectionAnimation, sprite as atlasSprite } from './licensed';
+import { BIODOME_TILES_W, BIODOME_WATER, biodomeFloor, collectionAnimation, sprite as atlasSprite } from './licensed';
 /**
  * The renderer. Draws the facility, its doors, furniture, lights and characters from the world
  * view and render frames, in front-facing pixel art (see front/): the floor seen from above, walls
@@ -40,6 +40,7 @@ import { outlineSheet } from './front/paint';
 import { Occluders } from './front/occlusion';
 import { NameLayer, PLATE_H } from './front/nameLayer';
 import { SignLayer } from './front/signLayer';
+import { fallShimmer, pondShimmer, type ShimmerStrip } from './front/waterShimmer';
 
 interface CharView {
   tether?: Phaser.GameObjects.Graphics;
@@ -833,6 +834,63 @@ export class FacilityScene extends Phaser.Scene {
     for (const k of [...this.painted.keys()]) if (!seen.has(k)) drop(k);
   }
 
+  private water: Phaser.GameObjects.Sprite[] = [];
+  private waterStrips = new Map<string, ShimmerStrip>();
+
+  /**
+   * The biodome's water moving: glints on its ponds and streaks down the waterfall, made from the
+   * painting (waterShimmer.ts) and laid over it with an additive blend. Only where the tiles still
+   * show the painting's water.
+   */
+  private movingWater(facility: Facility, floor: FacilityFloor): void {
+    for (const s of this.water) s.destroy();
+    this.water = [];
+    const art = biodomeFloor();
+    const fin = floor.finish;
+    if (!art || !fin) return;
+    // Where the painting's tile 0 lies on this map (any tile showing square n tells).
+    let ox = 0;
+    let oy = 0;
+    let found = false;
+    for (let i = 0; i < fin.length && !found; i++) {
+      const f = fin[i];
+      if (!f || !f.startsWith('bd-floor-')) continue;
+      const n = Number(f.slice(9));
+      ox = (i % floor.width) - (n % BIODOME_TILES_W);
+      oy = Math.floor(i / floor.width) - Math.floor(n / BIODOME_TILES_W);
+      found = true;
+    }
+    if (!found) return;
+    const shows = (px: number, py: number) => fin[(py + oy) * floor.width + px + ox] === `bd-floor-${py * BIODOME_TILES_W + px}`;
+    const play = (key: string, strip: ShimmerStrip, x: number, y: number, scale: number, depth: number) => {
+      if (!this.textures.exists(key)) {
+        const tex = this.textures.addCanvas(key, strip.canvas)!;
+        for (let f = 0; f < strip.frames; f++) tex.add(f, 0, f * strip.fw, 0, strip.fw, strip.fh);
+        tex.setFilter(Phaser.Textures.FilterMode.LINEAR);
+        this.anims.create({ key, frames: Array.from({ length: strip.frames }, (_, f) => ({ key, frame: f })), frameRate: 7, repeat: -1 });
+      }
+      const sp = this.add.sprite(x, y, key, 0).setOrigin(0, 0).setScale(scale).setBlendMode(Phaser.BlendModes.ADD).setDepth(depth).play(key);
+      this.water.push(sp);
+    };
+    BIODOME_WATER.forEach(([x, y, w, h], i) => {
+      if (!shows(x + (w >> 1), y + (h >> 1))) return;
+      const key = `bd-water-${i}`;
+      const strip = this.waterStrips.get(key) ?? pondShimmer(art, x, y, w, h);
+      this.waterStrips.set(key, strip);
+      play(key, strip, (x + ox) * T, (y + oy) * T, 1, DEPTH.BUILDING + 0.8);
+    });
+    const fall = facility.objects.find((o) => o.sprite === 'ak_bd_scene_39');
+    if (fall) {
+      const a = paintFrontObject(fall);
+      const k = a.scale ?? 1;
+      const key = 'bd-waterfall';
+      const strip = this.waterStrips.get(key) ?? fallShimmer(a.base, 0.5);
+      this.waterStrips.set(key, strip);
+      const p = iso(fall.x, fall.y);
+      play(key, strip, p.x - a.ox * k, p.y - a.oy * k, (k * a.base.width) / strip.fw, 10 + (fall.y + fall.h) * T - 0.4);
+    }
+  }
+
   /** The last whole building picture and what it was painted from (paintShell). */
   private shell: { snap: ShellSnap; cb: { x: number; y: number; w: number; h: number }; base: HTMLCanvasElement; emissive: HTMLCanvasElement } | null = null;
   private shellParts: { x: number; y: number; w: number; h: number }[] | null = null;
@@ -1056,6 +1114,7 @@ export class FacilityScene extends Phaser.Scene {
     // Floors and walls at 32 px per tile (shown at half size), in blocks: only changed ones are redone.
     this.buildingBlocks(b.base, cb, newWorld, this.shellParts ?? undefined);
     this.paintedFloor(floor, newWorld);
+    this.movingWater(facility, floor);
     this.cutawayEm = this.add.image(cb.x, cb.y, this.addTexture(ASSET_KEYS.buildingEmissive, b.emissive)).setOrigin(0, 0).setDepth(DEPTH.EMISSIVE).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.9);
     this.staticLayer.push(this.cutawayEm);
     if (newWorld || !this.roof.length) this.setRoof(b, cb);

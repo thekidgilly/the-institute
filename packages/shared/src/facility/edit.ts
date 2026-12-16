@@ -12,6 +12,7 @@
  *   the building, and joins the room next to it
  */
 import { HALL_FLAT, reviseHall } from './hallRevision';
+import { reviseMaps } from './mapRevisers';
 import type { ActivityKind } from '../types/character';
 import type { Facing, ID } from '../types/core';
 import { grownOpenMap, OPEN_GROUND, ROOM_TEMPLATES, roomLights } from './blank';
@@ -570,7 +571,7 @@ function applyEdit(facility: Facility, e: FacilityEdit): EditResult {
       const f = e.facility;
       if (!f?.floors?.[0]?.tiles?.length || !Array.isArray(f.rooms) || !Array.isArray(f.objects)) fail('That map is damaged');
       // (A hall from the Obsidian pack gets its revisions: floor behind the art closed, the podium's place.)
-      return { facility: { ...reviseHall(grownOpenMap(f)), rev: Math.max(facility.rev ?? 0, f.rev ?? 0) + 1 }, inverse: { op: 'replace', facility, label: 'previous map' }, summary: e.shift ? `Put back ${e.label ?? 'the room'}` : `Loaded ${e.label ?? 'a map'}`, tiles: [], ...(e.shift ? { shift: e.shift } : {}) };
+      return { facility: { ...reviseMaps(reviseHall(grownOpenMap(f))), rev: Math.max(facility.rev ?? 0, f.rev ?? 0) + 1 }, inverse: { op: 'replace', facility, label: 'previous map' }, summary: e.shift ? `Put back ${e.label ?? 'the room'}` : `Loaded ${e.label ?? 'a map'}`, tiles: [], ...(e.shift ? { shift: e.shift } : {}) };
     }
     case 'moveRoom': {
       if (!Number.isInteger(e.dx) || !Number.isInteger(e.dy) || (!e.dx && !e.dy)) fail('It is already there');

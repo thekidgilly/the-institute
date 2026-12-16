@@ -85,6 +85,8 @@ const biodomeAnchors: Record<string, number[]> = biodomePlan.anchors;
 export const biodomeAnchor = (name: string) => biodomeAnchors[name];
 /** Tiles across the biodome painting (floor finish bd-floor-n is tile n, counted along its rows). */
 export const BIODOME_TILES_W = biodomePlan.walk[0].length;
+/** The biodome's open water, as boxes of the painting's tiles [x, y, w, h] (the scene animates it). */
+export const BIODOME_WATER = biodomePlan.water as [number, number, number, number][];
 /** The biodome floor painting, once loaded (the scene lays it in under everyone). */
 export const biodomeFloor = () => biodomeFloorImg;
 let biodomeSurface: ImageData | null = null;

@@ -54,6 +54,7 @@ import {
   withExtras,
   grownOpenMap,
   reviseHall,
+  reviseMaps,
   type RoomShift,
 } from '@institute/shared';
 import { ACTIVITIES, CHOOSABLE_ACTIVITIES, NEED_DECAY, scheduleBlock } from './activities';
@@ -207,6 +208,8 @@ export class Simulation {
     world.facility = grownOpenMap(world.facility);
     // Art-pack halls: the floor their art covers, the stage as floor, the podium's speaking place.
     world.facility = reviseHall(world.facility);
+    // Ready-made maps the app has revised since this one was saved (addMapReviser).
+    world.facility = reviseMaps(world.facility);
     this.world = world;
     const floor = world.facility.floors[0];
     if (!floor) throw new SimulationError('World has no facility floor');

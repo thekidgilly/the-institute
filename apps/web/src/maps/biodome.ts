@@ -1,4 +1,4 @@
-import { blankFacility, TILE, type Facility, type FacilityObject, type Facing, type ActivityKind, type RoomTheme, type RoomPurpose } from '@institute/shared';
+import { addMapReviser, blankFacility, TILE, type Facility, type FacilityObject, type Facing, type ActivityKind, type RoomTheme, type RoomPurpose } from '@institute/shared';
 import plan from './biodomePlan.json';
 
 /**
@@ -90,6 +90,24 @@ export function biodomeFacility(): Facility {
       spots: p.spots.map((s) => ({ tile: { x: s.x + margin, y: s.y + margin }, facing: s.facing as Facing, activities: s.activities as ActivityKind[] })),
     };
   });
+  // Life: pollen and fireflies in the rainforest and orchard, ripples on the water, bubbles in the
+  // life-support tanks, a scanner on the command screen, sparks at the assembly arm.
+  for (const [effect, x, y, w, h, mode] of plan.fx as [string, number, number, number, number, string][])
+    f.objects.push({
+      id: `bd-fx-${effect}-${x}-${y}`, sprite: `fx:${effect}`, label: effect.replace(/-/g, ' '), type: 'fx', floorId: floor.id,
+      roomId: inRoom(x + margin, y + margin)?.id ?? CORRIDOR, x: x + margin, y: y + margin, w, h, blocking: false, spots: [],
+      fx: mode === 'every' ? { mode: 'every', every: 7 } : { mode: mode as 'always' | 'night' },
+    });
   f.cameras[0] = { ...f.cameras[0], name: 'CAM 01 · RAINFOREST', roomId: 'bd-rainforest', center: { x: margin + 45, y: margin + 45 } };
   return f;
 }
+
+/**
+ * A biodome saved before the map was rebuilt (2026-12-16: rooms "bd-room-n", flat scene pieces as
+ * furniture, the old cut-outs) is opened as the rebuilt one: its pieces no longer match the art.
+ */
+export function reviseBiodome(f: Facility): Facility {
+  const old = f.rooms.some((r) => r.id.startsWith('bd-room-')) || f.objects.some((o) => o.sprite?.startsWith('ak_flat_bd_scene_'));
+  return old ? { ...biodomeFacility(), rev: (f.rev ?? 0) + 1 } : f;
+}
+addMapReviser(reviseBiodome);

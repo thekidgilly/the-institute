@@ -2,6 +2,26 @@
 
 Newest entries at the top.
 
+## 2026-12-16 — Old saved biodomes upgraded; the biodome comes to life
+
+Mike's screenshot of v1.0.89: long grey bars across the map, smudges round the tables and planters,
+no signs, a door panel on the entrance. That was a biodome saved before the rebuild: its flat
+scene pieces (glass walls, the dome's crown...) were still furniture whose art no longer exists, so
+they fell back to plain grey bars, and its pieces stood where the old cut-outs did.
+
+- **Upgrade on load.** `addMapReviser` / `reviseMaps` (shared, mapRevisers.ts): the app registers
+  upgrades for its ready-made maps; they run when a map or a saved world loads, after the hall's.
+  `reviseBiodome` opens a pre-rebuild biodome (rooms `bd-room-n`, or flat scene pieces) as the
+  rebuilt one. Tested with the facility the old code built.
+- **Moving water** (front/waterShimmer.ts, FacilityScene.movingWater): glints travelling over the
+  crests of slow crossing waves where the painting shows open water (the rainforest pond and the
+  marsh), and streaks running down the waterfall; made once from the painting, played as a looping
+  strip with an additive blend.
+- **Effects placed in the plan** (biodomePlan.json `fx`): pollen in the rainforest, fireflies there
+  and in the orchard after dark, ripples on the ponds, falling leaves in the orchard, bubbles in the
+  life-support tanks, steam from a vent, a scanner sweeping the command screen, sparks at the
+  assembly arm every few seconds. Effects no longer count as furniture for walking (grid.ts).
+
 ## 2026-12-16 — Biodome Research Complex: walkable, workable, high-resolution, sharp signs
 
 Mike asked for a review of the furnished biodome (map and tileset): every path walkable, people

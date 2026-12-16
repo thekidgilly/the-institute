@@ -39,7 +39,8 @@ export class NavGrid {
     const covered = new Map<number, number>();
     for (const o of facility.objects) {
       if (o.floorId !== floor.id) continue;
-      if (DECOR_TYPES.includes(o.type) || (o.roomId === 'grounds' && !o.blocking)) continue;
+      // (Effects are light and air, not furniture: they never stand in anyone's way.)
+      if (DECOR_TYPES.includes(o.type) || o.type === 'fx' || (o.roomId === 'grounds' && !o.blocking)) continue;
       for (let y = o.y; y < o.y + o.h; y++)
         for (let x = o.x; x < o.x + o.w; x++) {
           const i = this.idx(x, y);

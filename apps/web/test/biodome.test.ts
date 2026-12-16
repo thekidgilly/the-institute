@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { biodomeFacility } from '../src/maps/biodome';
+import { biodomeFacility, reviseBiodome } from '../src/maps/biodome';
+import { reviseMaps } from '@institute/shared';
 import { packFacility, unpackFacility } from '../src/store/packing';
 import { makeSim, byName } from '../../../packages/sim/test/helpers';
 import { NavGrid } from '../../../packages/sim/src/grid';
@@ -113,4 +114,17 @@ describe('Biodome Research Complex', () => {
     expect(everyone('sleep')).toBeGreaterThanOrEqual(people.length - 3);
     expect(workRooms.size).toBeGreaterThanOrEqual(3);
   }, 120000);
+
+  it('opens a biodome saved before the rebuild as the rebuilt one', () => {
+    const old = biodomeFacility();
+    old.rooms = old.rooms.map((r, i) => (r.outdoor ? r : { ...r, id: `bd-room-${i}` }));
+    old.objects = [...old.objects, { ...old.objects[0], id: 'x', sprite: 'ak_flat_bd_scene_40' }];
+    const now = reviseMaps(old);
+    expect(now.rooms.some((r) => r.id === 'bd-commons')).toBe(true);
+    expect(now.objects.some((o) => o.sprite?.startsWith('ak_flat_'))).toBe(false);
+    // the rebuilt one is left alone
+    const fresh = biodomeFacility();
+    expect(reviseBiodome(fresh)).toBe(fresh);
+    expect(fresh.objects.filter((o) => o.type === 'fx').length).toBeGreaterThan(8);
+  });
 });
