@@ -115,7 +115,10 @@ describe('director interface (browser mode)', () => {
     expect(el.querySelector('.proctor-head')?.textContent).toContain('PROCTOR');
     expect(el.querySelector('.proctor-msg')?.textContent).toContain('What do you need set up today?');
     expect(el.querySelectorAll('.proctor-chips .chip').length).toBe(0);
-    click(byText('.proctor-head button', 'Experiments')!);
+    // My experiments: the cards (none yet in the demonstration world), and the full list from there.
+    click(byText('.proctor-tabs button', 'My experiments')!);
+    expect(el.querySelector('.xboard-empty, .xboard')).not.toBeNull();
+    click(el.querySelector('.xboard-all') as HTMLElement);
     // Experiments: a template sets up a draft with people already chosen.
     click(el.querySelector('.tpl-card')!);
     await act(async () => {

@@ -13,7 +13,7 @@ import type {
   RelationshipValues,
 } from './types/character';
 import type { Clearance, ID, Vec2 } from './types/core';
-import type { Experiment, ExperimentTemplate, ScenarioEventKind, SimulationSettings } from './types/records';
+import type { Experiment, ExperimentTemplate, RunDocument, ScenarioEventKind, SimulationSettings } from './types/records';
 import type { FacilityEdit } from './facility/edit';
 
 /** Fields the Director may set when creating or editing a character. */
@@ -85,6 +85,8 @@ export type DirectorCommand =
   | { type: 'pauseExperiment'; id: ID }
   | { type: 'resumeExperiment'; id: ID }
   | { type: 'endExperiment'; id: ID; aborted?: boolean }
+  /** Attach the written report to a finished run. */
+  | { type: 'setRunDocument'; id: ID; runNumber: number; document: RunDocument }
   | { type: 'restartExperiment'; id: ID }
   | { type: 'saveTemplate'; template: Omit<ExperimentTemplate, 'builtIn'> }
   | { type: 'deleteTemplate'; id: ID }

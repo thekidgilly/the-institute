@@ -14,6 +14,7 @@ import { refreshLibrary } from '../../studio/controller';
 import { ModelPicker } from '../components/ModelPicker';
 import { confirmAction, Portrait, SectionTitle } from '../components/ui';
 import { download } from '../download';
+import { openDocument, writeRunDocument } from '../../proctor/report';
 
 const STATUS_TAG: Record<string, string> = { draft: '', running: 'ok', paused: 'director', completed: '', aborted: 'red' };
 
@@ -617,6 +618,15 @@ function Runs({ ex }: { ex: Experiment }) {
         <>
           <SectionTitle>Run {sel.runNumber} report</SectionTitle>
           <div className="btn-row">
+            <button
+              className="btn primary"
+              onClick={() => {
+                if (!sel.document) void writeRunDocument(ex.id, sel.runNumber, { quiet: true });
+                openDocument(ex.id, sel.runNumber);
+              }}
+            >
+              {sel.document ? 'Open report document' : 'Write report document'}
+            </button>
             <button className="btn" onClick={() => download(`${ex.name.replace(/[^\p{L}\p{N} _-]+/gu, '')} run ${sel.runNumber}.md`, sel.report, 'text/markdown')}>
               Export report (Markdown)
             </button>

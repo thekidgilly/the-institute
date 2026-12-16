@@ -2,6 +2,26 @@
 
 Newest entries at the top.
 
+## 2026-12-15 — My experiments (cards) and the experiment report document
+
+- Proctor has two tabs: Chat and **My experiments** (`app/sections/ExperimentBoard.tsx`). Every
+  experiment is a card: live runs first (pulsing LIVE, progress against the run length, who is in
+  it, Watch / Pause / End), then ones set up and ready (Start run), then completed ones with their
+  verdict and **Open report** / Run again. Tapping a card opens its full screens; the old list and
+  templates are one link below.
+- When a run completes, Proctor writes its **report document** (`proctor/report.ts`): Kimi
+  (Highspeed, thinking off) reads the run's dialogue, events, measures, relationship changes and
+  everyone's role, mission and secret, and answers with a verdict against the success criteria,
+  executive summary, overview, findings, highlighted quotes, an assessment of each participant,
+  turning points and recommendations. `checkDocument` keeps only quotes that were really said and
+  assesses everyone; signed out or if Kimi fails, a plainer document is written from the same
+  evidence. Kept on the run (`ExperimentRun.document`, command `setRunDocument`). Runs that ended
+  before this version get one on request (Write report).
+- `RunDocumentView.tsx`: the document on Artificial Kontrol letterhead (logo lockup, document
+  number AK-EXP-####-R##, Level B-3 / Director's eyes only, date), verdict stamp, numbered
+  sections, stat tiles, pull quotes with portraits, participant cards, a timeline, relationship
+  shifts, signature block. Rewrite, and Export as one standalone HTML page.
+
 ## 2026-12-15 — Fix: the app went black when the edit handle came back
 
 - The edit toolbar read two settings (floor drag mode, ring width) after its "hidden" early

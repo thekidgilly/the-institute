@@ -14,6 +14,11 @@ import { brainLabel, context, looks, useProctor, type Msg } from '../../proctor/
 import { Portrait } from '../components/ui';
 import { lookThumb } from './LibrarySection';
 import { openExperiment, startAndWatch } from './ExperimentsSection';
+import { ExperimentBoard } from './ExperimentBoard';
+import { create } from 'zustand';
+
+/** Proctor's two tabs: the chat, and the experiments it has set up. */
+export const useProctorTab = create<{ tab: 'chat' | 'board' }>(() => ({ tab: 'chat' }));
 
 let goatUrl = '';
 function portraitOf(look: string): string {
@@ -56,6 +61,9 @@ export function ProctorSection() {
   const busy = useProctor((s) => s.busy);
   const busyText = useProctor((s) => s.busyText);
   const send = useProctor((s) => s.send);
+  const tab = useProctorTab((s) => s.tab);
+  const liveCount = useStore((s) => s.world?.experiments.filter((e) => e.status === 'running' || e.status === 'paused').length ?? 0);
+  const total = useStore((s) => s.world?.experiments.length ?? 0);
   const [text, setText] = useState('');
   const end = useRef<HTMLDivElement>(null);
   // The Library art loads after start: draw the cards' portraits again when it arrives.
@@ -87,15 +95,30 @@ export function ProctorSection() {
           <div className="proctor-name">PROCTOR</div>
           <div className="small mono muted">{brainLabel()}</div>
         </div>
-        <button className="btn ghost" onClick={() => useStore.getState().openSection('experiments')}>
-          Experiments
-        </button>
-        {lines.length > 0 && (
+        {tab === 'chat' && lines.length > 0 && (
           <button className="btn ghost" onClick={() => useProctor.getState().clear()} title="Start a new conversation">
             New
           </button>
         )}
       </div>
+      <div className="proctor-tabs" role="tablist">
+        <button role="tab" aria-selected={tab === 'chat'} className={tab === 'chat' ? 'on' : ''} onClick={() => useProctorTab.setState({ tab: 'chat' })}>
+          Chat
+        </button>
+        <button role="tab" aria-selected={tab === 'board'} className={tab === 'board' ? 'on' : ''} onClick={() => useProctorTab.setState({ tab: 'board' })}>
+          My experiments
+          {liveCount > 0 ? <span className="proctor-tab-live"><i className="xpulse" />{liveCount} live</span> : total > 0 ? <span className="proctor-tab-n">{total}</span> : null}
+        </button>
+      </div>
+      {tab === 'board' ? (
+        <>
+          <ExperimentBoard onChat={() => useProctorTab.setState({ tab: 'chat' })} />
+          <button className="btn ghost wide xboard-all" onClick={() => useStore.getState().openSection('experiments')}>
+            All experiments and templates ›
+          </button>
+        </>
+      ) : (
+      <>
       <div className="proctor-log">
         {/* A new chat starts with a plain hello and a question. */}
         <div className="proctor-msg proctor-them">Hello, I’m Proctor. What do you need set up today?</div>
@@ -136,6 +159,8 @@ export function ProctorSection() {
           Send
         </button>
       </form>
+      </>
+      )}
     </div>
   );
 }

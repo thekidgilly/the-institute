@@ -209,6 +209,31 @@ export interface ExperimentRun {
   dialogue: DialogueLine[];
   incidentIds: ID[];
   report: string;
+  /** The finished write-up of this run (Proctor's experiment document), once written. */
+  document?: RunDocument;
+}
+
+/** The written report of a finished run: what happened, what it showed, the evidence. */
+export interface RunDocument {
+  /** Real time it was written (ISO). */
+  writtenAt: string;
+  /** Who wrote it: Kimi (with the model) or the app's own summary. */
+  by: 'ai' | 'built-in';
+  model?: string;
+  /** Against the experiment's success criteria. */
+  verdict: 'met' | 'partly' | 'not-met' | 'inconclusive';
+  verdictNote: string;
+  /** Executive summary: a paragraph. */
+  summary: string;
+  /** What was set up and why: a paragraph. */
+  overview: string;
+  findings: { title: string; detail: string }[];
+  /** Lines worth reading, quoted from the run's dialogue. */
+  highlights: { speakerId?: ID; speaker: string; quote: string; note: string }[];
+  participants: { characterId?: ID; name: string; assessment: string }[];
+  /** The moments the run turned on, in order. */
+  turningPoints: string[];
+  recommendations: string[];
 }
 
 export interface ExperimentEvent {

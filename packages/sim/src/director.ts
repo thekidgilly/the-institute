@@ -518,6 +518,13 @@ function handle(sim: Simulation, cmd: DirectorCommand): Outcome {
       const ex = endExperiment(sim, cmd.id, !!cmd.aborted);
       return { summary: `${cmd.aborted ? 'Aborted' : 'Ended'} "${ex.name}" run ${ex.runNumber}` };
     }
+    case 'setRunDocument': {
+      const ex = sim.world.experiments.find((e) => e.id === cmd.id);
+      const run = ex?.runs?.find((r) => r.runNumber === cmd.runNumber);
+      if (!ex || !run) throw new ExperimentError('That run no longer exists');
+      run.document = cmd.document;
+      return { summary: `Report written for "${ex.name}" run ${run.runNumber}`, quiet: true };
+    }
     case 'restartExperiment': {
       const ex = restartExperiment(sim, cmd.id);
       return { summary: `Restarted "${ex.name}" (run ${ex.runNumber})` };

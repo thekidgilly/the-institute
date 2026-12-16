@@ -23,6 +23,8 @@ import { useStudio } from '../store/studio';
 import { CloudBanners, SignInScreen } from './Account';
 import { WatchHud } from './MapOverlays';
 import { BootScreen } from './BootScreen';
+import { RunDocumentView } from './RunDocumentView';
+import { startReportWriter } from '../proctor/report';
 import { useCloud } from '../cloud/cloud';
 import { SettingsSection } from './sections/SettingsSection';
 
@@ -89,6 +91,10 @@ export function App() {
   const windowSelected = useEditor((s) => !!s.windowId && s.tool === 'select' && s.windowSheet);
   const replacing = useEditor((s) => s.replacing);
   useEditorKeys();
+  // Every run that finishes from now on gets its report document written.
+  useEffect(() => {
+    if (!guest) startReportWriter();
+  }, [guest]);
   // Map editing (tap a piece, place from the Library) pauses while a camera view owns the screen.
   const editable = !wallOpen && !streamOpen && !cine;
   useEffect(() => {
@@ -189,6 +195,7 @@ export function App() {
       <MeetingEnded />
       {needSignIn && <SignInScreen />}
       <BootScreen />
+      {!guest && <RunDocumentView />}
       <Toasts />
       <ConfirmHost />
     </div>

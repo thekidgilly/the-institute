@@ -117,6 +117,10 @@ Experimental Lab Equipment Set A adds 18 individually placeable props under Tech
   two minutes). They use `open({ kimi: true })` from `lib.mjs`: kimi-chat calls go to the real relay
   with the project's public anon key, everything else to Supabase is answered locally (nothing is
   written to the database).
+- Report documents: `proctor/report.ts` (`reportInput` → `writeDocument` → `checkDocument`;
+  `startReportWriter` writes one for every run that completes while the app is open), shown by
+  `app/RunDocumentView.tsx`; the cards are `app/sections/ExperimentBoard.tsx`. Browser check:
+  `fv/audit/report1.mjs` (stands in for Kimi with `open({ kimi: true, mockKimi })`).
 - Character AI timing: without thinking, Highspeed answers in 2–5 s, Pro in 5–30 s. The engine
   waits `AI_WAIT_STEPS` (250) / `CONVERSE_WAIT_STEPS` (400) steps, the scheduler `timeoutMs` 40 s.
 - The `kimi-chat` relay (v6) serves signed-in users only: besides verify_jwt it requires the token's
