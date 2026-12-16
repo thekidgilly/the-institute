@@ -2,6 +2,35 @@
 
 Newest entries at the top.
 
+## 2026-12-16 — People half as big again, true colours, and the hall's pieces cut out
+
+- **No blue tint.** People waiting for a run (frozen) were drawn with a blue tint, which with the
+  room's lighting read as a dark filter over them. Gone: they keep their own colours, and the ❄
+  over their heads still says they're waiting. Silhouettes of people behind art are a neutral
+  light, not blue.
+- **Size 1.5×** (Mike's pick from 1, 1.25 and 1.5): `CHAR_SCALE` in `FacilityScene` (their sheets,
+  drawn at twice the detail, now show at 0.75). Everything sized off a person follows it: shadow,
+  selection ring, the ❄ and other marks, speech and thought bubbles, the camera's follow offset,
+  the behind-art test. `setCharScale(k)` changes it live.
+- **Detail at any zoom.** The game draws pixel art sharp (`pixelArt`), so shrunk people (zoomed
+  out) lost pixels at random. Character sheets are now power-of-two canvases, so the renderer
+  keeps mipmaps of them, and are sampled from the nearest mipmap, sharp (`smoothWhenSmall`):
+  zoomed out they're averaged down cleanly, zoomed in they stay crisp pixel art. Compared with
+  blending mipmap levels (blurry) and plain sharp sampling (pixels dropped) on the phone's view.
+- **Hall pieces cut out.** The Obsidian pack's candle stands, globes, plants, banners and podium
+  were rectangles with the backdrop, curtains and floor painted round them, so anyone beside one
+  was cut off by a block of background (worse at the bigger size). `game/hallCutouts.ts` holds
+  their own shapes (silhouettes worked out from the art; the art stays on the device) and
+  `licensed.sprite()` clears what lies outside them. The pack's other pieces have holes where
+  these stood, so each piece's original picture is also laid flat under everyone
+  (`ObjectArt.under`): the room looks exactly as before, and people now stand in front of what is
+  behind a piece and behind only the piece itself.
+- Seated people at 1.5× still sit over the seat (head, shoulders and back); sitting them behind
+  the seat back hid all but the top of their heads.
+- Checked in the browser with the real pack: the Director's view at the three sizes, close-ups,
+  the assembly run (audience seated, speaker at the podium), people beside the candle stands,
+  the doorway silhouette; tests for the cut-outs and for size, tint and sheet sizes in the scene.
+
 ## 2026-12-15 — Obsidian hall: nobody vanishes behind the art; seats, a podium and speeches
 
 Mike's run in the Obsidian Assembly Hall ("sit in the seats and listen to the leader's speech"):

@@ -90,6 +90,9 @@ interface SeatArt {
   depth: number;
 }
 
+/** The next power of two (the size of canvas the renderer makes mipmaps of). */
+const pow2 = (n: number) => 2 ** Math.ceil(Math.log2(Math.max(1, n)));
+
 /** Draw order. The world sits below the lightmap; interface sits above it. */
 const DEPTH = {
   SITE: -20,
@@ -114,12 +117,18 @@ const FONT_UI = '"IBM Plex Mono", monospace';
 const FONT_TAG = '"Barlow Condensed", "Arial Narrow", sans-serif';
 const FONT_LABEL = '"Barlow Condensed", sans-serif';
 const FRAME_MS = 100;
+/**
+ * How big people are drawn: 1 shows their sheets at half size (about 1¼ tiles wide, 2⅓ tall); the
+ * Director chose 1.5 so they stand out (their sheets are drawn at twice that detail, and shrink
+ * smoothly through mipmaps when zoomed out: see addSheet).
+ */
+const CHAR_SCALE = 1.5;
 /** How far down a tall seat's art a seated person's feet go (its seat, under the backrest). */
 const SEAT_SIT = 0.8;
 /** How much of a seated person shows over a tall seat's back (from the top of their frame). */
 const SEAT_CROP = 0.72;
-/** The silhouette colour of someone hidden behind art. */
-const GHOST_TINT = 0xd6e6ff;
+/** The silhouette colour of someone hidden behind art (a neutral light, no blue cast). */
+const GHOST_TINT = 0xf3efe4;
 /** Activities done sitting down (when performing them). */
 const SEATED = new Set(['eat', 'read', 'work', 'rest', 'experiment']);
 const BEDS = new Set(['bed', 'bunk', 'cot', 'medical-bed']);
@@ -407,6 +416,8 @@ export class FacilityScene extends Phaser.Scene {
   private objViews = new Map<string, { sig: string; imgs: (Phaser.GameObjects.Image | Phaser.GameObjects.Sprite)[]; seat?: SeatArt }>();
   /** Where furniture art stands in front of people (for the silhouettes of anyone behind it). */
   private occluders = new Occluders();
+  /** How big people are drawn (1: their sheets at half size, 20 × 38 world px). */
+  private charScale = CHAR_SCALE;
   /** Seats drawn taller than their tile (a hall's rows): whoever sits in one is drawn in its art. */
   private seatArt = new Map<string, SeatArt>();
   /** Special effects on the map and their timing. */
@@ -483,6 +494,12 @@ export class FacilityScene extends Phaser.Scene {
         const sk = `${key}-shadow`;
         if (!this.textures.exists(sk)) this.textures.addCanvas(sk, shadowOf(art.base));
         imgs.push(this.add.image(x + 3, y + 2, sk).setOrigin(0, 0).setScale(k).setAlpha(0.26).setDepth(DEPTH.BUILDING + 0.5).setFlipX(!!o.flip));
+      }
+      if (art.under) {
+        // What the piece's rectangle covered, under everyone (the piece itself is cut out).
+        const uk = `${key}-under`;
+        if (!this.textures.exists(uk)) this.textures.addCanvas(uk, art.under);
+        imgs.push(this.add.image(x, y, uk).setOrigin(0, 0).setScale(k).setFlipX(!!o.flip).setDepth(DEPTH.BUILDING + 1.05));
       }
       const animation = collectionAnimation(o.sprite);
       let img: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite;
@@ -1106,10 +1123,21 @@ export class FacilityScene extends Phaser.Scene {
     }
   }
 
+  /** Draw everyone at another size (1 is the standard; see CHAR_SCALE). */
+  setCharScale(k: number): void {
+    this.charScale = Phaser.Math.Clamp(k, 0.5, 3);
+    for (const v of this.chars.values()) {
+      v.sprite.setScale(SPRITE_SCALE * this.charScale);
+      v.ring.setScale(this.charScale);
+      v.shadow.setScale(this.charScale);
+    }
+  }
+
   private createChar(cf: CharacterFrame): CharView {
     const textureKey = this.ensureCharTexture(cf);
     const p = iso(cf.x + 0.5, cf.y + 0.5);
-    const sprite = this.add.sprite(p.x, p.y, textureKey, 'f0').setOrigin(0.5, FOOT_Y / SPRITE_H).setScale(SPRITE_SCALE);
+    const k = this.charScale;
+    const sprite = this.add.sprite(p.x, p.y, textureKey, 'f0').setOrigin(0.5, FOOT_Y / SPRITE_H).setScale(SPRITE_SCALE * k);
     sprite.setInteractive({ useHandCursor: true, pixelPerfect: false });
     sprite.on('pointerup', (ptr: Phaser.Input.Pointer) => {
       if (this.drag.moved || ptr.rightButtonReleased()) return;
@@ -1122,13 +1150,13 @@ export class FacilityScene extends Phaser.Scene {
       // On a touch screen, follow straight away so they stay in view above the sheet.
       st.select({ kind: 'character', id: cf.id }, already || ptr.wasTouch);
     });
-    const ring = this.add.ellipse(sprite.x, sprite.y, 18, 8).setStrokeStyle(1, 0xd8b45a, 1).setVisible(false);
-    const shadow = this.add.ellipse(sprite.x, sprite.y, 12, 4.5, 0x120c1c, 0.32);
+    const ring = this.add.ellipse(sprite.x, sprite.y, 18, 8).setStrokeStyle(1, 0xd8b45a, 1).setVisible(false).setScale(k);
+    const shadow = this.add.ellipse(sprite.x, sprite.y, 12, 4.5, 0x120c1c, 0.32).setScale(k);
     const nameBg = this.add.graphics();
     const nameText = this.add.text(0, 0, '', { fontFamily: FONT_TAG, fontSize: '7.5px', fontStyle: '700', color: '#f3ecd6' }).setOrigin(0, 0.5).setResolution(8).setLetterSpacing(0.4);
     const nameSub = this.add.text(0, 0, '', { fontFamily: FONT_UI, fontSize: '5.5px', fontStyle: '600', color: '#d6b25e' }).setOrigin(0, 0.5).setResolution(8);
     const name = this.add.container(sprite.x, sprite.y + 3, [nameBg, nameText, nameSub]);
-    const status = this.add.text(sprite.x, sprite.y - 42, '', { fontFamily: FONT_UI, fontSize: '7px', color: '#9fd0ff' }).setOrigin(0.5, 1).setResolution(5);
+    const status = this.add.text(sprite.x, sprite.y - 42 * k, '', { fontFamily: FONT_UI, fontSize: '7px', color: '#9fd0ff' }).setOrigin(0.5, 1).setResolution(5);
     const bubbleBg = this.add.graphics();
     const bubbleText = this.add.text(0, 0, '', { fontFamily: 'Inter, sans-serif', fontSize: '7px', color: '#151510', wordWrap: { width: 110 } }).setResolution(5);
     const bubbleTag = this.add.text(0, 0, '', { fontFamily: FONT_UI, fontSize: '5px', color: '#8a6d1f' }).setResolution(5);
@@ -1231,8 +1259,9 @@ export class FacilityScene extends Phaser.Scene {
     });
     const lie = outlineSheet(band, fw * 2, fh, 1);
     const canvas = document.createElement('canvas');
-    canvas.width = Math.max(sheet.width, lie.width);
-    canvas.height = sheet.height + fh;
+    // A power-of-two canvas, so the renderer keeps mipmaps of it (see smoothWhenSmall).
+    canvas.width = pow2(Math.max(sheet.width, lie.width));
+    canvas.height = pow2(sheet.height + fh);
     const cg = canvas.getContext('2d')!;
     cg.drawImage(sheet, 0, 0);
     cg.drawImage(lie, 0, sheet.height);
@@ -1240,6 +1269,30 @@ export class FacilityScene extends Phaser.Scene {
     let i = 0;
     for (let row = 0; row < FACINGS.length; row++) for (let col = 0; col < FRAMES_PER_FACING; col++) tex.add(`f${i++}`, 0, col * fw, row * fh, fw, fh);
     FACINGS.forEach((_, r) => tex.add(`lie${r}`, 0, r * fw * 2, sheet.height, fw * 2, fh));
+    this.smoothWhenSmall(tex);
+  }
+
+  /**
+   * People keep their detail at any zoom: shrunk (zoomed out), their sheet is sampled from its
+   * mipmaps (averaged copies at half, quarter… size); enlarged, it stays crisp pixel art.
+   */
+  private smoothWhenSmall(tex: Phaser.Textures.Texture): void {
+    const gl = (this.renderer as Phaser.Renderer.WebGL.WebGLRenderer).gl as WebGLRenderingContext | undefined;
+    const src = tex.source[0];
+    const w = src?.glTexture as { webGLTexture?: WebGLTexture | null; minFilter: number; magFilter: number } | null;
+    if (!gl || !w?.webGLTexture || src.width !== pow2(src.width) || src.height !== pow2(src.height)) return;
+    gl.activeTexture(gl.TEXTURE0);
+    const current = gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null;
+    gl.bindTexture(gl.TEXTURE_2D, w.webGLTexture);
+    // The nearest mipmap, sampled sharply: shrunk people are averaged down (no pixels dropped at
+    // random, no shimmer as they walk) yet stay crisp, where blending levels would blur them.
+    const min = gl.NEAREST_MIPMAP_NEAREST;
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, min);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    // (Kept on the wrapper, so a restored context sets them again; it remakes the mipmaps itself.)
+    w.minFilter = min;
+    w.magFilter = gl.NEAREST;
+    gl.bindTexture(gl.TEXTURE_2D, current);
   }
 
   private retexture(v: CharView, cf: CharacterFrame): void {
@@ -1320,7 +1373,6 @@ export class FacilityScene extends Phaser.Scene {
     this.drawNamePlate(v, c);
     const statusText = f.autonomy === 'frozen' ? '❄' : f.thinking ? '…' : f.activityKind === 'sleep' && f.performing ? 'z' : f.autonomy === 'controlled' ? '◆' : f.autonomy === 'directed' ? '▶' : '';
     v.status.setText(statusText).setColor(f.autonomy === 'frozen' ? '#9fd0ff' : f.autonomy === 'controlled' ? '#e0b44a' : f.autonomy === 'directed' ? '#a8c070' : '#d8d2bc');
-    v.sprite.setTint(f.autonomy === 'frozen' ? 0x9cc4ff : 0xffffff);
     const key = f.speech ? `${f.speech.source}:${f.speech.text}` : '';
     if (key !== v.bubbleKey) {
       v.bubbleKey = key;
@@ -1469,7 +1521,8 @@ export class FacilityScene extends Phaser.Scene {
       // A seat drawn taller than its tile (a hall's rows, seen from behind): sat in, over its art.
       const inSeat = seated && f.facing === 'up' ? this.seatArt.get(`${Math.floor(v.tile.x)},${Math.floor(v.tile.y) - 1}`) : undefined;
       const x = inSeat ? Math.round(inSeat.cx) : Math.round(pp.x);
-      const y = inSeat ? Math.round(inSeat.top + inSeat.h * SEAT_SIT) : Math.round(pp.y) - (onBed ? 6 : 0);
+      const k = this.charScale;
+      const y = inSeat ? Math.round(inSeat.top + inSeat.h * SEAT_SIT) : Math.round(pp.y) - (onBed ? 6 * k : 0);
       const depth = inSeat ? inSeat.depth + 0.3 : 10 + pp.y + (reach ? 4 : 0);
       if (f.appearanceKey.startsWith('goat|')) {
         const anchor = castMember(v.id)?.leashAnchor;
@@ -1479,13 +1532,13 @@ export class FacilityScene extends Phaser.Scene {
           if (pin && !v.anchorImage) v.anchorImage=this.add.image(ax,ay,this.addTexture('goat-leash-anchor',pin)).setScale(.5);
           v.anchorImage?.setPosition(ax,ay).setDepth(9+ay);
           const line=v.tether ??= this.add.graphics();
-          line.clear().lineStyle(1.5,0x171a22).lineBetween(ax,ay,x-2,y-9).lineStyle(.6,0x9197a0).lineBetween(ax,ay-1,x-2,y-10).setDepth(depth-.1);
+          line.clear().lineStyle(1.5,0x171a22).lineBetween(ax,ay,x-2*k,y-9*k).lineStyle(.6,0x9197a0).lineBetween(ax,ay-1,x-2*k,y-10*k).setDepth(depth-.1);
         }
       }
       v.sprite.setPosition(x, y).setDepth(depth);
       v.shadow.setPosition(x, y - 0.5).setDepth(depth - 0.2).setVisible(!onBed && !inSeat);
       // Behind art (a backdrop, a tall cabinet): a faint silhouette over it, so they're never lost.
-      const hid = onBed || cine ? 0 : this.occluders.hidden(x, y, depth);
+      const hid = onBed || cine ? 0 : this.occluders.hidden(x, y, depth, k);
       if (hid) {
         const g = (v.ghost ??= this.add.sprite(x, y, v.sprite.texture.key, v.sprite.frame.name).setOrigin(v.sprite.originX, v.sprite.originY).setTintFill(GHOST_TINT).setAlpha(0.55));
         if (g.texture.key !== v.sprite.texture.key) g.setTexture(v.sprite.texture.key);
@@ -1502,11 +1555,11 @@ export class FacilityScene extends Phaser.Scene {
       }
       v.ring.setPosition(x, y).setDepth(9 + p.y);
       v.name.setPosition(x, y + 3).setDepth(DEPTH.NAMES).setScale(Phaser.Math.Clamp(1.5 / zoom, 0.45, 2));
-      v.status.setPosition(x, y - 42).setDepth(DEPTH.STATUS);
+      v.status.setPosition(x, y - 42 * k).setDepth(DEPTH.STATUS);
       // Bubbles keep a readable size on screen whatever the zoom.
       const bs = Phaser.Math.Clamp(1.7 / zoom, 0.55, 2.4);
-      v.bubble.setPosition(x, y - 41).setScale(bs);
-      v.thought.setPosition(x - 3, y - 45).setScale(bs);
+      v.bubble.setPosition(x, y - 41 * k).setScale(bs);
+      v.thought.setPosition(x - 3, y - 45 * k).setScale(bs);
       v.name.setVisible(!cine && (zoom >= 1.6 || (st.selection?.kind === 'character' && st.selection.id === v.id)));
       v.status.setVisible(!cine);
       if (cine) v.ring.setVisible(false);
@@ -1520,7 +1573,7 @@ export class FacilityScene extends Phaser.Scene {
         // Keep them in the middle of the part of the map the panels leave visible.
         const free = this.freeRect();
         const tx = v.sprite.x - (free.x + free.w / 2 - cam.width / 2) / cam.zoom;
-        const ty = v.sprite.y - 18 - (free.y + free.h / 2 - cam.height / 2) / cam.zoom;
+        const ty = v.sprite.y - 18 * this.charScale - (free.y + free.h / 2 - cam.height / 2) / cam.zoom;
         cam.centerOn(cam.midPoint.x + (tx - cam.midPoint.x) * 0.15, cam.midPoint.y + (ty - cam.midPoint.y) * 0.15);
       }
     }
@@ -1611,7 +1664,7 @@ export class FacilityScene extends Phaser.Scene {
         const v = this.chars.get(sel.id);
         if (v) {
           fx = v.sprite.x;
-          fy = v.sprite.y - 16;
+          fy = v.sprite.y - 16 * this.charScale;
           rx = Math.max(140, rx * 0.6);
         }
       }

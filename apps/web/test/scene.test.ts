@@ -81,6 +81,19 @@ describe('facility scene', () => {
     expect(updates - before).toBeGreaterThan(10);
     // Something was actually drawn.
     expect((calls.get('drawImage') ?? 0) + (calls.get('fillRect') ?? 0)).toBeGreaterThan(100);
+    // People are drawn half as big again, untinted even while waiting, from power-of-two sheets
+    // (so the renderer can keep mipmaps of them).
+    const views = [...(scene as unknown as { chars: Map<string, { sprite: Phaser.GameObjects.Sprite; textureKey: string }> }).chars.values()];
+    expect(views.length).toBeGreaterThan(0);
+    const waiting = useStore.getState().world!.characters.find((x) => x.status === 'active' && x.kind !== 'director')!;
+    await useStore.getState().run({ type: 'setAutonomy', id: waiting.id, mode: 'frozen' });
+    await new Promise((r) => setTimeout(r, 400));
+    for (const v of views) {
+      expect(v.sprite.scaleX).toBeCloseTo(0.75);
+      expect(v.sprite.isTinted).toBe(false);
+      const src = scene.textures.get(v.sprite.texture.key).source[0];
+      expect([src.width, src.height].every((n) => (n & (n - 1)) === 0)).toBe(true);
+    }
     // Selecting a character and following works.
     const c = useStore.getState().world!.characters[1];
     useStore.getState().select({ kind: 'character', id: c.id }, true);

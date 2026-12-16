@@ -78,7 +78,8 @@ Experimental Lab Equipment Set A adds 18 individually placeable props under Tech
 - **Art standard**: 32 × 32 px per tile shown at half size (one tile = 16 world px), dark outline `#11111a`,
   four-tone shading lit from the upper left, premium secret-facility style.
 - **People**: World Build body/hair layers from the private atlas; the Head Doctor uses the `chr_doctor` sheet
-  (lab coat, 3D glasses, hoverboard).
+  (lab coat, 3D glasses, hoverboard). Drawn at 1.5× (`CHAR_SCALE` in `FacilityScene`), from
+  power-of-two sheets sampled through their mipmaps when shrunk; never tinted.
 - **Effects**: PVFX Foundry (CC0) atlas in `apps/web/public/fx/`; pieces of type `fx` with timing settings; an
   effect's footprint scales it; the "Roaring bonfire" and "Bonfire flames" pieces carry animated flames.
 - **Meeting rooms**: share a map by link; guests join on the web with a one-time name and look, walk, and
@@ -91,7 +92,9 @@ Experimental Lab Equipment Set A adds 18 individually placeable props under Tech
 - The Obsidian Assembly Hall pack is the Director's private art: it is imported on the device
   (`game/hallPack.ts`, checked by its digest) and never committed. The repo keeps only geometry
   derived from it: `shared/facility/hallRevision.ts` (which floor each piece's art hides, the flat
-  stage pieces, the podium's speaking place) and a few piece positions in `sim/test/hall.test.ts`.
+  stage pieces, the podium's speaking place), the shapes of its free-standing pieces
+  (`apps/web/src/game/hallCutouts.ts`, silhouettes only) and a few piece positions in
+  `sim/test/hall.test.ts`.
 
 - Licensed art packs and the art atlas must **never** be committed or uploaded anywhere public, and must not
   be given to AI tools to train on or generate from (several licences forbid it). `apps/web/public/licensed/`

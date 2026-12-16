@@ -1,4 +1,5 @@
 import { readHallPack } from './hallPack';
+import { cutOutHallPiece, hasHallCutout } from './hallCutouts';
 /**
  * Licensed art: craftpix trees, crystals and guild hall furniture, and the Modern Hospital props,
  * packed into one atlas (scripts/licensed/build_atlas.py). The atlas is downloaded at build time
@@ -146,6 +147,24 @@ export function hasLicensed(): boolean {
 }
 
 /** One sprite as its own canvas (cached), or null when the atlas is not in this build. */
+/**
+ * A hall piece's picture as the pack painted it, background and all (for the pieces cut out of
+ * theirs, see hallCutouts.ts): laid flat under everyone, it fills in what the piece's rectangle
+ * covered, so the room looks as composed while people stand in front of what is behind the piece.
+ */
+export function hallUnderlay(name: string): HTMLCanvasElement | null {
+  const f = hall?.frames[name];
+  if (!hall || !f || !hasHallCutout(name, f[2], f[3])) return null;
+  const hit = cache.get(`${name}:under`);
+  if (hit) return hit;
+  const c = document.createElement('canvas');
+  c.width = f[2];
+  c.height = f[3];
+  c.getContext('2d')!.drawImage(hall.img, f[0], f[1], f[2], f[3], 0, 0, f[2], f[3]);
+  cache.set(`${name}:under`, c);
+  return c;
+}
+
 export function sprite(name: string): HTMLCanvasElement | null {
   const source = hall?.frames[name] ? hall : name.startsWith("ak_") ? collection : name.startsWith('look_') ? characters : atlas;
   if (!source) return null;
@@ -158,6 +177,8 @@ export function sprite(name: string): HTMLCanvasElement | null {
   c.height = f[3];
   const ctx = c.getContext('2d')!;
   ctx.drawImage(source.img, f[0], f[1], f[2], f[3], 0, 0, f[2], f[3]);
+  // The hall's free-standing pieces: cut out of the background they were painted on.
+  if (source === hall) cutOutHallPiece(name, c);
   cache.set(name, c);
   return c;
 }

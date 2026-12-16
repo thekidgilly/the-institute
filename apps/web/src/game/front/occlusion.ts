@@ -59,19 +59,19 @@ export class Occluders {
   }
 
   /**
-   * Is someone standing with their feet at (x, y), drawn at `depth`, hidden behind art? Their
+   * Is someone standing with their feet at (x, y), drawn at `depth` and `scale`, hidden behind art? Their
    * head, face and chest are checked across their width: a band is covered when two of its three
    * points are, and two covered bands mean hidden (a sliver of an armrest doesn't count). Returns
    * the depth to draw a silhouette at (just over the art), or 0.
    */
-  hidden(x: number, y: number, depth: number): number {
+  hidden(x: number, y: number, depth: number, scale = 1): number {
     let n = 0;
     let top = 0;
     for (const dy of [31, 24, 16]) {
       let m = 0;
       let d = 0;
       for (const dx of [-4, 0, 4]) {
-        const c = this.coverAt(x + dx, y - dy, depth);
+        const c = this.coverAt(x + dx * scale, y - dy * scale, depth);
         if (c) {
           m++;
           d = Math.max(d, c);
