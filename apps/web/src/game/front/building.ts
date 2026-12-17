@@ -8,7 +8,7 @@
  * rooms read cleanly at any zoom.
  */
 import { operationsFloor, biodomeFloor } from '../licensed';
-import { TILE, YARD_COURT, type Door, type Facility, type FacilityFloor, type RoomTheme } from '@institute/shared';
+import { isPaintedRock, TILE, YARD_COURT, type Door, type Facility, type FacilityFloor, type RoomTheme } from '@institute/shared';
 import { hexToRgb, shade } from '../art/palette';
 import { PixelBuffer, type RGB } from '../art/pixelBuffer';
 import { FACE_DROP, FACE_H, ROOF_H, T, tileAtF, walkable } from './front';
@@ -890,7 +890,8 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
       // The biodome's tiles show its floor painting, laid in under the building at its own detail
       // (FacilityScene.paintedFloor): leave them clear here.
       if (painted && biodomeFloor()) continue;
-      if (!walkable(t) && !painted) continue;
+      // (Floor laid in under a wall piece on rock is drawn too: the wall stands on it.)
+      if (!walkable(t) && !painted && !isPaintedRock(floor, ty * W + tx)) continue;
       let kind = kindAt(tx, ty);
       if (t === TILE.DOOR) kind = 'hall';
       const fin = t === TILE.DOOR ? '' : (floor.finish?.[ty * W + tx] ?? '');
@@ -914,9 +915,15 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
           buf.set(X, Y, court ? courtPx(X, Y) : floorPx(kind, X, Y));
         }
     }
-  // Door thresholds: a steel plate.
+  // Door thresholds: a steel plate. (Not in the painted doorways of ready-made layouts, set in rock:
+  // their own art draws the door.)
+  const inRock = (d: Door) => {
+    const a = d.tiles[0];
+    const b = d.tiles[d.tiles.length - 1];
+    return d.orientation === 'horizontal' ? tile(a.x - 1, a.y) === TILE.ROCK && tile(b.x + 1, b.y) === TILE.ROCK : tile(a.x, a.y - 1) === TILE.ROCK && tile(b.x, b.y + 1) === TILE.ROCK;
+  };
   for (const d of facility.doors)
-    for (const p of d.tiles) {
+    if (!inRock(d)) for (const p of d.tiles) {
       const X = p.x * T;
       const Y = p.y * T;
       if (d.orientation === 'horizontal') {

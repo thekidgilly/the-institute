@@ -21,3 +21,4 @@ export * from './facility/blank';
 export * from './facility/mounted-camera';
 export * from './facility/hallRevision';
 export * from './facility/mapRevisers';
+export * from './facility/placed';

@@ -7,7 +7,7 @@ import type { CatalogItem } from '../editor/catalog';
  */
 import Phaser from 'phaser';
 import { finishPx } from './front/finishes';
-import { CAMERA_SPRITE, CAMERA_FACES, cameraFaces, applyFacilityEdit, DOOR_STYLES, FLOOR_FINISHES, isFlatObject, isVoidTile, OPEN_GROUND, placementProblem, TILE, type CharacterDraft, type Door, type Facility, type FacilityWindow, type Vec2, type FacilityEdit, type FacilityObject, type FacilityObjectType, type Rect, type Room } from '@institute/shared';
+import { CAMERA_SPRITE, CAMERA_FACES, cameraFaces, applyFacilityEdit, cropLayout, findLayoutSpot, layoutAt, layoutBounds, layoutOfRoom, roomOfLayout, reviseHall, reviseMaps, DOOR_STYLES, FLOOR_FINISHES, isFlatObject, isPaintedRock, isVoidTile, OPEN_GROUND, placementProblem, TILE, type CharacterDraft, type Door, type Facility, type FacilityWindow, type Vec2, type FacilityEdit, type FacilityObject, type FacilityObjectType, type Rect, type Room } from '@institute/shared';
 import { ringAround, roomAtTile, snapFloor, snapPiece, snapRoom, type Gap, type Guide } from './assist';
 import { useEditor } from '../store/editor';
 import { packHome } from './licensed';
@@ -318,10 +318,13 @@ export class MapEditor {
     }
     if (st.tool === 'select' && st.unlocked && st.roomEdit) {
       // The picked room: a handle resizes it, anywhere else on it moves it (a tap still picks things).
-      const room = this.host.facility()?.rooms.find((r) => r.id === st.roomEdit);
+      const f = this.host.facility();
+      const room = f?.rooms.find((r) => r.id === st.roomEdit);
       if (room) {
-        const O = outerOf(room);
-        const handle = this.handleAt(O, wx, wy);
+        // A room of a placed layout moves the whole layout, as one block (and is not resized).
+        const block = layoutOfRoom(f!, room.id);
+        const O = block ? { x: block.x, y: block.y, w: block.w, h: block.h } : outerOf(room);
+        const handle = block ? null : this.handleAt(O, wx, wy);
         if (handle || (tx >= O.x && ty >= O.y && tx < O.x + O.w && ty < O.y + O.h)) {
           this.roomGesture = { id: room.id, mode: handle ? 'resize' : 'move', handle: handle ?? '', O, rect: O, wx, wy, moved: false, why: null, key: '' };
           return true;
@@ -692,14 +695,17 @@ export class MapEditor {
       useStore.getState().select(null);
       return true;
     }
-    // A room (its floor or its walls): picked, to move or resize it.
-    const room = f0 ? walledRoomAt(f0, tx, ty) : null;
+    // A room (its floor or its walls): picked, to move or resize it. Anywhere on a placed layout
+    // picks the layout (by its biggest room), to move as one block.
+    const inLayout = f0 ? layoutAt(f0, tx, ty) : undefined;
+    const room = f0 ? (inLayout ? roomOfLayout(f0, inLayout) ?? null : walledRoomAt(f0, tx, ty)) : null;
     if (room) {
       if (st.roomEdit !== room.id) {
         st.editRoom(room.id);
         useStore.getState().select(null);
         tick(10);
-        if (!roomTipShown) {
+        if (inLayout) useStore.getState().toast(`${inLayout.name}: drag it to move it`, 'info');
+        else if (!roomTipShown) {
           roomTipShown = true;
           useStore.getState().toast('Drag the room to move it, or a handle to resize it', 'info');
         }
@@ -770,6 +776,9 @@ export class MapEditor {
     const R = e.rect;
     const O = e.O;
     if (R.x === O.x && R.y === O.y && R.w === O.w && R.h === O.h) return null;
+    const f = this.host.facility();
+    const block = f ? layoutOfRoom(f, e.id) : undefined;
+    if (block) return { op: 'moveLayout', id: block.id, dx: R.x - O.x, dy: R.y - O.y };
     return e.mode === 'move' ? { op: 'moveRoom', id: e.id, dx: R.x - O.x, dy: R.y - O.y } : { op: 'resizeRoom', id: e.id, ...R };
   }
 
@@ -815,7 +824,8 @@ export class MapEditor {
       if (st.roomEdit) st.editRoom(null);
       return;
     }
-    const O = outerOf(room);
+    const block = layoutOfRoom(f, room.id);
+    const O = block ? { x: block.x, y: block.y, w: block.w, h: block.h } : outerOf(room);
     const R = e?.rect ?? O;
     const why = e?.why ?? null;
     const col = why ? BAD : 0x62a8ff;
@@ -829,15 +839,22 @@ export class MapEditor {
       // The room as it would be, following the finger.
       const dx = R.x - O.x;
       const dy = R.y - O.y;
-      for (let y = O.y; y < O.y + O.h; y++)
+      // (A layout's block: one dark slab under its pieces, cheap to draw every frame on a phone.)
+      if (block) g.fillStyle(why ? 0x7a3434 : 0x1c1a22, 0.92).fillRect((O.x + dx) * T, (O.y + dy) * T, O.w * T, O.h * T);
+      else for (let y = O.y; y < O.y + O.h; y++)
         for (let x = O.x; x < O.x + O.w; x++) {
           const i = y * fl.width + x;
           const t = fl.tiles[i];
-          const c = t === TILE.FLOOR || t === TILE.HALL ? tileColour(fl.finish?.[i] ?? '', x, y) : t === TILE.GLASS ? 0x6fb7d6 : t === TILE.DOOR ? 0xc99a4a : 0x3a3f4c;
+          const fin = fl.finish?.[i] ?? '';
+          // A layout's block: nothing where it is bare ground, its painted floor dark (the pieces
+          // follow as pictures).
+          if (block && t === TILE.FLOOR && fl.areas[i] === OPEN_GROUND && (!fin || fin === 'void')) continue;
+          const painted = /^(bd|ops|oh)-floor-/.test(fin) || isPaintedRock(fl, i);
+          const c = painted ? 0x1c1a22 : t === TILE.FLOOR || t === TILE.HALL ? tileColour(fin, x, y) : t === TILE.GLASS ? 0x6fb7d6 : t === TILE.DOOR ? 0xc99a4a : 0x3a3f4c;
           g.fillStyle(why ? 0x7a3434 : c, 0.92).fillRect((x + dx) * T, (y + dy) * T, T, T);
         }
       for (const o of f.objects) {
-        if (o.roomId !== room.id) continue;
+        if (block ? !(o.x >= O.x && o.y >= O.y && o.x + o.w <= O.x + O.w && o.y + o.h <= O.y + O.h) : o.roomId !== room.id) continue;
         const { art, key } = this.art(o);
         let img = this.roomGhosts.get(o.id);
         if (!img) {
@@ -862,12 +879,12 @@ export class MapEditor {
     ] as const)
       g.lineStyle(lw / z * 2, col, a).strokeRect(X, Y, W, H);
     const hs = 9 / z;
-    for (const h of roomHandles(R)) {
+    for (const h of block ? [] : roomHandles(R)) {
       const held = e?.mode === 'resize' && e.handle === h.k;
       g.fillStyle(held ? col : 0xf2feff, 1).fillRect(h.x - hs / 2, h.y - hs / 2, hs, hs);
       g.lineStyle(1.5 / z, col, 1).strokeRect(h.x - hs / 2, h.y - hs / 2, hs, hs);
     }
-    const label = why ?? (e ? `${R.w - 2} × ${R.h - 2}` : `${room.name.toUpperCase()}  ${room.bounds.w} × ${room.bounds.h}`);
+    const label = why ?? (block ? (e ? `${block.name.toUpperCase()}` : `${block.name.toUpperCase()}  ·  DRAG TO MOVE`) : e ? `${R.w - 2} × ${R.h - 2}` : `${room.name.toUpperCase()}  ${room.bounds.w} × ${room.bounds.h}`);
     if (!this.roomEditLabel) this.roomEditLabel = this.host.scene.add.text(0, 0, '', { fontFamily: '"IBM Plex Mono", monospace', fontSize: '12px', color: '#e8f2ff', backgroundColor: '#0a1218', padding: { x: 5, y: 3 } }).setOrigin(0.5, 1).setDepth(4160).setResolution(3);
     this.roomEditLabel.setText(label).setColor(why ? '#ffb0a8' : '#e8f2ff').setPosition(X + W / 2, Y - 8 / z).setScale(1 / z).setVisible(true);
   }
@@ -1908,6 +1925,44 @@ export class MapEditor {
     }
   }
 
+  /**
+   * A ready-made layout (the computer lab, the speech hall, the biodome) set down on this map, in the
+   * middle of the view or the nearest empty ground, and picked: drag it to move it. False when it
+   * can't go on this map (said why).
+   */
+  async placeLayout(full: Facility, name: string): Promise<boolean> {
+    const f = this.host.facility();
+    if (!f) return false;
+    const toast = useStore.getState().toast;
+    if (f.site !== 'open') {
+      toast('Layouts go on maps you build: start a new map (Facility menu), then place it', 'error');
+      return false;
+    }
+    const src = cropLayout(reviseMaps(reviseHall(full)));
+    const b = layoutBounds(src);
+    if (!b) return false;
+    const v = this.viewTiles();
+    const spot = findLayoutSpot(f, src, Math.round(v.cx - b.w / 2), Math.round(v.cy - b.h / 2), Math.max(f.floors[0].width, f.floors[0].height));
+    if (!spot) {
+      toast(`No empty ground on this map big enough for the ${name} (${b.w} × ${b.h})`, 'error');
+      return false;
+    }
+    const id = `layout-${Date.now().toString(36)}`;
+    if (!(await this.send({ op: 'placeLayout', layout: src, x: spot.x, y: spot.y, id, name }))) return false;
+    const nf = this.host.facility();
+    const l = nf?.layouts?.find((x) => x.id === id);
+    const room = nf && l ? roomOfLayout(nf, l) : undefined;
+    const st = useEditor.getState();
+    if (room) st.editRoom(room.id);
+    if (l) {
+      // Into view, the whole of it.
+      const zoom = this.host.scene.cameras.main.zoom * Math.min(1.4, (0.85 * (v.x1 - v.x0)) / l.w, (0.85 * (v.y1 - v.y0)) / l.h);
+      (this.host.scene as unknown as { focus?: (p: { x: number; y: number }, z?: number) => void }).focus?.({ x: l.x + l.w / 2, y: l.y + l.h / 2 }, Math.max(0.25, zoom));
+    }
+    toast(`${name} placed: drag it to move it`, 'info');
+    return true;
+  }
+
   /** The tiles you can see between the bars (the edit strip on the right included), and their middle. */
   viewTiles(): { x0: number; y0: number; x1: number; y1: number; cx: number; cy: number } {
     const scene = this.host.scene;
@@ -2338,7 +2393,7 @@ function floorChanges(f: Facility, x: number, y: number, finish: string): boolea
   if (x < 0 || y < 0 || x >= fl.width || y >= fl.height) return false;
   const i = y * fl.width + x;
   const t = fl.tiles[i];
-  if (t !== TILE.FLOOR && t !== TILE.HALL) return false;
+  if (t !== TILE.FLOOR && t !== TILE.HALL && !isPaintedRock(fl, i)) return false;
   if (finish === 'void' && fl.areas[i] !== OPEN_GROUND) return false;
   return (fl.finish?.[i] ?? '') !== finish;
 }

@@ -117,11 +117,14 @@ export function blankFacility(w: number = BLANK_W, h: number = BLANK_H, groundKi
 export const PAINTED_FINISH = /^(bd|ops)-floor-/;
 
 /**
- * Painted maps: rock under the picture (its walls, facades and backdrops). Nobody walks there, but
- * the wall pieces drawn over it stand there and can be put back there.
+ * Rock with a floor drawn on it: under a painted map's picture (its walls, facades and backdrops),
+ * or floor laid in under a wall piece. Nobody walks there, but the wall pieces drawn over it stand
+ * there (and can be put back there), and floor can be laid on it, under the walls.
  */
 export function isPaintedRock(floor: FacilityFloor, i: number): boolean {
-  return floor.tiles[i] === TILE.ROCK && PAINTED_FINISH.test(floor.finish?.[i] ?? '');
+  if (floor.tiles[i] !== TILE.ROCK) return false;
+  const f = floor.finish?.[i];
+  return !!f && f !== 'void';
 }
 
 /** Open maps: is this tile empty (black, not walkable)? Only bare open ground can be. */

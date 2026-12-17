@@ -2,6 +2,36 @@
 
 Newest entries at the top.
 
+## 2026-12-16 — Layouts placed on the map you're on; the speech hall in the lab's walls; floor under walls
+
+- **Placing layouts** (shared facility/placed.ts; ops `placeLayout`, `moveLayout`, `removeLayout`;
+  `Facility.layouts`). In Library > Packs, the computer lab, speech hall and biodome are placed on
+  the current map like a piece: in the middle of the view (or the nearest empty ground) and picked,
+  so you can drag them. A layout stays one block: tap anywhere on it to pick it, then drag to move
+  it with everything in it, people included. Delete in the dock takes it up, and Undo puts it back.
+  It only goes on empty ground on maps you build. A second copy gets ids of its own. It carries a
+  map cut down to its contents (`cropLayout`). "Open as its own map" is still there as the second
+  button. Labs, halls and biodomes opened as their own maps earlier are noted as layouts on load
+  (`adoptLayout`), so they move as blocks too.
+- **Speech hall** (maps/obsidianHall.ts `squareHall`, applied to saved halls on load). The grey
+  frame of obsidian wall tiles is gone, so the hall stands on the black like the lab. Its stepped
+  stone walls are replaced by the lab's own pieces: north bays either side of the stage, the
+  square-capped side panels down both sides, and entrance facades either side of its pediment. It
+  keeps its own size and every seat. The walls stand on rock with the hall's floor drawn under them.
+  The door moved in under the pediment, and corners closed in by the stage are walled. All 113
+  seats and spots are reachable from the door.
+- **Floor laid in under walls** (Mike's recording). Floor can now be laid on the rock under a
+  painted map's walls. It is drawn there, but stays unwalkable, and wall pieces can still stand on
+  it, so a checker hallway runs right up against the lab's wall. The lab's entrance foot (sealed with
+  rock in the pack) is opened, so a hallway outside leads in.
+- Rock under a map's picture is now any rock with floor drawn on it (shared `isPaintedRock`).
+- The Library's Digital Operations import button is hidden once the pack is installed.
+- No name plates on the lab and the speech hall.
+- Doors set in rock (the layouts' painted doorways) get no steel threshold.
+- Checked by touch in a phone-sized browser: placed all three layouts on a blank map; dragged the
+  lab; placed the hall beside a lab opened on its own and moved the lab; laid a checker hallway up
+  to the lab's wall. A simulated day with all three on one map runs in under a second.
+
 ## 2026-12-16 — Lab wall pieces go back into their wall; the lab straight on the black
 
 Mike's recording: in the computer lab, a south facade piece had been dragged out of the wall onto

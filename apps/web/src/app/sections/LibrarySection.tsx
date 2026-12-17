@@ -3,7 +3,7 @@
  * character) and then tap the map where it should go. Pieces already on the map are edited by
  * tapping them on the map (ItemPanel); people by tapping them (the inspector).
  */
-import { DOOR_STYLES, FLOOR_FINISHES, WALL_STYLES, WINDOW_STYLES, type FacilityObject } from '@institute/shared';
+import { DOOR_STYLES, FLOOR_FINISHES, WALL_STYLES, WINDOW_STYLES, type Facility, type FacilityObject } from '@institute/shared';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { facilityCollection, fxCatalog, GROUPS, searchCatalog, type CatalogItem } from '../../editor/catalog';
 import { lookPresets, type LookPreset } from '../../editor/looks';
@@ -547,33 +547,43 @@ export function LibrarySection() {
               <b>{pack}</b>
               <span className="muted small">{items.filter((i) => i.tags === pack).length} assets</span>
             </div>
-            {(pack === HALL_NAME || pack === BIODOME_NAME) && <button className="btn primary" onClick={() => confirmAction({
-              title: pack === BIODOME_NAME ? 'Open the furnished biodome?' : 'Open the furnished hall?',
-              body: 'Save the current map first if you want to keep it. This opens the furnished layout as an editable map.',
-              confirmLabel: pack === BIODOME_NAME ? 'Open furnished biodome' : 'Open furnished hall',
-              onConfirm: async () => {
-                if (await loadMap(pack === BIODOME_NAME ? biodomeFacility() : obsidianHall(), pack)) {
-                  closeLibrary();
-                  requestAnimationFrame(showWholeFacility);
+            {(pack === HALL_NAME || pack === BIODOME_NAME || pack === OPERATIONS_NAME) && (() => {
+              const what = pack === BIODOME_NAME ? 'biodome' : pack === OPERATIONS_NAME ? 'computer lab' : 'hall';
+              const build = (): Facility | null => {
+                try {
+                  return pack === BIODOME_NAME ? biodomeFacility() : pack === OPERATIONS_NAME ? operationsMap() : obsidianHall();
+                } catch {
+                  return null;
                 }
-              },
-            })}>{pack === BIODOME_NAME ? 'Open furnished biodome' : 'Open furnished hall'}</button>}
-            {pack === OPERATIONS_NAME && <button className="btn primary" onClick={() => confirmAction({
-              title: 'Open furnished computer lab?',
-              body: 'Save the current map first if you want to keep it.',
-              confirmLabel: 'Open computer lab',
-              onConfirm: async () => {
-                const facility = operationsMap();
-                if (!facility) {
-                  useStore.getState().toast('Import the Digital Operations pack first.', 'error');
-                  return;
-                }
-                if (await loadMap(facility, OPERATIONS_NAME)) {
-                  closeLibrary();
-                  requestAnimationFrame(showWholeFacility);
-                }
-              },
-            })}>Open furnished computer lab</button>}
+              };
+              const missing = () => useStore.getState().toast(pack === OPERATIONS_NAME ? 'Import the Digital Operations pack first.' : 'The artwork has not loaded yet.', 'error');
+              return (
+                <div className="lib-pack-actions">
+                  {/* Set down on the map you are on, like a piece: then drag it where you want it. */}
+                  <button className="btn primary" onClick={() => {
+                    const facility = build();
+                    if (!facility) return missing();
+                    const ed = getScene()?.mapEditor;
+                    if (!ed) return;
+                    closeLibrary();
+                    void ed.placeLayout(facility, pack);
+                  }}>Place the {what} on this map</button>
+                  <button className="btn" onClick={() => confirmAction({
+                    title: `Open the ${what} as its own map?`,
+                    body: 'Save the current map first if you want to keep it. This opens the furnished layout as a map of its own.',
+                    confirmLabel: 'Open as its own map',
+                    onConfirm: async () => {
+                      const facility = build();
+                      if (!facility) return missing();
+                      if (await loadMap(facility, pack)) {
+                        closeLibrary();
+                        requestAnimationFrame(showWholeFacility);
+                      }
+                    },
+                  })}>Open as its own map</button>
+                </div>
+              );
+            })()}
             <PieceGrid key={pack} items={items.filter((i) => i.tags === pack)} tile={tile} />
           </div>
         ) : (
@@ -593,8 +603,9 @@ export function LibrarySection() {
                 }
               }} />
             </label>}
-            <label className="btn">
-              {packs.includes(OPERATIONS_NAME) ? 'Update Digital Operations pack' : 'Import Digital Operations pack'}
+            {/* Once the pack is in, nothing to show here (a new phone still gets the button). */}
+            {!packs.includes(OPERATIONS_NAME) && <label className="btn">
+              Import Digital Operations pack
               <input type="file" accept=".akpack" hidden onChange={async e => {
                 const file = e.target.files?.[0];
                 e.target.value = '';
@@ -607,7 +618,7 @@ export function LibrarySection() {
                   useStore.getState().toast(error instanceof Error ? error.message : 'Could not import pack.', 'error');
                 }
               }} />
-            </label>
+            </label>}
             <PackCards items={items} packs={packs} onOpen={setPack} />
           </>
         )

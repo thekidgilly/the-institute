@@ -831,6 +831,8 @@ html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%
 .pack-count { font-size: 11px; color: var(--muted); font-family: var(--font-mono); }
 .pack-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; padding: 6px 0; position: sticky; top: 0; z-index: 2; background: var(--panel, #131417); }
 .pack-head b { font-size: 13px; }
+.lib-pack-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
+.lib-pack-actions .btn { flex: 1 1 auto; }
 
 /* Library → Walls: three tool cards (Room, Wall, Remove wall). */
 .door-styles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }

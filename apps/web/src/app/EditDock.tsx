@@ -21,7 +21,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { finishSwatch } from '../game/front/finishes';
 import { doorSwatch } from '../game/front/doors';
 import { windowSwatch } from '../game/front/windows';
-import { DOOR_STYLES, WINDOW_STYLES } from '@institute/shared';
+import { DOOR_STYLES, layoutOfRoom, WINDOW_STYLES } from '@institute/shared';
 import { useEditor } from '../store/editor';
 import { useStore } from '../store/store';
 import { getScene } from '../game/PhaserGame';
@@ -39,7 +39,7 @@ const swatch = (id: string) => {
 };
 
 /** What is in hand: the piece, floor or wall tool being used (null when just tapping pieces). */
-function useCurrent(): { pic: ReactNode; name: string; piece?: boolean; room?: string; door?: string; window?: string; character?: string } | null {
+function useCurrent(): { pic: ReactNode; name: string; piece?: boolean; room?: string; layout?: string; door?: string; window?: string; character?: string } | null {
   const tool = useEditor((s) => s.tool);
   const person = useStore((s) => (s.selection?.kind === 'character' ? s.world?.characters.find((c) => c.id === s.selection!.id && c.status === 'active') ?? null : null));
   const item = useEditor((s) => s.item);
@@ -50,6 +50,8 @@ function useCurrent(): { pic: ReactNode; name: string; piece?: boolean; room?: s
   const sel = useStore((s) => (selectedId ? s.world?.facility.objects.find((o) => o.id === selectedId) ?? null : null));
   const roomEdit = useEditor((s) => s.roomEdit);
   const picked = useStore((s) => (roomEdit ? s.world?.facility.rooms.find((r) => r.id === roomEdit) ?? null : null));
+  // A room of a placed layout stands for the whole layout (moved and taken up as one block).
+  const block = useStore((s) => (roomEdit && s.world ? layoutOfRoom(s.world.facility, roomEdit) ?? null : null));
   const doorId = useEditor((s) => s.doorId);
   const doorKind = useEditor((s) => s.doorKind);
   const door = useStore((s) => (doorId ? s.world?.facility.doors.find((d) => d.id === doorId) ?? null : null));
@@ -66,7 +68,7 @@ function useCurrent(): { pic: ReactNode; name: string; piece?: boolean; room?: s
   if (tool === 'door' && doorKind) return { pic: doorPic(doorKind), name: doorName(doorKind) };
   if (tool === 'select' && win) return { pic: windowPic(win.kind), name: windowName(win.kind), window: win.id };
   if (tool === 'window' && windowKind) return { pic: windowPic(windowKind), name: windowName(windowKind) };
-  if (tool === 'select' && picked) return { pic: WALL_ICONS.room, name: picked.name, room: picked.id };
+  if (tool === 'select' && picked) return { pic: WALL_ICONS.room, name: block?.name ?? picked.name, room: picked.id, ...(block ? { layout: block.id } : {}) };
   if (tool === 'select' && sel) {
     const pic = thumbOf({ id: `sel-${sel.type}-${sel.sprite ?? ''}-${sel.variant ?? ''}-${sel.w}x${sel.h}`, type: sel.type, w: sel.w, h: sel.h, variant: sel.variant, sprite: sel.sprite });
     return { pic: <img src={pic} alt="" />, name: sel.label ?? sel.type.replace(/-/g, ' '), piece: true };
@@ -459,12 +461,12 @@ export function EditDock() {
             <div className="edit-dock-sep" />
             <button
               className="edit-dock-btn danger"
-              title="Take the room down (its furniture stays)"
+              title={current.layout ? 'Take the whole layout up (Undo puts it back)' : 'Take the room down (its furniture stays)'}
               tabIndex={open ? 0 : -1}
               onClick={() =>
                 void useStore
                   .getState()
-                  .run({ type: 'editFacility', edit: { op: 'removeRoom', id: current.room! } })
+                  .run({ type: 'editFacility', edit: current.layout ? { op: 'removeLayout', id: current.layout } : { op: 'removeRoom', id: current.room! } })
                   .then((r) => r.ok && ed().editRoom(null))
               }
             >

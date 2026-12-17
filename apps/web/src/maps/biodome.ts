@@ -1,4 +1,4 @@
-import { addMapReviser, blankFacility, TILE, type Facility, type FacilityObject, type Facing, type ActivityKind, type RoomTheme, type RoomPurpose } from '@institute/shared';
+import { addMapReviser, adoptLayout, blankFacility, paintedBounds, TILE, type Facility, type FacilityObject, type Facing, type ActivityKind, type RoomTheme, type RoomPurpose } from '@institute/shared';
 import plan from './biodomePlan.json';
 
 /**
@@ -111,3 +111,9 @@ export function reviseBiodome(f: Facility): Facility {
   return old ? { ...biodomeFacility(), rev: (f.rev ?? 0) + 1 } : f;
 }
 addMapReviser(reviseBiodome);
+/** A biodome opened as its own map: movable as one block all the same (facility/placed.ts). */
+export function movableBiodome(f: Facility): Facility {
+  const rooms = f.rooms.filter((r) => r.id.startsWith('bd-')).map((r) => r.id);
+  return rooms.length ? adoptLayout(f, BIODOME_NAME, paintedBounds(f, 'bd-floor-', rooms)) : f;
+}
+addMapReviser(movableBiodome);

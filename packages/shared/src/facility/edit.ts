@@ -13,6 +13,7 @@
  */
 import { HALL_FLAT, reviseHall } from './hallRevision';
 import { reviseMaps } from './mapRevisers';
+import { moveLayout, placeLayout, removeLayout } from './placed';
 import type { ActivityKind } from '../types/character';
 import type { Facing, ID } from '../types/core';
 import { grownOpenMap, isPaintedRock, isVoidTile, OPEN_GROUND, ROOM_TEMPLATES, roomLights } from './blank';
@@ -72,6 +73,10 @@ export type FacilityEdit =
   | { op: 'setWindowKind'; id: ID; kind: WindowKind }
   /** Swap in a whole map (new blank map, loading a saved one; undo swaps back). `shift` moves the people standing in a rectangle (undoing a room move). */
   | { op: 'replace'; facility: Facility; label?: string; shift?: RoomShift }
+  /** A ready-made layout set down on this map as one block (facility/placed.ts), moved, or taken up. */
+  | { op: 'placeLayout'; layout: Facility; x: number; y: number; id: ID; name: string }
+  | { op: 'moveLayout'; id: ID; dx: number; dy: number }
+  | { op: 'removeLayout'; id: ID }
   /** Move a room with everything in it (walls, windows, doors to the outside, floors, furniture, lights, people). */
   | { op: 'moveRoom'; id: ID; dx: number; dy: number }
   /** Give a room new walls (outer rectangle, walls included): its contents stay put, doors and windows move with their wall. */
@@ -609,6 +614,26 @@ function applyEdit(facility: Facility, e: FacilityEdit): EditResult {
       // (A hall from the Obsidian pack gets its revisions: floor behind the art closed, the podium's place.)
       return { facility: { ...reviseMaps(reviseHall(grownOpenMap(f))), rev: Math.max(facility.rev ?? 0, f.rev ?? 0) + 1 }, inverse: { op: 'replace', facility, label: 'previous map' }, summary: e.shift ? `Put back ${e.label ?? 'the room'}` : `Loaded ${e.label ?? 'a map'}`, tiles: [], ...(e.shift ? { shift: e.shift } : {}) };
     }
+    case 'placeLayout': {
+      // (The layout with its revisions, as it would be if opened on its own.)
+      const src = reviseMaps(reviseHall(e.layout));
+      const nf = placeLayout(facility, src, e.x, e.y, e.id, e.name, fail);
+      const l = nf.layouts!.find((x) => x.id === e.id)!;
+      const tiles: { x: number; y: number }[] = [];
+      for (let y = l.y; y < l.y + l.h; y++) for (let x = l.x; x < l.x + l.w; x++) tiles.push({ x, y });
+      return { facility: nf, inverse: { op: 'removeLayout', id: e.id }, summary: `Placed ${e.name}`, tiles };
+    }
+    case 'moveLayout': {
+      const l = (facility.layouts ?? []).find((x) => x.id === e.id) ?? fail('No such layout');
+      const nf = moveLayout(facility, e.id, e.dx, e.dy, fail);
+      return { facility: nf, inverse: { op: 'moveLayout', id: e.id, dx: -e.dx, dy: -e.dy }, summary: `Moved ${l.name}`, tiles: [], shift: { x: l.x, y: l.y, w: l.w, h: l.h, dx: e.dx, dy: e.dy } };
+    }
+    case 'removeLayout': {
+      const l = (facility.layouts ?? []).find((x) => x.id === e.id) ?? fail('No such layout');
+      const tiles: { x: number; y: number }[] = [];
+      for (let y = l.y; y < l.y + l.h; y++) for (let x = l.x; x < l.x + l.w; x++) tiles.push({ x, y });
+      return { facility: removeLayout(facility, e.id, fail), inverse: { op: 'replace', facility, label: l.name }, summary: `Took up ${l.name}`, tiles };
+    }
     case 'moveRoom': {
       if (!Number.isInteger(e.dx) || !Number.isInteger(e.dy) || (!e.dx && !e.dy)) fail('It is already there');
       const r = facility.rooms.find((x) => x.id === e.id) ?? fail('No such room');
@@ -772,7 +797,8 @@ function applyEdit(facility: Facility, e: FacilityEdit): EditResult {
         if (c.x < 0 || c.y < 0 || c.x >= floor.width || c.y >= floor.height) continue;
         const i = c.y * floor.width + c.x;
         const t = floor.tiles[i];
-        if (t !== TILE.FLOOR && t !== TILE.HALL) continue;
+        // Floor goes on floor, and in under the walls of a painted map (right up against them).
+        if (t !== TILE.FLOOR && t !== TILE.HALL && !isPaintedRock(floor, i)) continue;
         // Emptying ground (black) only applies to open ground, not to rooms.
         if (c.finish === 'void' && floor.areas[i] !== OPEN_GROUND) continue;
         if ((fin[i] ?? '') === c.finish) continue;

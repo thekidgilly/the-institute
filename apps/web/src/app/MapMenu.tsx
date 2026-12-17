@@ -33,6 +33,13 @@ export function showWholeFacility(): void {
     y0 = Math.min(y0, y);
     y1 = Math.max(y1, y + 1);
   });
+  // Placed layouts whole (their walls stand outside their rooms).
+  for (const l of w.facility.layouts ?? []) {
+    x0 = Math.min(x0, l.x);
+    y0 = Math.min(y0, l.y);
+    x1 = Math.max(x1, l.x + l.w);
+    y1 = Math.max(y1, l.y + l.h);
+  }
   const cam = scene.cameras.main;
   const zoom = Math.min(cam.width / ((x1 - x0) * 16 + 48), cam.height / ((y1 - y0) * 16 + 48));
   focusMap((x0 + x1) / 2, (y0 + y1) / 2, Math.max(0.25, zoom));

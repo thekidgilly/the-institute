@@ -411,6 +411,16 @@ export interface SurveillanceCamera {
   enabled: boolean;
 }
 
+/** A ready-made layout placed on a map you build, kept as one block (facility/placed.ts). */
+export interface PlacedLayout {
+  id: ID;
+  name: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export interface Facility {
   floors: FacilityFloor[];
   rooms: Room[];
@@ -435,4 +445,6 @@ export interface Facility {
   ambient?: 'day' | 'dusk' | 'night';
   /** Version of the licensed-art pieces placed into the facility (facility/extras.ts). */
   extras?: number;
+  /** Ready-made layouts placed on this map, each movable as one block. */
+  layouts?: PlacedLayout[];
 }

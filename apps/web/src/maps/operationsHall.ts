@@ -1,16 +1,27 @@
-import { addMapReviser, OPEN_GROUND, TILE, type Facility } from '@institute/shared';
+import { addMapReviser, adoptLayout, OPEN_GROUND, paintedBounds, TILE, type Facility } from '@institute/shared';
 
 /**
  * v1.0.94 stood the computer lab (Digital Operations Hall) inside a ring of the game's obsidian
  * walls, like the speech hall's frame. Mike wants the lab's own walls straight against the black, so
  * labs opened or saved with that ring get it taken off again: back to the bare (black) open ground
- * it was built on. Only the whole ring as it was laid is taken off, never walls built since.
+ * it was built on. Only the whole ring as it was laid is taken off, never walls built since. And the
+ * foot of the entrance steps, sealed with rock in the pack, is opened, so a hallway laid outside
+ * leads in.
  */
 export function reviseOperations(f: Facility): Facility {
   if (!f.rooms.some((r) => r.id === 'ops-hall')) return f;
+  let g = unframe(f);
+  // No name plate on it (Mike, 16 Dec).
+  if (g.rooms.some((r) => r.id.endsWith('ops-hall') || r.id.endsWith('ops-entry') ? !!r.sign : false))
+    g = { ...g, rooms: g.rooms.map((r) => ((r.id.endsWith('ops-hall') || r.id.endsWith('ops-entry')) && r.sign ? (({ sign: _s, ...rest }) => rest)(r) : r)) };
+  // Opened as its own map before layouts could be placed: movable as one block all the same.
+  return adoptLayout(g, 'Digital Operations Hall', paintedBounds(g, 'ops-floor-', ['ops-hall', 'ops-entry']));
+}
+
+function unframe(f: Facility): Facility {
   const floor = f.floors[0];
   const fin = floor.finish;
-  if (!fin || !floor.walls) return f;
+  if (!fin) return f;
   const W = floor.width;
   // The painting: the tiles showing it.
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -30,15 +41,24 @@ export function reviseOperations(f: Facility): Facility {
     if (!open.has(x)) ring.push((y1 + 1) * W + x);
   }
   for (let y = y0; y <= y1; y++) ring.push(y * W + x0 - 1, y * W + x1 + 1);
-  if (!ring.every((i) => floor.tiles[i] === TILE.WALL && floor.walls![i] === 'obsidian')) return f;
+  const framed = !!floor.walls && ring.every((i) => floor.tiles[i] === TILE.WALL && floor.walls![i] === 'obsidian');
+  // The pack seals the foot of its entrance steps with rock: open it, so a hallway laid outside
+  // the lab leads in.
+  const foot = [...open].map((x) => y1 * W + x).filter((i) => floor.tiles[i] === TILE.ROCK && floor.areas[i - W]);
+  if (!framed && !foot.length) return f;
   const ground = f.rooms.some((r) => r.id === OPEN_GROUND) ? OPEN_GROUND : '';
   const tiles = floor.tiles.slice();
-  const walls = floor.walls.slice();
+  const walls = (floor.walls ?? Array<string>(floor.tiles.length).fill('')).slice();
   const areas = floor.areas.slice();
-  for (const i of ring) {
+  if (framed)
+    for (const i of ring) {
+      tiles[i] = TILE.FLOOR;
+      walls[i] = '';
+      areas[i] = ground;
+    }
+  for (const i of foot) {
     tiles[i] = TILE.FLOOR;
-    walls[i] = '';
-    areas[i] = ground;
+    areas[i] = areas[i - W];
   }
   return { ...f, floors: [{ ...floor, tiles, walls, areas }, ...f.floors.slice(1)], rev: (f.rev ?? 0) + 1 };
 }

@@ -488,6 +488,8 @@ function handle(sim: Simulation, cmd: DirectorCommand): Outcome {
       const covered: { x: number; y: number }[] = [...res.tiles];
       if (res.object?.blocking) for (let y = res.object.y; y < res.object.y + res.object.h; y++) for (let x = res.object.x; x < res.object.x + res.object.w; x++) covered.push({ x, y });
       if ((cmd.edit.op === 'setTile' && cmd.edit.tile === 'floor') || cmd.edit.op === 'paintFloor') covered.length = 0;
+      // A whole layout set down or taken up: anyone in its way steps aside (applyFacilityChange).
+      if (cmd.edit.op === 'placeLayout' || cmd.edit.op === 'removeLayout') covered.length = 0;
       for (const t of covered) if (sim.occupancy.has(sim.grid.idx(t.x, t.y))) fail('Someone is standing there');
       sim.applyFacilityChange(res.facility, res.shift);
       if (cmd.edit.op === 'initGrounds') return { summary: res.summary, quiet: true };

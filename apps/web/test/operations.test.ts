@@ -54,17 +54,28 @@ describe('Digital Operations Hall (computer lab)', () => {
       expect(nf.walls?.[i]).toBe('');
       expect(nf.areas[i]).toBe(OPEN_GROUND);
     }
-    // The painting and the people's floor are left as they were.
-    for (let i = 0; i < nf.tiles.length; i++) if (fl.finish?.[i]) expect(nf.tiles[i]).toBe(fl.tiles[i]);
+    // The painting and the people's floor are left as they were, but for the foot of the entrance
+    // passage, which the pack sealed with rock: open now, so a hallway laid outside leads in.
+    for (let i = 0; i < nf.tiles.length; i++) {
+      if (!fl.finish?.[i]) continue;
+      const foot = Math.floor(i / fl.width) === 39 && i % fl.width >= 28 && i % fl.width <= 31;
+      expect(nf.tiles[i], `${i % fl.width},${Math.floor(i / fl.width)}`).toBe(foot ? TILE.FLOOR : fl.tiles[i]);
+      if (foot) expect(nf.areas[i]).toBe('ops-entry');
+    }
     // Once only, only the lab, and only the whole ring as it was laid.
     expect(reviseOperations(f)).toBe(f);
-    const plain = lab();
+    const plain = reviseOperations(lab());
     expect(reviseOperations(plain)).toBe(plain);
     const other = blankFacility(32, 24);
     expect(reviseOperations(other)).toBe(other);
-    const built = structuredClone(framed);
-    built.floors[0].walls![ring[5]] = 'panel';
-    expect(reviseOperations(built)).toBe(built);
+    const built = reviseOperations(structuredClone(framed));
+    const again = structuredClone(framed);
+    again.floors[0].tiles = [...built.floors[0].tiles];
+    for (const i of ring) again.floors[0].tiles[i] = TILE.WALL;
+    again.floors[0].walls![ring[5]] = 'panel';
+    expect(reviseOperations(again).floors[0]).toBe(again.floors[0]);
+    // (A lab opened as its own map is noted as a layout, to move as one block.)
+    expect(f.layouts).toEqual([{ id: 'layout-digital-operations-hall', name: 'Digital Operations Hall', x: 20, y: 20, w: 20, h: 20 }]);
     // Labs already open or saved lose it as they load.
     expect(reviseMaps(structuredClone(framed)).floors[0].tiles[at(19, 19)]).toBe(TILE.FLOOR);
   });
@@ -93,6 +104,31 @@ describe('Digital Operations Hall (computer lab)', () => {
     expect(() => applyFacilityEdit(f, { op: 'move', id: 'lamp', x: 29, y: 33 })).toThrow(/one room/);
     // And people still can't walk on the wall it went back to.
     expect(new NavGrid(f.floors[0], f).isWalkable(23, 35)).toBe(false);
+  });
+
+  it('lays floor right up against the walls, in under them', () => {
+    let f = reviseOperations(lab());
+    f.objects.push({ ...piece(f, 21, 37, 7, 1), roomId: 'ops-hall' });
+    const fl0 = f.floors[0];
+    // A checker hallway outside the lab, dragged up over the wall's foot (rock under the painting).
+    const cells: { x: number; y: number; finish: string }[] = [];
+    for (let y = 36; y <= 42; y++) for (let x = 20; x <= 27; x++) cells.push({ x, y, finish: 'lodge-checker' });
+    f = applyFacilityEdit(f, { op: 'paintFloor', cells }).facility;
+    const fl = f.floors[0];
+    const at = (x: number, y: number) => y * fl.width + x;
+    for (const c of cells) expect(fl.finish?.[at(c.x, c.y)], `${c.x},${c.y}`).toBe('lodge-checker');
+    // The wall's tiles stay wall: nobody walks there, even with the facade standing on them...
+    const grid = new NavGrid(fl, f);
+    for (let y = 36; y <= 39; y++) for (let x = 21; x <= 27; x++) expect(grid.isWalkable(x, y), `${x},${y}`).toBe(fl0.tiles[at(x, y)] !== TILE.ROCK);
+    // ...the hallway outside is walked on...
+    expect(grid.isWalkable(24, 41)).toBe(true);
+    // ...and the facade can still be put back on its wall over the new floor.
+    const id = f.objects[0].id;
+    f = applyFacilityEdit(f, { op: 'move', id, x: 22, y: 30 }).facility;
+    f = applyFacilityEdit(f, { op: 'move', id, x: 21, y: 37 }).facility;
+    expect(f.objects.find((o) => o.id === id)).toMatchObject({ x: 21, y: 37 });
+    // Plain rock at a map's edge takes no floor.
+    expect(() => applyFacilityEdit(blankFacility(20, 20), { op: 'paintFloor', cells: [{ x: 0, y: 5, finish: 'lodge-checker' }] })).toThrow();
   });
 
   it('keeps people off wall pieces drawn over the painting\'s rock', () => {
