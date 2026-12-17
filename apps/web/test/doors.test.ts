@@ -79,7 +79,7 @@ function check(f: Facility): { views: string[] } {
       }
     // Nothing of the door's own faces left out of its picture.
     const len = d.tiles.length;
-    const R = horizontal ? { x: look.tx * T, y: look.ty * T - 4, w: len * T, h: T + 4 + 13 } : { x: look.tx * T - 4, y: look.ty * T, w: T + 8, h: len * T };
+    const R = horizontal ? { x: look.tx * T, y: look.ty * T - 8, w: len * T, h: T + 8 + 13 } : { x: look.tx * T - 4, y: look.ty * T, w: T + 8, h: len * T };
     for (let Y = R.y; Y < R.y + R.h; Y++)
       for (let X = R.x; X < R.x + R.w; X++) {
         const v = own(label[Y * width + X]);
@@ -115,9 +115,9 @@ describe('doors in walls', () => {
     ]);
     const [back, front, left] = f.doors.map((d) => doorLook(f, d));
     // The back wall's door: from the wall tile's top down to the face's foot (13 px into the room).
-    expect([back.y, back.y + back.h]).toEqual([10 * T, 11 * T + 13]);
-    // The front wall's door: from its low face (4 px over the floor) to the wall tile's foot.
-    expect([front.y, front.y + front.h]).toEqual([17 * T - 4, 18 * T]);
+    expect([back.y, back.y + back.h]).toEqual([10 * T - 3, 11 * T + 13]);
+    // The front wall's door: from its raised face (8 px over the floor) to the wall tile's foot.
+    expect([front.y, front.y + front.h]).toEqual([17 * T - 8, 18 * T]);
     // The left wall's door: from the wall tile's outer edge to its face's foot (4 px over the floor).
     expect([left.x, left.x + left.w]).toEqual([10 * T, 11 * T + 4]);
   });
@@ -132,9 +132,9 @@ describe('doors in walls', () => {
     ]);
     expect(check(f).views).toEqual(['left+right', 'back+front']);
     const [side, wall] = f.doors.map((d) => doorLook(f, d));
-    expect(side.top).toEqual({ a: 5, b: 11 });
+    expect(side.top).toEqual({ a: 7, b: 9 });
     // (The doorway between the faces: what the taller back wall leaves of the wall's thickness.)
-    expect(wall.top).toEqual({ a: 4, b: 5 });
+    expect(wall.top).toEqual({ a: 8, b: 9 });
   });
 
   it('is cut at the corners exactly like the walls', () => {
