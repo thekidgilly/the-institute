@@ -14,6 +14,9 @@ export interface PathOptions {
   maxExpand?: number;
 }
 
+/** Finishes of maps painted as one picture (the biodome, the computer lab). */
+const PAINTED_FLOOR = /^(bd|ops)-floor-/;
+
 export class NavGrid {
   readonly width: number;
   readonly height: number;
@@ -44,7 +47,8 @@ export class NavGrid {
       for (let y = o.y; y < o.y + o.h; y++)
         for (let x = o.x; x < o.x + o.w; x++) {
           const i = this.idx(x, y);
-          if (floor.tiles[i] === TILE.ROCK && floor.finish?.[i]?.startsWith("bd-floor-")) continue;
+          // (A painted map's walls are rock under the painting: a wall piece drawn over them is no floor.)
+          if (floor.tiles[i] === TILE.ROCK && PAINTED_FLOOR.test(floor.finish?.[i] ?? '')) continue;
           this.cost[i] = o.blocking ? 0 : Math.max(this.cost[i], 6);
         }
       // Floor the piece's art covers beyond its footprint (a wall or backdrop drawn as a piece).
@@ -115,19 +119,22 @@ export class NavGrid {
     const startI = this.idx(sx, sy);
     const goalI = this.idx(gx, gy);
     const n = W * this.height;
-    const g = new Float32Array(n).fill(Infinity);
-    const came = new Int32Array(n).fill(-1);
-    const closed = new Uint8Array(n);
+    // Scratch kept between searches and marked per search, so a path across a small room on a
+    // big map doesn't clear the whole map's worth of arrays first.
+    const { g, came, seen, closed } = this.scratch(n);
+    const gen = ++this.gen;
     const heap = new MinHeap();
     g[startI] = 0;
+    came[startI] = -1;
+    seen[startI] = gen;
     heap.push(startI, this.h(sx, sy, gx, gy));
     const maxExpand = opts.maxExpand ?? n;
     let expanded = 0;
     while (heap.size > 0) {
       const cur = heap.pop();
       if (cur === goalI) break;
-      if (closed[cur]) continue;
-      closed[cur] = 1;
+      if (closed[cur] === gen) continue;
+      closed[cur] = gen;
       if (++expanded > maxExpand) return null;
       const cx = cur % W;
       const cy = (cur - cx) / W;
@@ -137,18 +144,19 @@ export class NavGrid {
         if (!this.inBounds(nx, ny)) continue;
         if (opts.leash && Math.max(Math.abs(nx-opts.leash.x), Math.abs(ny-opts.leash.y)) > 2) continue;
         const ni = ny * W + nx;
-        if (closed[ni]) continue;
+        if (closed[ni] === gen) continue;
         if (!this.passable(nx, ny, opts.clearance)) continue;
         if (opts.blocked && ni !== goalI && opts.blocked.has(ni)) continue;
         const ng = g[cur] + this.cost[ni];
-        if (ng < g[ni]) {
+        if (seen[ni] !== gen || ng < g[ni]) {
+          seen[ni] = gen;
           g[ni] = ng;
           came[ni] = cur;
           heap.push(ni, ng + this.h(nx, ny, gx, gy));
         }
       }
     }
-    if (came[goalI] === -1) return null;
+    if (seen[goalI] !== gen) return null;
     const path: Vec2[] = [];
     let c = goalI;
     while (c !== startI && c !== -1) {
@@ -159,13 +167,24 @@ export class NavGrid {
     return path;
   }
 
+  private gen = 0;
+  private scratchBufs: { g: Float32Array; came: Int32Array; seen: Uint32Array; closed: Uint32Array } | null = null;
+  private scratch(n: number) {
+    if (!this.scratchBufs || this.scratchBufs.g.length !== n || this.gen > 0xfffffff0) {
+      this.scratchBufs = { g: new Float32Array(n), came: new Int32Array(n), seen: new Uint32Array(n), closed: new Uint32Array(n) };
+      this.gen = 0;
+    }
+    return this.scratchBufs;
+  }
+
   /** Breadth-first set of tiles reachable from a start tile. */
   reachableFrom(start: Vec2, clearance: number): Set<number> {
     const seen = new Set<number>();
     const q: number[] = [this.idx(start.x, start.y)];
     seen.add(q[0]);
-    while (q.length) {
-      const cur = q.shift()!;
+    // (A read position, not shift(): shifting a long queue copies it every time.)
+    for (let head = 0; head < q.length; head++) {
+      const cur = q[head];
       const cx = cur % this.width;
       const cy = (cur - cx) / this.width;
       for (let k = 0; k < 4; k++) {

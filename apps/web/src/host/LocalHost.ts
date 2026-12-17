@@ -1,5 +1,6 @@
 // Upgrades saved copies of the ready-made biodome (registers itself).
 import '../maps/biodome';
+import '../maps/operationsHall';
 import { LocalBrain } from '@institute/ai/local';
 import { AIScheduler, KIMI, RelayAdapter, type FocusCheck, type UsageDelta } from '@institute/ai';
 import { KIMI_RELAY_URL, OLD_WORLD_KEY, relayAvailable, relayHeaders, SAVED_AT_KEY, WORLD_KEY } from '../cloud/cloud';

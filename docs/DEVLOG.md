@@ -2,6 +2,46 @@
 
 Newest entries at the top.
 
+## 2026-12-16 — Computer lab in the speech hall's stone; people work there all day
+
+Mike asked for the Digital Operations Hall (computer lab) to look like the Obsidian Assembly Hall
+(speech hall), as rooms of one building, without importing another file. All of it is applied in
+the app to the pack he already has installed; no pack art is in the repository.
+
+- **Walls restyled as they are drawn** (game/operationsRestyle.ts, hooked into licensed.ts
+  `sprite()` for the operations atlas): the lab's wall pieces, banners and door move from warm
+  brown, gold-veined marble to the hall's stone at the same brightness: violet-black in shadow,
+  cool violet-grey in the light. Bright, rich gold trim and lamps are kept (a touch quieter, like
+  the hall's antique gold). Red banners and cyan screens are left as painted, and tan stone and
+  veins go grey. The black left round the walls, on the pieces and on the floor painting, becomes
+  the hall's dark violet-grey ledge, with a lighter lip where it meets the walls.
+- **The hall's frame round the lab** (maps/operationsHall.ts, `reviseOperations`, registered with
+  `addMapReviser`): a ring of the game's obsidian walls round the painting, like the speech hall
+  has, open where the entrance steps come out. It applies to the lab when it opens and to labs
+  already open or saved.
+- **People off the south wall.** Non-blocking wall pieces drawn over the painting's rock made it
+  walkable, so people could wander along the entrance facade. The rule that kept the biodome's
+  painted rock off-limits now covers painted maps in general (grid.ts `PAINTED_FLOOR`).
+- **Hungry people froze in maps with nowhere to eat.** In a lab with no canteen, hunger broke off
+  work every step: the person re-decided, chose work again and was broken off again, about 6,000
+  times in two hours. After breaking off for an urgent need, what they choose now stands for half
+  an hour (engine `needsQuietUntil`). The same churn made the simulation over 100 times slower in
+  the lab.
+- **Simulation speed on big maps.** A decision checked every tile of every room for one it could
+  reach. On a black 256 × 256 open site that is 65,000 tiles per decision for the unreachable
+  ground; it now walks the shorter of the room and the reachable floor. The breadth-first search
+  used `shift()` (copying its queue every step), and every path search cleared three
+  map-sized arrays. These are now a read position and per-search marks on kept scratch arrays.
+  A simulated day in the lab went from about 58 s to 0.5 s in tests.
+- Checked with Mike's installed pack (locally, not committed): all 69 work places reachable from
+  the entrance and the hall's middle, no walkable floor cut off, nothing walkable on the south
+  wall. Over a simulated day every autonomous person worked, always settled at a desk spot, and no
+  two people ever shared a tile. In the browser, people sit at the operator desks and the server
+  banks through the afternoon.
+- Tests: apps/web/test/operations.test.ts (the frame and its opening on a stand-in lab, painted
+  rock not walkable under wall pieces, hungry people not re-deciding every step where there's no
+  food, and the recolour keeping gold, red and cyan).
+
 ## 2026-12-16 — Digital Operations Hall private pack (review branch)
 
 - Added a private, digest-checked .akpack loader and a Library → Packs entry with an editable furnished map. The art and Facility snapshot stay in the Director's device cache, separate from the existing licensed and Obsidian Hall atlases. No art or credentials are committed.

@@ -116,6 +116,8 @@ interface Runtime {
   retargetAt: number;
   spotKey: string | null;
   nextSocialAt: number;
+  /** No urgent need breaks off what they are doing before this step (see interrupt). */
+  needsQuietUntil?: number;
 }
 
 interface Conversation {
@@ -508,7 +510,7 @@ export class Simulation {
       return;
     }
     // Urgent needs interrupt low-priority activities (autonomous only).
-    if (c.autonomy === 'autonomous' && a.source !== 'director' && a.source !== 'experiment') {
+    if (c.autonomy === 'autonomous' && a.source !== 'director' && a.source !== 'experiment' && this.step >= (rt.needsQuietUntil ?? 0)) {
       if (c.needs.hunger < 10 && a.kind !== 'eat' && a.priority < 4) return this.interrupt(c, rt, 'hunger');
       if (c.needs.energy < 8 && a.kind !== 'sleep' && a.kind !== 'rest' && a.priority < 4) return this.interrupt(c, rt, 'exhaustion');
     }
@@ -540,6 +542,10 @@ export class Simulation {
   }
 
   private interrupt(c: Character, rt: Runtime, why: string): void {
+    // Whatever they choose now stands for half an hour: on a map with nowhere to eat or sleep
+    // (a computer lab) the need can't be met, and asking again every step left them frozen,
+    // breaking off and re-deciding all day.
+    rt.needsQuietUntil = this.step + 300;
     this.endActivity(c, rt);
     this.requestDecision(c, rt, 'interrupted', `Interrupted by ${why}`);
   }
@@ -1763,12 +1769,25 @@ export class Simulation {
     const rooms: RoomOption[] = this.world.facility.rooms.map((r) => {
       const centre = { x: Math.floor(r.bounds.x + r.bounds.w / 2), y: Math.floor(r.bounds.y + r.bounds.h / 2) };
       let reachable = false;
-      for (let y = r.bounds.y; y < r.bounds.y + r.bounds.h && !reachable; y++)
-        for (let x = r.bounds.x; x < r.bounds.x + r.bounds.w; x++)
-          if (reach.has(this.grid.idx(x, y))) {
+      const b = r.bounds;
+      if (reach.size < b.w * b.h) {
+        // (A big room out of reach, such as the black open ground round a building, would mean a
+        // look at every tile of the map: the floor people can reach is the shorter list.)
+        const W = this.grid.width;
+        for (const i of reach) {
+          const x = i % W, y = (i - x) / W;
+          if (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) {
             reachable = true;
             break;
           }
+        }
+      } else
+        for (let y = b.y; y < b.y + b.h && !reachable; y++)
+          for (let x = b.x; x < b.x + b.w; x++)
+            if (reach.has(this.grid.idx(x, y))) {
+              reachable = true;
+              break;
+            }
       const occupants = this.activeCharacters().filter((o) => areaAt(this.grid.floor, o.position.x, o.position.y) === r.id).length;
       return { id: r.id, name: r.name, purposes: r.purposes, reachable, occupants, distance: manhattan(centre, rt.tile) };
     });

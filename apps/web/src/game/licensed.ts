@@ -4,6 +4,7 @@ import { readHallPack } from './hallPack';
 import { readOperationsPack } from './operationsPack';
 import type { Facility } from '@institute/shared';
 import { cutOutHallPiece, hasHallCutout } from './hallCutouts';
+import { restyleOperationsArt } from './operationsRestyle';
 /**
  * Licensed art: craftpix trees, crystals and guild hall furniture, and the Modern Hospital props,
  * packed into one atlas (scripts/licensed/build_atlas.py). The atlas is downloaded at build time
@@ -255,6 +256,8 @@ export function sprite(name: string): HTMLCanvasElement | null {
   ctx.drawImage(source.img, f[0], f[1], f[2], f[3], 0, 0, f[2], f[3]);
   // The hall's free-standing pieces: cut out of the background they were painted on.
   if (source === hall) cutOutHallPiece(name, c);
+  // The computer lab in the speech hall's stone (operationsRestyle.ts).
+  if (source === operations) restyleOperationsArt(name, c);
   cache.set(name, c);
   return c;
 }
