@@ -3,7 +3,7 @@
  * Walls, rock, glass and blocking furniture are impassable. Walkable furniture (beds, sofas)
  * costs more so paths avoid it. Doors are passable unless locked or above the walker's clearance.
  */
-import { DECOR_TYPES, isVoidTile, TILE, type Door, type Facility, type FacilityFloor, type Vec2 } from '@institute/shared';
+import { DECOR_TYPES, isPaintedRock, isVoidTile, TILE, type Door, type Facility, type FacilityFloor, type Vec2 } from '@institute/shared';
 
 export interface PathOptions {
   leash?: Vec2;
@@ -13,9 +13,6 @@ export interface PathOptions {
   /** Max nodes to expand before giving up. */
   maxExpand?: number;
 }
-
-/** Finishes of maps painted as one picture (the biodome, the computer lab). */
-const PAINTED_FLOOR = /^(bd|ops)-floor-/;
 
 export class NavGrid {
   readonly width: number;
@@ -48,7 +45,7 @@ export class NavGrid {
         for (let x = o.x; x < o.x + o.w; x++) {
           const i = this.idx(x, y);
           // (A painted map's walls are rock under the painting: a wall piece drawn over them is no floor.)
-          if (floor.tiles[i] === TILE.ROCK && PAINTED_FLOOR.test(floor.finish?.[i] ?? '')) continue;
+          if (isPaintedRock(floor, i)) continue;
           this.cost[i] = o.blocking ? 0 : Math.max(this.cost[i], 6);
         }
       // Floor the piece's art covers beyond its footprint (a wall or backdrop drawn as a piece).

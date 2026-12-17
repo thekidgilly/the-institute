@@ -2,6 +2,33 @@
 
 Newest entries at the top.
 
+## 2026-12-16 — Lab wall pieces go back into their wall; the lab straight on the black
+
+Mike's recording: in the computer lab, a south facade piece had been dragged out of the wall onto
+the black below. Every drag back showed red and glided away again, and the only place it would go
+was in among the desks.
+
+- **Why.** The lab's walls are painted over rock. A piece set on rock counted as being "out on the
+  grounds" and was outside the perimeter fence, so it was refused. The empty black round the lab
+  counted as floor, so the piece could go out there.
+- **Painted walls take their pieces** (shared `isPaintedRock`, `placementProblem`): on a painted
+  map (the computer lab, the biodome), anything can stand on the rock under the picture. Nobody
+  walks there, so nothing put there is in anyone's way. A piece put back there keeps its room (or
+  takes the room beside it). All 176 lab pieces, and 18 of the biodome's 19 that couldn't be put
+  back before, can now go back where their map had them.
+- **The empty black is not floor**: pieces can't be dropped there any more (effects still can).
+  It's unwalkable nothing until a floor is laid, and it's where Mike's facade was lost.
+- **Clicks back into place** (MapEditor, licensed.ts `packHome`): a lab piece that is out of place
+  snaps exactly into its spot when dragged within two tiles of it. From its spot it can still be
+  nudged.
+- **No frame, no ledge.** Mike wants the lab straight on the black. The obsidian ring from v1.0.94
+  comes off labs opened or saved with it (`reviseOperations` now removes the whole ring as laid,
+  and nothing else), and the violet-grey fill round the walls is gone. The walls keep the speech
+  hall's stone colours.
+- Checked by touch in a phone-sized browser. A v1.0.94 lab save with the facade out on the black
+  opened without the ring. The facade was dragged up by finger: green over its spot, and it landed
+  exactly where the pack had it.
+
 ## 2026-12-16 — Computer lab in the speech hall's stone; people work there all day
 
 Mike asked for the Digital Operations Hall (computer lab) to look like the Obsidian Assembly Hall

@@ -15,7 +15,7 @@ import { HALL_FLAT, reviseHall } from './hallRevision';
 import { reviseMaps } from './mapRevisers';
 import type { ActivityKind } from '../types/character';
 import type { Facing, ID } from '../types/core';
-import { grownOpenMap, OPEN_GROUND, ROOM_TEMPLATES, roomLights } from './blank';
+import { grownOpenMap, isPaintedRock, isVoidTile, OPEN_GROUND, ROOM_TEMPLATES, roomLights } from './blank';
 import { CAMERA_SPRITE, CAMERA_FACES, cameraFaces } from './mounted-camera';
 import type { Rect, Vec2 } from '../types/core';
 import { DOOR_STYLES, GROUNDS, TILE, WALL_STYLES, WINDOW_STYLES, type Door, type FxSettings, type Facility, type FacilityFloor, type FacilityObject, type FacilityObjectType, type FacilityWindow, type InteractionSpot, type Room, type RoomLighting, type WindowKind } from '../types/facility';
@@ -288,7 +288,7 @@ export function onGrounds(floor: FacilityFloor, x: number, y: number): boolean {
   if (x < 0 || y < 0 || x >= floor.width || y >= floor.height) return true;
   const i = y * floor.width + x;
   const t = floor.tiles[i];
-  return !floor.areas[i] && t !== TILE.WALL && t !== TILE.GLASS && t !== TILE.DOOR;
+  return !floor.areas[i] && t !== TILE.WALL && t !== TILE.GLASS && t !== TILE.DOOR && !isPaintedRock(floor, i);
 }
 
 /** Where pieces may stand outside: within the perimeter fence. */
@@ -313,7 +313,9 @@ export function placementProblem(facility: Facility, o: { type: FacilityObjectTy
   // Out on the grounds: anywhere inside the fence that is not the building.
   if (onGrounds(floor, o.x, o.y)) return groundsProblem(facility, o, ignoreId);
   if (o.x < 0 || o.y < 0 || o.x + o.w > floor.width || o.y + o.h > floor.height) return 'Outside the facility';
-  const area = floor.areas[o.y * floor.width + o.x];
+  const flat = isFlatObject(o);
+  const blocking = o.blocking ?? !flat;
+  let area: string | null = null;
   const doorTiles = new Set<number>();
   for (const d of facility.doors) for (const t of d.tiles) doorTiles.add(t.y * floor.width + t.x);
   for (let y = o.y; y < o.y + o.h; y++)
@@ -321,11 +323,15 @@ export function placementProblem(facility: Facility, o: { type: FacilityObjectTy
       const i = y * floor.width + x;
       const t = floor.tiles[i];
       if (t === TILE.DOOR || doorTiles.has(i)) return 'Doorways must stay clear';
+      // A painted map's walls: its wall pieces stand there (and can be put back there). Nobody
+      // walks there, so nothing set there can be in anyone's way.
+      if (isPaintedRock(floor, i)) continue;
       if (t !== TILE.FLOOR && t !== TILE.HALL) return 'Furniture needs floor to stand on';
-      if (floor.areas[i] !== area) return 'Keep it inside one room';
+      // The black of an open map is nothing yet (lay a floor first); effects may float there.
+      if (o.type !== 'fx' && isVoidTile(facility, floor, i)) return 'Furniture needs floor to stand on';
+      if (area === null) area = floor.areas[i];
+      else if (floor.areas[i] !== area) return 'Keep it inside one room';
     }
-  const flat = isFlatObject(o);
-  const blocking = o.blocking ?? !flat;
   if (flat) return null;
   // Pieces may stand together or overlap (clusters of trees, a lamp on a desk).
   if (!blocking) return null;
@@ -355,7 +361,12 @@ function finishObject(facility: Facility, base: Omit<FacilityObject, 'spots' | '
     const [dx,dy] = CAMERA_FACES[base.variant];
     return { ...base, roomId: floor.areas[(base.y+dy)*floor.width+base.x+dx], blocking: false, spots: [] };
   }
-  const roomId = floor.areas[base.y * floor.width + base.x];
+  let roomId = floor.areas[base.y * floor.width + base.x];
+  // On a painted map's wall: the room it was in, or the room it stands against.
+  if (!roomId && isPaintedRock(floor, base.y * floor.width + base.x)) {
+    const was = (base as { roomId?: string }).roomId;
+    roomId = (was && facility.rooms.some((r) => r.id === was && !r.outdoor) ? was : roomBeside(facility, base)) ?? '';
+  }
   const open = solidAt(facility, floor, base.id);
   for (let y = base.y; y < base.y + base.h; y++) for (let x = base.x; x < base.x + base.w; x++) if (base.blocking) open[y * floor.width + x] = 0;
   const spots = (base.spots ?? defaultSpots(base)).filter((s) => {
@@ -364,6 +375,24 @@ function finishObject(facility: Facility, base: Omit<FacilityObject, 'spots' | '
     return x >= 0 && y >= 0 && x < floor.width && y < floor.height && (inside ? !base.blocking : open[y * floor.width + x] === 1) && tileAt(floor, x, y) !== TILE.DOOR;
   });
   return { ...base, roomId, spots };
+}
+
+/** The indoor room nearest a piece (by the gap between the piece and the room's bounds). */
+function roomBeside(facility: Facility, o: { x: number; y: number; w: number; h: number }): string | undefined {
+  let best: string | undefined;
+  let bestGap = Infinity;
+  for (const r of facility.rooms) {
+    if (r.outdoor) continue;
+    const b = r.bounds;
+    const gx = Math.max(0, b.x - (o.x + o.w), o.x - (b.x + b.w));
+    const gy = Math.max(0, b.y - (o.y + o.h), o.y - (b.y + b.h));
+    const gap = gx + gy;
+    if (gap < bestGap) {
+      bestGap = gap;
+      best = r.id;
+    }
+  }
+  return best;
 }
 
 let counter = 0;

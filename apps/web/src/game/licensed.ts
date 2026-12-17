@@ -120,6 +120,17 @@ export const operationsFloor = () => sprite('ops_floor_surface');
 export function operationsMap(): Facility | null {
   return operationsFacility ? structuredClone(operationsFacility) : null;
 }
+let homes: { of: Facility; at: Map<string, { x: number; y: number; sprite?: string }> } | null = null;
+/**
+ * Where the installed computer lab pack put a piece, so a wall piece dragged out of place clicks
+ * back into its spot when brought near it.
+ */
+export function packHome(id: string, sprite?: string): { x: number; y: number } | null {
+  if (!operationsFacility) return null;
+  if (homes?.of !== operationsFacility) homes = { of: operationsFacility, at: new Map(operationsFacility.objects.map((o) => [o.id, { x: o.x, y: o.y, sprite: o.sprite }])) };
+  const h = homes.at.get(id);
+  return h && h.sprite === sprite ? h : null;
+}
 export async function refreshOperationsPack(): Promise<void> {
   const pack = await readOperationsPack<Atlas>();
   if (!pack) throw new Error('Could not open Digital Operations art on this device.');

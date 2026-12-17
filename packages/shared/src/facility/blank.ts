@@ -113,6 +113,17 @@ export function blankFacility(w: number = BLANK_W, h: number = BLANK_H, groundKi
   };
 }
 
+/** Finishes of maps painted as one picture (the biodome, the computer lab). */
+export const PAINTED_FINISH = /^(bd|ops)-floor-/;
+
+/**
+ * Painted maps: rock under the picture (its walls, facades and backdrops). Nobody walks there, but
+ * the wall pieces drawn over it stand there and can be put back there.
+ */
+export function isPaintedRock(floor: FacilityFloor, i: number): boolean {
+  return floor.tiles[i] === TILE.ROCK && PAINTED_FINISH.test(floor.finish?.[i] ?? '');
+}
+
 /** Open maps: is this tile empty (black, not walkable)? Only bare open ground can be. */
 export function isVoidTile(f: Facility, floor: FacilityFloor, i: number): boolean {
   if (f.site !== 'open' || floor.areas[i] !== OPEN_GROUND || floor.tiles[i] !== TILE.FLOOR) return false;

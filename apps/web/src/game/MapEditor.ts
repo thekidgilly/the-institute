@@ -10,6 +10,7 @@ import { finishPx } from './front/finishes';
 import { CAMERA_SPRITE, CAMERA_FACES, cameraFaces, applyFacilityEdit, DOOR_STYLES, FLOOR_FINISHES, isFlatObject, isVoidTile, OPEN_GROUND, placementProblem, TILE, type CharacterDraft, type Door, type Facility, type FacilityWindow, type Vec2, type FacilityEdit, type FacilityObject, type FacilityObjectType, type Rect, type Room } from '@institute/shared';
 import { ringAround, roomAtTile, snapFloor, snapPiece, snapRoom, type Gap, type Guide } from './assist';
 import { useEditor } from '../store/editor';
+import { packHome } from './licensed';
 import { useStore } from '../store/store';
 import { T } from './front/front';
 import { doorLook, type DoorLook } from './front/building';
@@ -425,6 +426,13 @@ export class MapEditor {
         d.x = mount?.x ?? sp.x;
         d.y = mount?.y ?? sp.y;
         if (o.sprite === CAMERA_SPRITE) d.cameraFace = mount?.variant ?? 0;
+        // A ready-made map's piece moved out of place clicks back into it when brought near (a wall
+        // facade back into its wall, exactly). From its place it can still be nudged a tile or two.
+        const home = packHome(o.id, o.sprite);
+        if (home && (d.x0 !== home.x || d.y0 !== home.y) && Math.abs(d.x - home.x) <= 2 && Math.abs(d.y - home.y) <= 2 && (d.x !== home.x || d.y !== home.y)) {
+          d.x = home.x;
+          d.y = home.y;
+        }
         this.showAssist(sp.guides, [], sp.snapped, `${sp.x},${sp.y}`);
       }
       if (!d.moved && Math.hypot(wx - d.gx - d.x0 * T, wy - d.gy - d.y0 * T) > 3) {

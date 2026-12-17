@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { blankFacility, reviseMaps, TILE, type Facility, type FacilityObject } from '@institute/shared';
+import { applyFacilityEdit, blankFacility, OPEN_GROUND, reviseMaps, TILE, type Facility, type FacilityObject } from '@institute/shared';
 import { reviseOperations } from '../src/maps/operationsHall';
 import { restyleOperationsPixels, isOperationsWallArt } from '../src/game/operationsRestyle';
 import { NavGrid } from '../../../packages/sim/src/grid';
@@ -31,35 +31,72 @@ const piece = (f: Facility, x: number, y: number, w: number, h: number): Facilit
   id: `p${x}-${y}`, floorId: f.floors[0].id, roomId: 'ops-hall', type: 'prop', x, y, w, h, blocking: false, spots: [], sprite: 'ak_flat_ops2_south1',
 });
 
-describe('Digital Operations Hall in the speech hall\'s style', () => {
-  it('stands the lab inside the hall\'s obsidian frame, open at its entrance', () => {
-    const before = lab();
-    const f = reviseOperations(before);
-    const fl = f.floors[0];
+describe('Digital Operations Hall (computer lab)', () => {
+  it('takes the obsidian frame of v1.0.94 back off, leaving the walls against the black', () => {
+    // The ring v1.0.94 laid round the painting, open below the entrance passage.
+    const framed = lab();
+    const fl = framed.floors[0];
     const at = (x: number, y: number) => y * fl.width + x;
-    expect(f).not.toBe(before);
-    for (let x = 19; x <= 40; x++) {
-      expect(fl.tiles[at(x, 19)], `top ${x}`).toBe(TILE.WALL);
-      expect(fl.walls?.[at(x, 19)]).toBe('obsidian');
-      const door = x >= 28 && x <= 31;
-      expect(fl.tiles[at(x, 40)], `foot ${x}`).toBe(door ? TILE.FLOOR : TILE.WALL);
+    fl.walls = Array<string>(fl.tiles.length).fill('');
+    const ring: number[] = [];
+    for (let x = 19; x <= 40; x++) ring.push(at(x, 19), ...(x >= 28 && x <= 31 ? [] : [at(x, 40)]));
+    for (let y = 20; y <= 39; y++) ring.push(at(19, y), at(40, y));
+    for (const i of ring) {
+      fl.tiles[i] = TILE.WALL;
+      fl.walls[i] = 'obsidian';
+      fl.areas[i] = '';
     }
-    for (let y = 19; y <= 40; y++) {
-      expect(fl.tiles[at(19, y)]).toBe(TILE.WALL);
-      expect(fl.tiles[at(40, y)]).toBe(TILE.WALL);
+    const f = reviseOperations(framed);
+    expect(f).not.toBe(framed);
+    const nf = f.floors[0];
+    for (const i of ring) {
+      expect(nf.tiles[i]).toBe(TILE.FLOOR);
+      expect(nf.walls?.[i]).toBe('');
+      expect(nf.areas[i]).toBe(OPEN_GROUND);
     }
     // The painting and the people's floor are left as they were.
-    for (let i = 0; i < fl.tiles.length; i++) if (before.floors[0].finish?.[i]) expect(fl.tiles[i]).toBe(before.floors[0].tiles[i]);
-    // Once only, and only the lab.
+    for (let i = 0; i < nf.tiles.length; i++) if (fl.finish?.[i]) expect(nf.tiles[i]).toBe(fl.tiles[i]);
+    // Once only, only the lab, and only the whole ring as it was laid.
     expect(reviseOperations(f)).toBe(f);
+    const plain = lab();
+    expect(reviseOperations(plain)).toBe(plain);
     const other = blankFacility(32, 24);
     expect(reviseOperations(other)).toBe(other);
-    // Labs already open or saved pick it up as they load.
-    expect(reviseMaps(lab()).floors[0].walls?.[at(19, 19)]).toBe('obsidian');
+    const built = structuredClone(framed);
+    built.floors[0].walls![ring[5]] = 'panel';
+    expect(reviseOperations(built)).toBe(built);
+    // Labs already open or saved lose it as they load.
+    expect(reviseMaps(structuredClone(framed)).floors[0].tiles[at(19, 19)]).toBe(TILE.FLOOR);
+  });
+
+  it('lets a wall piece moved off its painted wall go back into it', () => {
+    let f = lab();
+    f.objects.push(piece(f, 21, 35, 7, 1));
+    f.objects[0].roomId = 'ops-hall';
+    const id = f.objects[0].id;
+    // Not out onto the empty black round the lab (where it was lost in Mike's recording)...
+    expect(() => applyFacilityEdit(f, { op: 'move', id, x: 21, y: 44 })).toThrow(/floor/);
+    // ...but into the hall, and from there back into its wall.
+    f = applyFacilityEdit(f, { op: 'move', id, x: 24, y: 30 }).facility;
+    f = applyFacilityEdit(f, { op: 'move', id, x: 21, y: 35 }).facility;
+    const o = f.objects.find((x) => x.id === id)!;
+    expect([o.x, o.y, o.roomId]).toEqual([21, 35, 'ops-hall']);
+    // Along the wall too, and across the entrance passage's floor.
+    expect(applyFacilityEdit(f, { op: 'move', id, x: 25, y: 35 }).facility.objects.find((x) => x.id === id)!.x).toBe(25);
+    // The solid wall bays too (they block nothing: nobody walks on the wall).
+    f.objects.push({ ...piece(f, 21, 21, 6, 1), id: 'bay', sprite: 'ak_ops2_north0_151', blocking: true, roomId: 'ops-hall' });
+    f = applyFacilityEdit(f, { op: 'move', id: 'bay', x: 30, y: 25 }).facility;
+    f = applyFacilityEdit(f, { op: 'move', id: 'bay', x: 21, y: 21 }).facility;
+    expect(f.objects.find((x) => x.id === 'bay')).toMatchObject({ x: 21, y: 21, roomId: 'ops-hall' });
+    // Still one room at a time: not half in the hall, half in the entrance passage.
+    f.objects.push({ ...piece(f, 24, 25, 1, 2), id: 'lamp', roomId: 'ops-hall' });
+    expect(() => applyFacilityEdit(f, { op: 'move', id: 'lamp', x: 29, y: 33 })).toThrow(/one room/);
+    // And people still can't walk on the wall it went back to.
+    expect(new NavGrid(f.floors[0], f).isWalkable(23, 35)).toBe(false);
   });
 
   it('keeps people off wall pieces drawn over the painting\'s rock', () => {
-    const f = reviseOperations(lab());
+    const f = lab();
     // The south wall's facade, one row of pieces across the rock either side of the passage.
     f.objects.push(piece(f, 21, 35, 7, 1), piece(f, 32, 35, 7, 1));
     const grid = new NavGrid(f.floors[0], f);
@@ -68,7 +105,7 @@ describe('Digital Operations Hall in the speech hall\'s style', () => {
   });
 
   it('lets hungry people get on with their work where there is nowhere to eat', () => {
-    const f = reviseOperations(lab());
+    const f = lab();
     for (let i = 0; i < 6; i++) {
       const x = 24 + (i % 3) * 4, y = 25 + Math.floor(i / 3) * 4;
       f.objects.push({ ...piece(f, x, y, 2, 1), id: `desk${i}`, label: 'Operator workstation', type: 'desk', blocking: true, spots: [{ tile: { x, y: y + 1 }, facing: 'up', activities: ['work'] }] });
@@ -98,12 +135,10 @@ describe('Digital Operations Hall in the speech hall\'s style', () => {
     // 3 x 2: void, brown marble, tan stone / gold trim, banner red, screen cyan.
     const px = [[0, 0, 0], [116, 70, 35], [150, 120, 95], [228, 189, 120], [170, 20, 30], [40, 200, 220]];
     const d = new Uint8ClampedArray(px.flatMap((p) => [...p, 255]));
-    expect(restyleOperationsPixels('ak_ops2_wall0_160', d, 3, 2)).toBe(true);
+    expect(restyleOperationsPixels('ak_ops2_wall0_160', d)).toBe(true);
     const get = (i: number) => [d[i * 4], d[i * 4 + 1], d[i * 4 + 2]];
-    // The void round the walls is the hall's violet-grey ledge.
-    const [lr, lg, lb] = get(0);
-    expect(lb).toBeGreaterThan(lg);
-    expect(lr + lg + lb).toBeGreaterThan(120);
+    // The black round the walls stays black.
+    expect(get(0)).toEqual([0, 0, 0]);
     // Brown marble and tan stone go cool: blue no longer far below red.
     for (const i of [1, 2]) {
       const [r, , b] = get(i);
@@ -115,6 +150,7 @@ describe('Digital Operations Hall in the speech hall\'s style', () => {
     expect(get(4)).toEqual([170, 20, 30]);
     expect(get(5)).toEqual([40, 200, 220]);
     // Desks, chairs and the rest of the room are left alone.
-    expect(restyleOperationsPixels('ak_ops2_desk_12', new Uint8ClampedArray(4), 1, 1)).toBe(false);
+    expect(restyleOperationsPixels('ak_ops2_desk_12', new Uint8ClampedArray(4))).toBe(false);
+    expect(restyleOperationsPixels('ops_floor_surface', new Uint8ClampedArray(4))).toBe(false);
   });
 });

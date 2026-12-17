@@ -2,17 +2,14 @@
  * The computer lab (Digital Operations Hall) in the speech hall's stone, so the two read as rooms
  * of one building. Applied to the installed pack's pictures as they are drawn (nothing new to
  * import): the lab's warm gold-veined marble takes the hall's obsidian colour at the same
- * brightness (violet-black in shadow, cool violet-grey in the light), its gold trim, lamps, red
- * banners and cyan screens are kept, and the black left round the walls becomes the hall's dark
- * stone ledge. The map side (the hall's walled frame round the lab) is in maps/operationsHall.ts.
+ * brightness (violet-black in shadow, cool violet-grey in the light), and its gold trim, lamps, red
+ * banners and cyan screens are kept. The black round the walls stays black: the lab stands straight
+ * on the map's black background.
  */
 
-/** The lab's wall pieces, its door, and the floor painting (for the ledge round the walls). */
+/** The lab's wall pieces, banners and door. */
 export const isOperationsWallArt = (name: string) =>
   /^ak_(flat_)?ops2_(north|south|wall|banner)/.test(name) || name === 'ops_entry_leaf';
-
-/** The hall's dark stone ledge between its walls and its outer frame. */
-const LEDGE: [number, number, number] = [52, 46, 60];
 
 const smooth = (e0: number, e1: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
@@ -43,64 +40,18 @@ function restylePixel(d: Uint8ClampedArray, i: number): void {
   d[i + 2] = Math.round(Math.min(1, sb * (1 - k) + q(b) * k) * 255);
 }
 
-/**
- * Black reaching in from the picture's edge (the void the lab was painted on): the hall's ledge,
- * with a faint grain so it reads as stone.
- */
-function fillVoid(d: Uint8ClampedArray, w: number, h: number): void {
-  const dark = (i: number) => d[i * 4 + 3] > 0 && d[i * 4] < 16 && d[i * 4 + 1] < 16 && d[i * 4 + 2] < 16;
-  const seen = new Uint8Array(w * h);
-  const stack: number[] = [];
-  const push = (i: number) => {
-    if (!seen[i] && dark(i)) {
-      seen[i] = 1;
-      stack.push(i);
-    }
-  };
-  for (let x = 0; x < w; x++) {
-    push(x);
-    push((h - 1) * w + x);
-  }
-  for (let y = 0; y < h; y++) {
-    push(y * w);
-    push(y * w + w - 1);
-  }
-  while (stack.length) {
-    const i = stack.pop()!;
-    const x = i % w, y = (i / w) | 0;
-    if (x > 0) push(i - 1);
-    if (x < w - 1) push(i + 1);
-    if (y > 0) push(i - w);
-    if (y < h - 1) push(i + w);
-  }
-  // A lighter lip where the ledge meets the walls (the hall's stone steps catch the light there).
-  const solid = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && !seen[y * w + x] && d[(y * w + x) * 4 + 3] > 0;
-  for (let i = 0; i < w * h; i++) {
-    if (!seen[i]) continue;
-    const x = i % w, y = (i / w) | 0;
-    const grain = (((x * 73856093) ^ (y * 19349663)) >>> 0) % 7 - 3;
-    let lip = 0;
-    for (let r = 1; r <= 2 && !lip; r++) if (solid(x - r, y) || solid(x + r, y) || solid(x, y - r) || solid(x, y + r)) lip = r === 1 ? 14 : 8;
-    d[i * 4] = LEDGE[0] + grain + lip;
-    d[i * 4 + 1] = LEDGE[1] + grain + lip;
-    d[i * 4 + 2] = LEDGE[2] + grain + lip;
-  }
-}
-
 /** Restyle a lab picture's pixels (RGBA) in place; false if it is not one the restyle touches. */
-export function restyleOperationsPixels(name: string, d: Uint8ClampedArray, w: number, h: number): boolean {
-  const wall = isOperationsWallArt(name);
-  if (!wall && name !== 'ops_floor_surface') return false;
-  if (wall) for (let i = 0; i < d.length; i += 4) if (d[i + 3]) restylePixel(d, i);
-  fillVoid(d, w, h);
+export function restyleOperationsPixels(name: string, d: Uint8ClampedArray): boolean {
+  if (!isOperationsWallArt(name)) return false;
+  for (let i = 0; i < d.length; i += 4) if (d[i + 3]) restylePixel(d, i);
   return true;
 }
 
-/** Restyle a lab picture in place (a wall piece, the door, or the floor painting). */
+/** Restyle a lab picture in place (a wall piece or the door). */
 export function restyleOperationsArt(name: string, canvas: HTMLCanvasElement): void {
-  if (!isOperationsWallArt(name) && name !== 'ops_floor_surface') return;
+  if (!isOperationsWallArt(name)) return;
   const g = canvas.getContext('2d', { willReadFrequently: true })!;
   const img = g.getImageData(0, 0, canvas.width, canvas.height);
-  restyleOperationsPixels(name, img.data, canvas.width, canvas.height);
+  restyleOperationsPixels(name, img.data);
   g.putImageData(img, 0, 0);
 }
