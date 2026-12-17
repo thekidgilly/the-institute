@@ -13,7 +13,7 @@
  */
 import { HALL_FLAT, reviseHall } from './hallRevision';
 import { reviseMaps } from './mapRevisers';
-import { moveLayout, placeLayout, removeLayout } from './placed';
+import { canLayFinish, moveLayout, placeLayout, removeLayout } from './placed';
 import type { ActivityKind } from '../types/character';
 import type { Facing, ID } from '../types/core';
 import { grownOpenMap, isPaintedRock, isVoidTile, OPEN_GROUND, ROOM_TEMPLATES, roomLights } from './blank';
@@ -796,9 +796,7 @@ function applyEdit(facility: Facility, e: FacilityEdit): EditResult {
       for (const c of e.cells) {
         if (c.x < 0 || c.y < 0 || c.x >= floor.width || c.y >= floor.height) continue;
         const i = c.y * floor.width + c.x;
-        const t = floor.tiles[i];
-        // Floor goes on floor, and in under the walls of a painted map (right up against them).
-        if (t !== TILE.FLOOR && t !== TILE.HALL && !isPaintedRock(floor, i)) continue;
+        if (!canLayFinish(facility, floor, c.x, c.y)) continue;
         // Emptying ground (black) only applies to open ground, not to rooms.
         if (c.finish === 'void' && floor.areas[i] !== OPEN_GROUND) continue;
         if ((fin[i] ?? '') === c.finish) continue;

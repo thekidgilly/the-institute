@@ -52,6 +52,29 @@ export function restyleOperationsArt(name: string, canvas: HTMLCanvasElement): v
   if (!isOperationsWallArt(name)) return;
   const g = canvas.getContext('2d', { willReadFrequently: true })!;
   const img = g.getImageData(0, 0, canvas.width, canvas.height);
+  // Only remove exterior black connected to the frame. Keep enclosed dark stone details.
+  if (/^ak_(flat_)?ops2_(north|south|wall)/.test(name)) {
+    const { width, height, data } = img;
+    const seen = new Uint8Array(width * height);
+    const queue: number[] = [];
+    const visit = (n: number) => {
+      if (seen[n]) return;
+      seen[n] = 1;
+      const i = n * 4;
+      if (data[i + 3] && Math.max(data[i], data[i + 1], data[i + 2]) > 8) return;
+      data[i + 3] = 0;
+      queue.push(n);
+    };
+    for (let x = 0; x < width; x++) { visit(x); visit((height - 1) * width + x); }
+    for (let y = 0; y < height; y++) { visit(y * width); visit(y * width + width - 1); }
+    for (let j = 0; j < queue.length; j++) {
+      const n = queue[j];
+      if (n % width) visit(n - 1);
+      if (n % width < width - 1) visit(n + 1);
+      if (n >= width) visit(n - width);
+      if (n + width < seen.length) visit(n + width);
+    }
+  }
   restyleOperationsPixels(name, img.data);
   g.putImageData(img, 0, 0);
 }

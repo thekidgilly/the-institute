@@ -8,7 +8,7 @@
  * rooms read cleanly at any zoom.
  */
 import { operationsFloor, biodomeFloor } from '../licensed';
-import { isPaintedRock, TILE, YARD_COURT, type Door, type Facility, type FacilityFloor, type RoomTheme } from '@institute/shared';
+import { TILE, YARD_COURT, type Door, type Facility, type FacilityFloor, type RoomTheme } from '@institute/shared';
 import { hexToRgb, shade } from '../art/palette';
 import { PixelBuffer, type RGB } from '../art/pixelBuffer';
 import { FACE_DROP, FACE_H, ROOF_H, T, tileAtF, walkable } from './front';
@@ -891,10 +891,11 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
       // (FacilityScene.paintedFloor): leave them clear here.
       if (painted && biodomeFloor()) continue;
       // (Floor laid in under a wall piece on rock is drawn too: the wall stands on it.)
-      if (!walkable(t) && !painted && !isPaintedRock(floor, ty * W + tx)) continue;
+      const finish = floor.finish?.[ty * W + tx] ?? '';
+      if (!walkable(t) && (!finish || finish === 'void')) continue;
       let kind = kindAt(tx, ty);
       if (t === TILE.DOOR) kind = 'hall';
-      const fin = t === TILE.DOOR ? '' : (floor.finish?.[ty * W + tx] ?? '');
+      const fin = finish;
       // Open ground that is grass or empty is drawn by the scene (the grass layer, or black).
       if (facility.site === 'open' && kind === 'grass' && (fin === 'grass' || fin === 'void' || !fin)) continue;
       if (fin) {

@@ -151,7 +151,7 @@ describe('in-app update (Android, no updater plugin)', () => {
       const done = mod.apply(() => new Promise<void>(() => {}));
       await vi.advanceTimersByTimeAsync(4_000);
       expect(mod.useUpdates.getState().step).toBe('Saving');
-      await vi.advanceTimersByTimeAsync(7_000);
+      await vi.advanceTimersByTimeAsync(1_100);
       await done;
     } finally {
       vi.useRealTimers();
