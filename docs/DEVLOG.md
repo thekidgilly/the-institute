@@ -2,6 +2,24 @@
 
 Newest entries at the top.
 
+## 2026-12-17 — Library walls built like the lab's and the speech hall's
+
+Mike's screenshot: next to the speech hall and the lab, the Library's wall types looked like a flat,
+thin, light-grey outline seen from above. The hall and lab walls are dark stone that stands up, with
+square-capped pillars. Each wall type keeps its own texture; only the build and view change
+(front/building.ts):
+- Wall tops are in each type's own stone, darkened, with a lit edge, not the light grey coping.
+- Pillars with raised square caps (a square set in a square) stand at every corner, junction, run
+  end and door jamb, and every four tiles along a run. That's the lab's "square formation".
+- Back walls stand taller (TH 7 → 11 px in the wall tile, plus the face over the floor), with a
+  pilaster under each pillar: a raised band in the wall's stone, lit left, shaded right, with a
+  capital and a plinth.
+- Side walls show the pillars as raised bands with their cap lines.
+- Doors follow the walls' geometry (DOOR_GEOM): the doorway seen from above between a shared wall's
+  faces is now 1 px (test updated).
+- Checked in the browser: all seven types, in single rooms and in joined rooms, beside a placed
+  speech hall.
+
 ## 2026-12-17 — Update never waits on a slow cloud save
 
 Mike, twice: he tapped Update and the app looked frozen. Before restarting into a new version, the

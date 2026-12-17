@@ -133,7 +133,8 @@ describe('doors in walls', () => {
     expect(check(f).views).toEqual(['left+right', 'back+front']);
     const [side, wall] = f.doors.map((d) => doorLook(f, d));
     expect(side.top).toEqual({ a: 5, b: 11 });
-    expect(wall.top).toEqual({ a: 4, b: 9 });
+    // (The doorway between the faces: what the taller back wall leaves of the wall's thickness.)
+    expect(wall.top).toEqual({ a: 4, b: 5 });
   });
 
   it('is cut at the corners exactly like the walls', () => {

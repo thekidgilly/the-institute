@@ -460,7 +460,7 @@ function drawFixture(s: Spr, f: Fixture, dark: boolean): void {
 /** Side wall width, front wall height and the back wall's height inside its tile (pixels). */
 const SF = 5;
 const BF = 4;
-const TH = 7;
+const TH = 11;
 const DROP = FACE_DROP;
 /** How far the side and front walls lean in over the edge of the floor. */
 const SI = 4;
@@ -561,6 +561,30 @@ function frontPx(st: FaceStyle, X: number, w: number, straight: boolean): RGB {
   if (st.kind === 'wood' && straight && X % 4 === 0) return C(dk(face, 0.18));
   if (st.kind === 'padded' && X % 6 === 0) return C(dk(face, 0.08));
   return C(face);
+}
+
+/** Scale a colour's brightness. */
+function shadeRGB(c: RGB, k: number): RGB {
+  return [Math.min(255, Math.round(c[0] * k)), Math.min(255, Math.round(c[1] * k)), Math.min(255, Math.round(c[2] * k))];
+}
+
+/**
+ * A pilaster on a back wall under a pillar's cap (the square-capped pillars of the lab's and hall's
+ * walls): a raised band 8 px wide in the wall's own stone, lit on its left, shaded on its right,
+ * with a capital at the top and a plinth at the foot. Null off the pilaster.
+ */
+function pilaster(st: FaceStyle, X: number, hp: number, total: number, on: boolean): RGB | null {
+  if (!on) return null;
+  const i = X % T;
+  if (i < 4 || i > 11) return null;
+  const base = lt(st.face, 0.1);
+  const cap = st.trim ?? lt(st.face, 0.22);
+  if (hp >= total - 4) return C(hp === total - 1 ? dk(cap, 0.3) : hp === total - 4 ? dk(cap, 0.2) : i === 4 ? lt(cap, 0.2) : cap);
+  if (hp <= 2) return C(hp === 2 ? lt(st.lower ?? base, 0.18) : dk(st.lower ?? base, 0.1));
+  if (i === 4) return C(lt(base, 0.18));
+  if (i === 11) return C(dk(base, 0.35));
+  if (i === 10) return C(dk(base, 0.12));
+  return C(st.kind === 'brick' || st.kind === 'wood' || st.kind === 'tile' ? base : base);
 }
 
 // ---------------------------------------------------------------- doors in the walls
@@ -1001,6 +1025,7 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
   const styled = new Set<number>();
   for (const w of facility.windows ?? []) for (const t of w.tiles) styled.add(t.y * W + t.x);
   const plainGlass = (tx: number, ty: number) => tile(tx, ty) === TILE.GLASS && !styled.has(ty * W + tx);
+  let pillarAt: (tx: number, ty: number) => boolean = () => false;
   const RIM = C('#b4bcc5');
   const RIM_GLASS = C('#bfe6f6');
   const RIM_SEAM = C('#98a1ab');
@@ -1008,6 +1033,30 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
   const buildingAt = (tx: number, ty: number) => {
     const t = tile(tx, ty);
     return isWall(t) && (openSite || buildingWall(floor, indoor, tx, ty));
+  };
+  // Each wall tile's type: its own (walls built from the Library), else the type of a room it bounds.
+  const styleOfTile = new Map<number, string>();
+  for (const r of facility.rooms) {
+    if (!r.wall) continue;
+    const b = r.bounds;
+    for (let x = b.x - 1; x <= b.x + b.w; x++) for (const y of [b.y - 1, b.y + b.h]) styleOfTile.set(y * W + x, r.wall);
+    for (let y = b.y; y < b.y + b.h; y++) for (const x of [b.x - 1, b.x + b.w]) styleOfTile.set(y * W + x, r.wall);
+  }
+  const tileStyle = (tx: number, ty: number) => wallFace(floor.walls?.[ty * W + tx] || styleOfTile.get(ty * W + tx));
+  const wallish = (tx: number, ty: number) => buildingAt(tx, ty) || (tile(tx, ty) === TILE.DOOR && buildingWall(floor, indoor, tx, ty));
+  const doorBeside = (tx: number, ty: number) => tile(tx - 1, ty) === TILE.DOOR || tile(tx + 1, ty) === TILE.DOOR || tile(tx, ty - 1) === TILE.DOOR || tile(tx, ty + 1) === TILE.DOOR;
+  /**
+   * The walls built like the computer lab's and the speech hall's (Mike, 17 Dec): solid pillars with
+   * square caps at every corner, junction, run end and door jamb, and every four tiles along a run.
+   */
+  pillarAt = (tx: number, ty: number) => {
+    if (!buildingAt(tx, ty)) return false;
+    const l = wallish(tx - 1, ty), r = wallish(tx + 1, ty), u = wallish(tx, ty - 1), d = wallish(tx, ty + 1);
+    const h = l || r;
+    const v = u || d;
+    if ((h && v) || (!h && !v) || doorBeside(tx, ty)) return true;
+    if (h) return !(l && r) || tx % 4 === 0;
+    return !(u && d) || ty % 4 === 0;
   };
   for (let ty = TY0; ty < TY1; ty++)
     for (let tx = TX0; tx < TX1; tx++) {
@@ -1017,12 +1066,27 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
       // and an exposed front panel on the southern edge of each connected run.
       const freestanding = openSite && !buildingWall(floor, indoor, tx, ty);
       const front = freestanding && !buildingAt(tx, ty + 1);
+      const st = tileStyle(tx, ty);
+      // The wall's top in its own stone (dark, like the lab's walls), a lit edge along it; a pillar's
+      // top a raised square cap with a square set in it.
+      const top = dk(st.face, 0.5);
+      const edge = lt(top, 0.16);
+      const pillar = pillarAt(tx, ty);
+      const cap = st.trim ?? lt(st.face, 0.06);
       for (let v = 0; v < T; v++) for (let u = 0; u < T; u++) {
         const X = tx * T + u;
         const Y = ty * T + v;
-        const rim = glass ? RIM_GLASS : u === 0 || v === 0 ? RIM_SEAM : RIM;
+        let rim: RGB;
+        if (glass) rim = RIM_GLASS;
+        else if (pillar && u >= 1 && u <= 14 && v >= 1 && v <= 14) {
+          const ring = u === 1 || v === 1 ? lt(cap, 0.28) : u === 14 || v === 14 ? dk(cap, 0.42) : u === 2 || v === 2 ? lt(cap, 0.12) : null;
+          const inner = u >= 5 && u <= 10 && v >= 5 && v <= 10 ? (u === 5 || v === 5 ? dk(cap, 0.3) : u === 10 || v === 10 ? lt(cap, 0.2) : dk(cap, 0.08)) : null;
+          rim = C(ring ?? inner ?? cap);
+        } else rim = C(u === 0 || v === 0 ? dk(top, 0.3) : u === 1 || v === 1 ? edge : (u + v) % 7 === 0 && !pillar ? dk(top, 0.08) : top);
+        void RIM;
+        void RIM_SEAM;
         const face = front && v >= 5;
-        buf.set(X, Y, face ? (glass ? glassPx(X, Y, 0) : backPx(wallFace(floor.walls?.[ty * W + tx]), X, T - 1 - v, T - 5, true)) : rim);
+        buf.set(X, Y, face ? (glass ? glassPx(X, Y, 0) : backPx(st, X, T - 1 - v, T - 5, true)) : rim);
       }
     }
   const solid = (tx: number, ty: number) => {
@@ -1075,7 +1139,7 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
         const v = (y0 + DROP - Y) / (h + DROP);
         if (v < u) continue;
         const hp = y0 + DROP - 1 - Y;
-        put(X, Y, 0, glassAt(X, Y - (Y >= y0 ? T : 0)) ? glassPx(X, Y, 0) : backPx(st, X, hp, h + DROP, X >= ix0 && X < ix1));
+        put(X, Y, 0, glassAt(X, Y - (Y >= y0 ? T : 0)) ? glassPx(X, Y, 0) : pilaster(st, X, hp, h + DROP, X >= ix0 && X < ix1 && pillarAt(tx, r.y - 1)) ?? backPx(st, X, hp, h + DROP, X >= ix0 && X < ix1));
       }
       // Soft shadow on the floor at the foot of the wall.
       if (X >= ix0 && X < ix1) for (let k = 0; k < 3; k++) if (!lab(X, y0 + DROP + k)) buf.scale(X, y0 + DROP + k, 0.74 + k * 0.08);
@@ -1106,7 +1170,12 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
               if (Y >= y1) continue;
             } else if (!(u > (Y - iy1 + 1) / (BF + BI))) continue;
           }
-          put(X, Y, dir < 0 ? 1 : 2, glassAt(X, Y) ? glassPx(X, Y, 1) : sidePx(st, Y, u));
+          // (A pillar along the side wall stands out a shade, with its cap's line across it.)
+          const ptx = dir < 0 ? r.x - 1 : r.x + r.w;
+          const pty = Math.floor(Y / T);
+          const pil = pillarAt(ptx, pty) && Y % T >= 2 && Y % T <= 13;
+          const sc = sidePx(st, Y, u);
+          put(X, Y, dir < 0 ? 1 : 2, glassAt(X, Y) ? glassPx(X, Y, 1) : pil ? (Y % T === 2 ? shadeRGB(sc, 1.35) : Y % T === 13 ? shadeRGB(sc, 0.6) : shadeRGB(sc, 1.14)) : sc);
         }
         if (i === -SI)
           for (let Y = y0 + DROP; Y < iy1; Y++) {
