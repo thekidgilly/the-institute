@@ -1,0 +1,764 @@
+{
+  "items": [
+    {
+      "id": "ak_flat_signature_runner",
+      "name": "Crimson emblem runner",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Speeches & ceremony",
+      "w": 1,
+      "h": 3,
+      "blocking": false
+    },
+    {
+      "id": "ak_flat_signature_rug",
+      "name": "Crimson emblem rug",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Speeches & ceremony",
+      "w": 2,
+      "h": 3,
+      "blocking": false
+    },
+    {
+      "id": "ak_flat_signature_plaque_inlay",
+      "name": "Obsidian entry inlay",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Speeches & ceremony",
+      "w": 2,
+      "h": 1,
+      "blocking": false
+    },
+    {
+      "id": "ak_flat_signature_square_inlay",
+      "name": "Obsidian square inlay",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Speeches & ceremony",
+      "w": 2,
+      "h": 2,
+      "blocking": false
+    },
+    {
+      "id": "ak_flat_signature_round_rug",
+      "name": "Crimson laurel rug",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Speeches & ceremony",
+      "w": 2,
+      "h": 2,
+      "blocking": false
+    },
+    {
+      "id": "ak_signature_banner_long",
+      "name": "Long crimson banner",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Speeches & ceremony",
+      "w": 1,
+      "h": 1,
+      "blocking": false
+    },
+    {
+      "id": "ak_signature_pennant",
+      "name": "Crimson pennant",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Speeches & ceremony",
+      "w": 1,
+      "h": 1,
+      "blocking": false
+    },
+    {
+      "id": "ak_signature_banner_cord",
+      "name": "Cord hung banner",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Speeches & ceremony",
+      "w": 1,
+      "h": 1,
+      "blocking": false
+    },
+    {
+      "id": "ak_signature_flag",
+      "name": "Standing crimson flag",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Speeches & ceremony",
+      "w": 1,
+      "h": 1,
+      "blocking": true
+    },
+    {
+      "id": "ak_signature_drape",
+      "name": "Crimson stage drapery",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Speeches & ceremony",
+      "w": 3,
+      "h": 1,
+      "blocking": false
+    },
+    {
+      "id": "ak_signature_logo",
+      "name": "Gold emblem sculpture",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Decor & plants",
+      "w": 1,
+      "h": 1,
+      "blocking": true
+    },
+    {
+      "id": "ak_signature_neon",
+      "name": "Cyan emblem panel",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Signs & icons",
+      "w": 2,
+      "h": 1,
+      "blocking": false
+    },
+    {
+      "id": "ak_signature_marble_plaque",
+      "name": "Obsidian emblem plaque",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Signs & icons",
+      "w": 2,
+      "h": 1,
+      "blocking": false
+    },
+    {
+      "id": "ak_signature_framed_laurel",
+      "name": "Framed crimson laurel",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Decor & plants",
+      "w": 2,
+      "h": 1,
+      "blocking": false
+    },
+    {
+      "id": "ak_signature_wall_sign",
+      "name": "Artificial Kontrol wall sign",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Signs & icons",
+      "w": 3,
+      "h": 1,
+      "blocking": false
+    },
+    {
+      "id": "ak_signature_double_door",
+      "name": "Gold double door facade",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Building modules",
+      "w": 2,
+      "h": 1,
+      "blocking": true
+    },
+    {
+      "id": "ak_signature_lectern",
+      "name": "Gold microphone lectern",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Speeches & ceremony",
+      "w": 1,
+      "h": 1,
+      "blocking": true,
+      "type": "podium"
+    },
+    {
+      "id": "ak_signature_column",
+      "name": "Obsidian emblem column",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Building modules",
+      "w": 1,
+      "h": 1,
+      "blocking": true
+    },
+    {
+      "id": "ak_signature_pediment",
+      "name": "Gold laurel pediment",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Building modules",
+      "w": 3,
+      "h": 1,
+      "blocking": false
+    },
+    {
+      "id": "ak_signature_wall_bay",
+      "name": "Lit obsidian wall bay",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Building modules",
+      "w": 2,
+      "h": 1,
+      "blocking": true
+    },
+    {
+      "id": "ak_signature_monument",
+      "name": "Gold emblem monument",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Speeches & ceremony",
+      "w": 2,
+      "h": 1,
+      "blocking": true
+    },
+    {
+      "id": "ak_signature_nameplate",
+      "name": "Artificial Kontrol nameplate",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Signs & icons",
+      "w": 2,
+      "h": 1,
+      "blocking": false
+    },
+    {
+      "id": "ak_signature_armillary",
+      "name": "Gold armillary pedestal",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Decor & plants",
+      "w": 1,
+      "h": 1,
+      "blocking": true
+    },
+    {
+      "id": "ak_flat_signature_lit_inlay",
+      "name": "Illuminated emblem floor inlay",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Speeches & ceremony",
+      "w": 2,
+      "h": 2,
+      "blocking": false
+    },
+    {
+      "id": "ak_signature_shield",
+      "name": "Crimson laurel shield",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Decor & plants",
+      "w": 1,
+      "h": 1,
+      "blocking": false
+    },
+    {
+      "id": "ak_signature_throne",
+      "name": "Crimson executive throne",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Seating",
+      "w": 2,
+      "h": 1,
+      "blocking": true,
+      "type": "chair"
+    },
+    {
+      "id": "ak_signature_sofa",
+      "name": "Crimson laurel sofa",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Seating",
+      "w": 3,
+      "h": 1,
+      "blocking": true,
+      "type": "sofa"
+    },
+    {
+      "id": "ak_signature_coffee_table",
+      "name": "Obsidian coffee table",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Decor & plants",
+      "w": 2,
+      "h": 1,
+      "blocking": true,
+      "type": "table"
+    },
+    {
+      "id": "ak_signature_bookcase",
+      "name": "Gold executive bookcase",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Storage",
+      "w": 2,
+      "h": 1,
+      "blocking": true,
+      "type": "bookshelf"
+    },
+    {
+      "id": "ak_signature_relic_cabinet",
+      "name": "Cyan relic cabinet",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Storage",
+      "w": 2,
+      "h": 1,
+      "blocking": true
+    },
+    {
+      "id": "ak_signature_sconce",
+      "name": "Gold triple wall sconce",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Lighting",
+      "w": 1,
+      "h": 1,
+      "blocking": false
+    },
+    {
+      "id": "ak_signature_lamp",
+      "name": "Crimson floor lamp",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Lighting",
+      "w": 1,
+      "h": 1,
+      "blocking": true
+    },
+    {
+      "id": "ak_signature_chandelier",
+      "name": "Gold ring chandelier",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Lighting",
+      "w": 3,
+      "h": 1,
+      "blocking": false
+    },
+    {
+      "id": "ak_signature_candelabrum",
+      "name": "Gold floor candelabrum",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Lighting",
+      "w": 1,
+      "h": 1,
+      "blocking": true
+    },
+    {
+      "id": "ak_signature_cyan_sconce",
+      "name": "Cyan emblem wall lantern",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Lighting",
+      "w": 1,
+      "h": 1,
+      "blocking": false
+    },
+    {
+      "id": "ak_signature_trophy_case",
+      "name": "Gold trophy showcase",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Storage",
+      "w": 3,
+      "h": 1,
+      "blocking": true
+    },
+    {
+      "id": "ak_signature_trophy",
+      "name": "Gold emblem trophy",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Decor & plants",
+      "w": 1,
+      "h": 1,
+      "blocking": false
+    },
+    {
+      "id": "ak_signature_bust",
+      "name": "Laurel bust pedestal",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Decor & plants",
+      "w": 1,
+      "h": 1,
+      "blocking": true
+    },
+    {
+      "id": "ak_signature_diploma",
+      "name": "Framed laurel diploma",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Decor & plants",
+      "w": 2,
+      "h": 1,
+      "blocking": false
+    },
+    {
+      "id": "ak_signature_clock",
+      "name": "Gold mantel clock",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Decor & plants",
+      "w": 1,
+      "h": 1,
+      "blocking": false
+    },
+    {
+      "id": "ak_signature_scanner_arch",
+      "name": "Cyan security arch facade",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Secret base & security",
+      "w": 2,
+      "h": 1,
+      "blocking": false
+    },
+    {
+      "id": "ak_signature_rope",
+      "name": "Crimson velvet rope barrier",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Secret base & security",
+      "w": 2,
+      "h": 1,
+      "blocking": true
+    },
+    {
+      "id": "ak_signature_reception",
+      "name": "Gold reception desk",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Office",
+      "w": 4,
+      "h": 2,
+      "blocking": true,
+      "type": "desk"
+    },
+    {
+      "id": "ak_signature_hologram",
+      "name": "Cyan emblem hologram",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Decor & plants",
+      "w": 2,
+      "h": 1,
+      "blocking": true
+    },
+    {
+      "id": "ak_signature_terminal",
+      "name": "Cyan access terminal",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Secret base & security",
+      "w": 1,
+      "h": 1,
+      "blocking": true,
+      "type": "console"
+    },
+    {
+      "id": "ak_signature_planter",
+      "name": "Gold emblem planter",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Decor & plants",
+      "w": 2,
+      "h": 1,
+      "blocking": true
+    },
+    {
+      "id": "ak_signature_fireplace",
+      "name": "Obsidian emblem fireplace",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Decor & plants",
+      "w": 3,
+      "h": 1,
+      "blocking": true,
+      "type": "fireplace"
+    },
+    {
+      "id": "ak_signature_globe",
+      "name": "Gilded globe pedestal",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Decor & plants",
+      "w": 2,
+      "h": 1,
+      "blocking": true
+    },
+    {
+      "id": "ak_signature_screen",
+      "name": "Crimson folding screen",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Decor & plants",
+      "w": 3,
+      "h": 1,
+      "blocking": true
+    },
+    {
+      "id": "ak_signature_bin",
+      "name": "Gold emblem wastebasket",
+      "pack": "Artificial Kontrol Signature Collection",
+      "category": "Decor & plants",
+      "w": 1,
+      "h": 1,
+      "blocking": true
+    }
+  ],
+  "frames": {
+    "ak_flat_signature_runner": [
+      0,
+      0,
+      32,
+      96
+    ],
+    "ak_flat_signature_rug": [
+      34,
+      0,
+      64,
+      96
+    ],
+    "ak_flat_signature_plaque_inlay": [
+      100,
+      0,
+      64,
+      32
+    ],
+    "ak_flat_signature_square_inlay": [
+      166,
+      0,
+      64,
+      64
+    ],
+    "ak_flat_signature_round_rug": [
+      232,
+      0,
+      64,
+      64
+    ],
+    "ak_signature_banner_long": [
+      298,
+      0,
+      40,
+      75
+    ],
+    "ak_signature_pennant": [
+      340,
+      0,
+      30,
+      36
+    ],
+    "ak_signature_banner_cord": [
+      372,
+      0,
+      44,
+      63
+    ],
+    "ak_signature_flag": [
+      418,
+      0,
+      29,
+      77
+    ],
+    "ak_signature_drape": [
+      449,
+      0,
+      96,
+      75
+    ],
+    "ak_signature_logo": [
+      547,
+      0,
+      36,
+      28
+    ],
+    "ak_signature_neon": [
+      585,
+      0,
+      51,
+      39
+    ],
+    "ak_signature_marble_plaque": [
+      638,
+      0,
+      59,
+      38
+    ],
+    "ak_signature_framed_laurel": [
+      699,
+      0,
+      44,
+      39
+    ],
+    "ak_signature_wall_sign": [
+      0,
+      98,
+      79,
+      43
+    ],
+    "ak_signature_double_door": [
+      81,
+      98,
+      64,
+      59
+    ],
+    "ak_signature_lectern": [
+      147,
+      98,
+      30,
+      42
+    ],
+    "ak_signature_column": [
+      179,
+      98,
+      28,
+      63
+    ],
+    "ak_signature_pediment": [
+      209,
+      98,
+      94,
+      67
+    ],
+    "ak_signature_wall_bay": [
+      305,
+      98,
+      64,
+      63
+    ],
+    "ak_signature_monument": [
+      371,
+      98,
+      55,
+      60
+    ],
+    "ak_signature_nameplate": [
+      428,
+      98,
+      39,
+      16
+    ],
+    "ak_signature_armillary": [
+      469,
+      98,
+      31,
+      56
+    ],
+    "ak_flat_signature_lit_inlay": [
+      502,
+      98,
+      64,
+      64
+    ],
+    "ak_signature_shield": [
+      568,
+      98,
+      31,
+      38
+    ],
+    "ak_signature_throne": [
+      601,
+      98,
+      44,
+      63
+    ],
+    "ak_signature_sofa": [
+      647,
+      98,
+      87,
+      60
+    ],
+    "ak_signature_coffee_table": [
+      0,
+      167,
+      58,
+      32
+    ],
+    "ak_signature_bookcase": [
+      60,
+      167,
+      60,
+      70
+    ],
+    "ak_signature_relic_cabinet": [
+      122,
+      167,
+      57,
+      73
+    ],
+    "ak_signature_sconce": [
+      181,
+      167,
+      39,
+      59
+    ],
+    "ak_signature_lamp": [
+      222,
+      167,
+      30,
+      54
+    ],
+    "ak_signature_chandelier": [
+      254,
+      167,
+      94,
+      86
+    ],
+    "ak_signature_candelabrum": [
+      350,
+      167,
+      44,
+      64
+    ],
+    "ak_signature_cyan_sconce": [
+      396,
+      167,
+      25,
+      49
+    ],
+    "ak_signature_trophy_case": [
+      423,
+      167,
+      80,
+      68
+    ],
+    "ak_signature_trophy": [
+      505,
+      167,
+      25,
+      40
+    ],
+    "ak_signature_bust": [
+      532,
+      167,
+      36,
+      59
+    ],
+    "ak_signature_diploma": [
+      570,
+      167,
+      51,
+      44
+    ],
+    "ak_signature_clock": [
+      623,
+      167,
+      32,
+      43
+    ],
+    "ak_signature_scanner_arch": [
+      657,
+      167,
+      64,
+      62
+    ],
+    "ak_signature_rope": [
+      0,
+      255,
+      63,
+      45
+    ],
+    "ak_signature_reception": [
+      65,
+      255,
+      114,
+      58
+    ],
+    "ak_signature_hologram": [
+      181,
+      255,
+      54,
+      67
+    ],
+    "ak_signature_terminal": [
+      237,
+      255,
+      32,
+      55
+    ],
+    "ak_signature_planter": [
+      271,
+      255,
+      43,
+      50
+    ],
+    "ak_signature_fireplace": [
+      316,
+      255,
+      91,
+      69
+    ],
+    "ak_signature_globe": [
+      409,
+      255,
+      49,
+      61
+    ],
+    "ak_signature_screen": [
+      460,
+      255,
+      89,
+      71
+    ],
+    "ak_signature_bin": [
+      551,
+      255,
+      26,
+      39
+    ]
+  }
+}

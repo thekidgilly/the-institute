@@ -1203,7 +1203,7 @@ const LAB_ROOMS = new Set(['memory-lab', 'sim-lab', 'exp-a', 'exp-b']);
 function licensedPick(o: FacilityObject): string[] | null {
   if (!hasLicensed()) return null;
   const r = o.roomId;
-  if (o.type === 'prop') return o.sprite ? [o.sprite] : null;
+  if (o.type === 'prop' || o.sprite?.startsWith('ak_signature_')) return o.sprite ? [o.sprite] : null;
   if (r === 'cafeteria') {
     // The serving line and back wall are a working kitchen.
     if (o.type === 'counter') return o.w >= 8 ? ['kt_range_gas', 'kt_grill_sausage', 'kt_prep_veg'] : o.w >= 3 ? ['kt_counter'] : ['kt_counter_short'];

@@ -764,6 +764,7 @@ export function facilityCollection(): CatalogItem[] {
   const expanded = collectionEntries();
   if (expanded.length) return expanded.map(entry => ({
     ...L(entry.id, entry.name, entry.category as CatalogCategory, entry.w, entry.h, entry.pack),
+    type: entry.type ?? 'prop',
     blocking: entry.blocking,
   })).map(organizeCollection).filter(notDoorScrap);
   return collection.filter(entry => sprite(entry.id)).map(entry => fitFootprint({

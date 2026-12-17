@@ -1,8 +1,9 @@
+import signatureAtlas from './signatureAtlas.json';
 import biodomePlan from '../maps/biodomePlan.json';
 import biodomeAtlas from '../maps/biodomeAtlas.json';
 import { readHallPack } from './hallPack';
 import { readOperationsPack } from './operationsPack';
-import type { Facility } from '@institute/shared';
+import type { Facility, FacilityObjectType } from '@institute/shared';
 import { cutOutHallPiece, hasHallCutout } from './hallCutouts';
 import { restyleOperationsArt } from './operationsRestyle';
 /**
@@ -19,6 +20,7 @@ export interface CollectionEntry {
   w: number;
   h: number;
   blocking: boolean;
+  type?: FacilityObjectType;
 }
 
 /** A ready-made character in the characters atlas: one finished sprite sheet (look_<id>) and face. */
@@ -76,6 +78,7 @@ export function artDensity(name: string): number {
 }
 
 let collection: Atlas | null = null;
+let signature: Atlas | null = null;
 /**
  * The Biodome Research Complex (public/biodome): its floor is one painting at 32 px per tile
  * (floor.webp; tile n of the plan is the 32 px square at n's place), and its standing pieces are
@@ -168,7 +171,7 @@ const cache = new Map<string, HTMLCanvasElement>();
 
 /** Load the atlas if this build has it. Never throws; gives up after a few seconds. */
 export async function loadLicensed(base = import.meta.env.BASE_URL ?? '/'): Promise<boolean> {
-  const [original, approved, people, hallArt, biodomeArt, operationsArt] = await Promise.all([readAtlas(base, "atlas"), readAtlas(base, "collection"), readAtlas(base, "characters"), readHallPack<Atlas>(), readBiodomeAtlas(base), readOperationsPack<Atlas>()]);
+  const [original, approved, people, hallArt, biodomeArt, operationsArt, signatureArt] = await Promise.all([readAtlas(base, "atlas"), readAtlas(base, "collection"), readAtlas(base, "characters"), readHallPack<Atlas>(), readBiodomeAtlas(base), readOperationsPack<Atlas>(), readSignatureAtlas(base)]);
   operations = operationsArt?.atlas ?? null;
   operationsFacility = operationsArt?.facility ?? null;
   biodome = biodomeArt?.atlas ?? null;
@@ -178,15 +181,28 @@ export async function loadLicensed(base = import.meta.env.BASE_URL ?? '/'): Prom
   hallFloor = null;
   atlas = original;
   collection = approved;
+  signature = signatureArt;
   characters = people;
   cache.clear();
   window.dispatchEvent(new Event("facility-art-ready"));
-  return !!(atlas || collection || characters || biodome || operations);
+  return !!(atlas || collection || characters || biodome || operations || signature);
 }
 
 /** The ready-made characters in this build (none when the private art is not in it). */
 export function lookEntries(): LookEntry[] {
   return Object.entries(characters?.looks ?? {}).map(([id, l]) => ({ id, ...l }));
+}
+
+async function readSignatureAtlas(base: string): Promise<Atlas | null> {
+  try {
+    const img = new Image();
+    img.src = base + 'signature.webp';
+    await img.decode();
+    const frames = Object.fromEntries(Object.entries(signatureAtlas.frames).map(([id, [x, y, w, h]]) => [id, [x, y, w, h] as [number, number, number, number]]));
+    return { img, items: signatureAtlas.items as CollectionEntry[], frames };
+  } catch {
+    return null;
+  }
 }
 
 async function readBiodomeAtlas(base: string): Promise<{ atlas: Atlas; floor: HTMLImageElement | null } | null> {
@@ -223,7 +239,7 @@ async function readAtlas(base: string, name: string): Promise<Atlas | null> {
 }
 
 export function collectionEntries(): CollectionEntry[] {
-  return [...(collection?.items ?? []), ...(hall?.items ?? []), ...(biodome?.items ?? []), ...(operations?.items ?? [])];
+  return [...(collection?.items ?? []), ...(hall?.items ?? []), ...(biodome?.items ?? []), ...(operations?.items ?? []), ...(signature?.items ?? [])];
 }
 
 export function collectionAnimation(key?: string): string[] | undefined {
@@ -231,7 +247,7 @@ export function collectionAnimation(key?: string): string[] | undefined {
 }
 
 export function hasLicensed(): boolean {
-  return !!(atlas || collection || hall || biodome || operations);
+  return !!(atlas || collection || hall || biodome || operations || signature);
 }
 
 /** One sprite as its own canvas (cached), or null when the atlas is not in this build. */
@@ -254,7 +270,7 @@ export function hallUnderlay(name: string): HTMLCanvasElement | null {
 }
 
 export function sprite(name: string): HTMLCanvasElement | null {
-  const source = operations?.frames[name] ? operations : biodome?.frames[name] ? biodome : hall?.frames[name] ? hall : name.startsWith("ak_") ? collection : name.startsWith('look_') ? characters : atlas;
+  const source = signature?.frames[name] ? signature : operations?.frames[name] ? operations : biodome?.frames[name] ? biodome : hall?.frames[name] ? hall : name.startsWith("ak_") ? collection : name.startsWith('look_') ? characters : atlas;
   if (!source) return null;
   const hit = cache.get(name);
   if (hit) return hit;
@@ -304,6 +320,7 @@ export function resetLicensed(): void {
   hallFloor = null;
   characters = null;
   collection = null;
+  signature = null;
   atlas = null;
   cache.clear();
 }
