@@ -8,7 +8,7 @@
  * rooms read cleanly at any zoom.
  */
 import { operationsFloor, biodomeFloor } from '../licensed';
-import { TILE, YARD_COURT, type Door, type Facility, type FacilityFloor, type RoomTheme } from '@institute/shared';
+import { OPEN_GROUND, TILE, YARD_COURT, type Door, type Facility, type FacilityFloor, type RoomTheme } from '@institute/shared';
 import { hexToRgb, shade } from '../art/palette';
 import { PixelBuffer, type RGB } from '../art/pixelBuffer';
 import { FACE_DROP, FACE_H, ROOF_H, T, tileAtF, walkable } from './front';
@@ -458,13 +458,13 @@ function drawFixture(s: Spr, f: Fixture, dark: boolean): void {
 // ---------------------------------------------------------------- box walls
 
 /** Side wall width, front wall height and the back wall's height inside its tile (pixels). */
-const SF = 5;
-const BF = 4;
-const TH = 11;
+const SF = 7;
+const BF = 8;
+const TH = 7;
 const DROP = FACE_DROP;
 /** How far the side and front walls lean in over the edge of the floor. */
 const SI = 4;
-const BI = 4;
+const BI = 8;
 
 interface Box {
   id: string;
@@ -551,21 +551,27 @@ function sidePx(st: FaceStyle, Y: number, u: number): RGB {
 }
 
 /** A pixel of a front wall's inner face, w from the floor edge (0) up to the rim (1). */
-function frontPx(st: FaceStyle, X: number, w: number, straight: boolean): RGB {
-  const face = dk(st.face, 0.16);
-  if (st.lower && w <= 0.4) return C(dk(st.lower, 0.08));
-  if (w >= 0.99) return C(dk(face, 0.12));
-  if (st.kind === 'panel' && straight && X % 16 === 0) return C(dk(face, 0.12));
-  if (st.kind === 'brick' && straight && X % 8 === 0) return C(dk(st.seam!, 0.16));
-  if (st.kind === 'tile' && straight && X % 4 === 3) return C(dk(st.seam!, 0.12));
-  if (st.kind === 'wood' && straight && X % 4 === 0) return C(dk(face, 0.18));
-  if (st.kind === 'padded' && X % 6 === 0) return C(dk(face, 0.08));
-  return C(face);
+function frontPx(st: FaceStyle, X: number, w: number, straight: boolean, post: boolean): RGB {
+  const height = BF + BI;
+  const hp = Math.min(height - 1, Math.round((1 - w) * height));
+  if (hp === height - 1) return C(lt(st.trim ?? st.face, 0.24));
+  if (hp === height - 3 || hp === 0) return C(dk(st.face, 0.45));
+  return pilaster(st, X, hp, height, post) ?? backPx(st, X, hp, height, straight);
 }
 
 /** Scale a colour's brightness. */
 function shadeRGB(c: RGB, k: number): RGB {
   return [Math.min(255, Math.round(c[0] * k)), Math.min(255, Math.round(c[1] * k)), Math.min(255, Math.round(c[2] * k))];
+}
+
+/** Square post caps and coping shared by the placed wall and its Library sample. */
+function wallCapPixel(u: number, v: number, pillar: boolean, top: string, edge: string, cap: string): RGB {
+  if (pillar && u >= 1 && u <= 14 && v >= 1 && v <= 14) {
+  const ring = u === 1 || v === 1 ? lt(cap, 0.28) : u === 14 || v === 14 ? dk(cap, 0.42) : u === 2 || v === 2 ? lt(cap, 0.12) : null;
+  const inner = u >= 5 && u <= 10 && v >= 5 && v <= 10 ? (u === 5 || v === 5 ? dk(cap, 0.3) : u === 10 || v === 10 ? lt(cap, 0.2) : dk(cap, 0.08)) : null;
+  return C(ring ?? inner ?? cap);
+}
+  return C(u === 0 || v === 0 ? dk(top, 0.3) : u === 1 || v === 1 ? edge : (u + v) % 7 === 0 && !pillar ? dk(top, 0.08) : top);
 }
 
 /**
@@ -631,8 +637,13 @@ export const DOOR_GEOM = { TH, SF, SI, BF, BI, DROP } as const;
 
 /** The geometry of the room boxes' walls, as paintBox draws them (see there). */
 const SW = SF + SI;
+function backHeight(floor: FacilityFloor, x: number, y: number): number {
+  return tileAtF(floor, x, y) === TILE.ROCK || floor.areas[y * floor.width + x] === OPEN_GROUND
+    ? TH + TALL_EXTRA : TH;
+}
+
 interface FaceEnv {
-  tile(x: number, y: number): number;
+  floor: FacilityFloor;
   solid(x: number, y: number): boolean;
 }
 
@@ -653,7 +664,7 @@ function boxFaceAt(bx: Box, X: number, Y: number, env: FaceEnv): number {
   const bottom = (tx: number) => env.solid(tx, r.y + r.h);
   const left = (ty: number) => env.solid(r.x - 1, ty);
   const right = (ty: number) => env.solid(r.x + r.w, ty);
-  const th = (tx: number) => (env.tile(tx, r.y - 2) === TILE.ROCK ? TH + TALL_EXTRA : TH);
+  const th = (tx: number) => backHeight(env.floor, tx, r.y - 2);
   if (side) {
     // Front wall.
     if (Y >= y1 - BI && Y < y1 + BF && X >= x0 - SF && X < x1 + SF) {
@@ -719,7 +730,7 @@ export function doorLook(facility: Facility, d: Pick<Door, 'tiles' | 'orientatio
   const floor = facility.floors.find((f) => f.id === d.floorId) ?? facility.floors[0];
   const indoor = indoorAreaSet(facility);
   const env: FaceEnv = {
-    tile: (x, y) => tileAtF(floor, x, y),
+    floor,
     solid: (x, y) => {
       const t = tileAtF(floor, x, y);
       return (t === TILE.WALL || t === TILE.GLASS || t === TILE.DOOR) && buildingWall(floor, indoor, x, y);
@@ -811,9 +822,12 @@ export function doorLook(facility: Facility, d: Pick<Door, 'tiles' | 'orientatio
  */
 export function wallSwatch(id: string): string {
   const st = wallFace(id);
-  const W = 2 * T;
-  const capH = 5;
-  const faceH = TH + DROP;
+  const W = 3 * T;
+  const capH = 7;
+  const top = dk(st.face, 0.5);
+  const edge = lt(top, 0.16);
+  const cap = st.trim ?? lt(st.face, 0.06);
+  const faceH = TH + TALL_EXTRA + DROP;
   const floorH = 6;
   const H = capH + faceH + floorH;
   const px: RGB[] = [];
@@ -821,10 +835,10 @@ export function wallSwatch(id: string): string {
     for (let x = 0; x < W; x++) {
       let c: RGB;
       if (y === 0 || y === capH - 1) c = C(OUT);
-      else if (y < capH) c = C(y === 1 ? '#98a1ab' : '#b4bcc5');
+      else if (y < capH) c = wallCapPixel(x % T, Math.round(y * (T - 1) / (capH - 1)), x < T || x >= W - T, top, edge, cap);
       else if (y < capH + faceH) {
         const hp = capH + faceH - 1 - y;
-        c = st.kind === 'panel' && st.stripe && y === capH + 2 ? C(st.stripe) : backPx(st, x, hp, faceH, true);
+        c = st.kind === 'panel' && st.stripe && y === capH + 2 ? C(st.stripe) : pilaster(st, x, hp, faceH, x < T || x >= W - T) ?? backPx(st, x, hp, faceH, true);
       } else if (y === capH + faceH) c = C(OUT);
       else {
         // Floor at the wall's foot, in the wall's shadow.
@@ -1026,9 +1040,7 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
   for (const w of facility.windows ?? []) for (const t of w.tiles) styled.add(t.y * W + t.x);
   const plainGlass = (tx: number, ty: number) => tile(tx, ty) === TILE.GLASS && !styled.has(ty * W + tx);
   let pillarAt: (tx: number, ty: number) => boolean = () => false;
-  const RIM = C('#b4bcc5');
   const RIM_GLASS = C('#bfe6f6');
-  const RIM_SEAM = C('#98a1ab');
   const openSite = facility.site === 'open';
   const buildingAt = (tx: number, ty: number) => {
     const t = tile(tx, ty);
@@ -1066,6 +1078,7 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
       // and an exposed front panel on the southern edge of each connected run.
       const freestanding = openSite && !buildingWall(floor, indoor, tx, ty);
       const front = freestanding && !buildingAt(tx, ty + 1);
+      const vertical = freestanding && !wallish(tx - 1, ty) && !wallish(tx + 1, ty) && (wallish(tx, ty - 1) || wallish(tx, ty + 1));
       const st = tileStyle(tx, ty);
       // The wall's top in its own stone (dark, like the lab's walls), a lit edge along it; a pillar's
       // top a raised square cap with a square set in it.
@@ -1078,15 +1091,12 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
         const Y = ty * T + v;
         let rim: RGB;
         if (glass) rim = RIM_GLASS;
-        else if (pillar && u >= 1 && u <= 14 && v >= 1 && v <= 14) {
-          const ring = u === 1 || v === 1 ? lt(cap, 0.28) : u === 14 || v === 14 ? dk(cap, 0.42) : u === 2 || v === 2 ? lt(cap, 0.12) : null;
-          const inner = u >= 5 && u <= 10 && v >= 5 && v <= 10 ? (u === 5 || v === 5 ? dk(cap, 0.3) : u === 10 || v === 10 ? lt(cap, 0.2) : dk(cap, 0.08)) : null;
-          rim = C(ring ?? inner ?? cap);
-        } else rim = C(u === 0 || v === 0 ? dk(top, 0.3) : u === 1 || v === 1 ? edge : (u + v) % 7 === 0 && !pillar ? dk(top, 0.08) : top);
-        void RIM;
-        void RIM_SEAM;
+        else rim = wallCapPixel(u, v, pillar, top, edge, cap);
+        if (vertical && u < SI && !(pillar && (v < 3 || v >= T - 3))) {
+          rim = glass ? glassPx(X, Y, 1) : sidePx(st, Y, (u + 1) / SI);
+        }
         const face = front && v >= 5;
-        buf.set(X, Y, face ? (glass ? glassPx(X, Y, 0) : backPx(st, X, T - 1 - v, T - 5, true)) : rim);
+        buf.set(X, Y, face ? (glass ? glassPx(X, Y, 0) : pilaster(st, X, T - 1 - v, T - 5, pillar) ?? backPx(st, X, T - 1 - v, T - 5, true)) : rim);
       }
     }
   const solid = (tx: number, ty: number) => {
@@ -1116,7 +1126,7 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
     const bottom = (tx: number) => solid(tx, r.y + r.h);
     const left = (ty: number) => solid(r.x - 1, ty);
     const right = (ty: number) => solid(r.x + r.w, ty);
-    const th = (tx: number) => (tile(tx, r.y - 2) === TILE.ROCK ? TH + TALL_EXTRA : TH);
+    const th = (tx: number) => backHeight(floor, tx, r.y - 2);
     const glassAt = (X: number, Y: number) => plainGlass(Math.floor(X / T), Math.floor(Y / T));
     const put = (X: number, Y: number, kind: number, c: RGB) => {
       if (X < 0 || Y < 0 || X >= PW || Y >= PH) return;
@@ -1197,7 +1207,7 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
       for (let Y = y1 - BI; Y < y1 + BF; Y++) {
         const w = (Y - (y1 - BI) + 1) / (BF + BI);
         if (w < u) continue;
-        put(X, Y, 3, glassAt(X, Y) ? glassPx(X, Y, 2) : frontPx(st, X, w, X >= bx0 && X < bx1));
+        put(X, Y, 3, glassAt(X, Y) ? glassPx(X, Y, 2) : frontPx(st, X, w, X >= bx0 && X < bx1, pillarAt(tx, r.y + r.h)));
       }
     }
   }
@@ -1292,7 +1302,7 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
     if (st.kind !== 'panel' || !st.stripe) continue;
     for (let tx = r.x; tx < r.x + r.w; tx++) {
       if (!solid(tx, r.y - 1) || tile(tx, r.y - 1) === TILE.DOOR || plainGlass(tx, r.y - 1)) continue;
-      const h = tile(tx, r.y - 2) === TILE.ROCK ? TH + TALL_EXTRA : TH;
+      const h = backHeight(floor, tx, r.y - 2);
       // Painted into the wall itself (not the glow layer), so furniture in front of the wall covers it.
       s.r(tx * T, r.y * T - h + 2, T, 1, st.stripe);
     }
