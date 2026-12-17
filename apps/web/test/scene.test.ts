@@ -50,7 +50,8 @@ describe('facility scene', () => {
     const { packWorld } = await import('../src/store/packing');
     localStorage.setItem('institute.world.v2', JSON.stringify(packWorld(createSeedWorld())));
     localStorage.setItem('institute.cleanSlate.v1', '1');
-    connectHost(new LocalHost());
+    const host = new LocalHost();
+    connectHost(host);
     await new Promise((r) => setTimeout(r, 200));
     expect(useStore.getState().world).toBeTruthy();
 
@@ -106,5 +107,7 @@ describe('facility scene', () => {
     game.destroy(true);
     await new Promise((r) => setTimeout(r, 400));
     expect(errors).toEqual([]);
+    // (Its save timer would otherwise go on after the test, when there is no window to save to.)
+    host.stop();
   }, 60000);
 });
