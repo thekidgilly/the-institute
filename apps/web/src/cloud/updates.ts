@@ -158,8 +158,20 @@ const failedStarts = (version: string) => readJson<Record<string, number>>(FAILE
 /** The folder being switched to (kept by cleanup while the web view reloads into it). */
 let switching = '';
 
+/**
+ * Wait for a save before restarting, but not for ever: the game is already saved on the phone, and
+ * the cloud copy of a big map on a slow connection could take minutes (Update looked frozen).
+ * Whatever is still uploading carries on at the next sync.
+ */
+const SAVE_WAIT_MS = 5_000;
+function briefly(work: (() => Promise<void> | void) | null | undefined): Promise<void> {
+  if (!work) return Promise.resolve();
+  return Promise.race([Promise.resolve().then(work).catch(() => undefined), new Promise<void>((r) => setTimeout(r, SAVE_WAIT_MS))]);
+}
+
 async function switchTo(p: Pending): Promise<void> {
-  await Promise.resolve(beforeSwitch?.()).catch(() => undefined);
+  set({ step: 'Saving' });
+  await briefly(beforeSwitch);
   set({ step: 'Restarting' });
   switching = p.path;
   writePending(null);
@@ -479,7 +491,7 @@ export async function apply(beforeReload?: () => Promise<void>): Promise<void> {
   const latest = useUpdates.getState().latest;
   if (!latest) return;
   if (!useUpdates.getState().native) {
-    await beforeReload?.().catch(() => undefined);
+    await briefly(beforeReload);
     location.reload();
     return;
   }
@@ -488,7 +500,8 @@ export async function apply(beforeReload?: () => Promise<void>): Promise<void> {
     // Tapping Update tries again even if this version failed to start before.
     writeJson(FAILED_KEY, null);
     const target = pending?.version === latest.version ? pending : await download(latest);
-    await beforeReload?.().catch(() => undefined);
+    set({ step: 'Saving' });
+    await briefly(beforeReload);
     await switchTo(target);
   } catch (e) {
     set({ status: 'error', message: friendly(e), percent: 0, step: '' });

@@ -135,6 +135,31 @@ describe('in-app update (Android, no updater plugin)', () => {
     expect(web.setTo).toEqual([ROOT + dir]);
   });
 
+  it('restarts into the update even when the cloud copy of a big map is still uploading', async () => {
+    const mod = await import('../src/cloud/updates');
+    mod.useUpdates.setState({ native: true, current: '1.0.1', status: 'idle' });
+    serve(latestFor('9.9.9'));
+    await mod.check();
+    await vi.waitFor(() => expect(mod.useUpdates.getState().status).toBe('ready'));
+    let saved = 0;
+    mod.setBeforeSwitch(() => {
+      saved++;
+      return new Promise<void>(() => {}); // a sync that never finishes
+    });
+    vi.useFakeTimers();
+    try {
+      const done = mod.apply(() => new Promise<void>(() => {}));
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(mod.useUpdates.getState().step).toBe('Saving');
+      await vi.advanceTimersByTimeAsync(7_000);
+      await done;
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(saved).toBe(1);
+    expect(web.setTo.length).toBe(1);
+  });
+
   it('refuses an update that was not saved completely', async () => {
     const { check, useUpdates } = await import('../src/cloud/updates');
     useUpdates.setState({ native: true, current: '1.0.1', status: 'idle' });

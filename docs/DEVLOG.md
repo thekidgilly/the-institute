@@ -2,6 +2,21 @@
 
 Newest entries at the top.
 
+## 2026-12-17 — Update never waits on a slow cloud save
+
+Mike, twice: he tapped Update and the app looked frozen. Before restarting into a new version, the
+app saved and then waited for the cloud copy to finish uploading, with no limit. Twice over, in
+fact: once in apply() and once in switchTo(). With the lab and the speech hall on one big map, on
+a phone connection, that could take minutes.
+- Each wait is now capped at 5 s (updates.ts `briefly`). The game is already saved on the phone,
+  and a cloud upload still running carries on at the next sync.
+- The Update button says what it is doing ("Saving…", "Restarting…") and can't be tapped twice.
+- Test: an Update whose cloud sync never finishes still restarts into the new version.
+- Both of his screenshots showed the app running its built-in version from an old APK (the
+  Experiments tab, from v1.0.73 or earlier), not the last update. When the app comes back up on that
+  version, updating again takes it forward. Installing the current APK once makes that built-in
+  version recent.
+
 ## 2026-12-16 — Layouts placed on the map you're on; the speech hall in the lab's walls; floor under walls
 
 - **Placing layouts** (shared facility/placed.ts; ops `placeLayout`, `moveLayout`, `removeLayout`;

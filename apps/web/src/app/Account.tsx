@@ -153,8 +153,9 @@ export function CloudBanners() {
             )}
             {up.status === 'error' && up.message && <span className="small warn"> {up.message}</span>}
           </span>
-          <button className="btn primary" disabled={up.status === 'downloading'} onClick={() => void apply(() => syncNow(true))}>
-            {up.status === 'downloading' ? `${up.percent}%` : up.status === 'error' ? 'Try again' : 'Update'}
+          {/* Once tapped it says what it is doing (saving, then restarting), so it never looks stuck. */}
+          <button className="btn primary" disabled={up.status === 'downloading' || (up.status === 'ready' && !!up.step)} onClick={() => void apply(() => syncNow(true))}>
+            {up.status === 'downloading' ? `${up.percent}%` : up.status === 'error' ? 'Try again' : up.status === 'ready' && up.step ? `${up.step}…` : 'Update'}
           </button>
           <button className="btn" onClick={() => setHidden(up.latest!.version)}>
             Later
