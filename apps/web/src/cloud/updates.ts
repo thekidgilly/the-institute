@@ -43,6 +43,7 @@ export interface Latest {
 }
 
 interface UpdateState {
+  applying: boolean;
   native: boolean;
   current: string;
   latest: Latest | null;
@@ -55,7 +56,7 @@ interface UpdateState {
   step: string;
 }
 
-export const useUpdates = create<UpdateState>(() => ({ native: false, current: APP_VERSION, latest: null, status: 'idle', message: '', checkedAt: 0, percent: 0, step: '' }));
+export const useUpdates = create<UpdateState>(() => ({ applying: false, native: false, current: APP_VERSION, latest: null, status: 'idle', message: '', checkedAt: 0, percent: 0, step: '' }));
 
 const PENDING_KEY = 'institute.update.pending';
 const STALL_MS = 30_000;
@@ -169,9 +170,9 @@ function briefly(work: (() => Promise<void> | void) | null | undefined): Promise
   return Promise.race([Promise.resolve().then(work).catch(() => undefined), new Promise<void>((r) => setTimeout(r, SAVE_WAIT_MS))]);
 }
 
-async function switchTo(p: Pending): Promise<void> {
+async function switchTo(p: Pending, fallbackSave?: () => Promise<void>): Promise<void> {
   set({ step: 'Saving' });
-  await briefly(beforeSwitch);
+  await briefly(beforeSwitch ?? fallbackSave);
   set({ step: 'Restarting' });
   switching = p.path;
   writePending(null);
@@ -345,6 +346,20 @@ function writeOrder(name: string): number {
   return 1;
 }
 
+async function unpack(bytes: Uint8Array): Promise<Record<string, Uint8Array>> {
+  if (typeof Worker === 'undefined') return (await import('fflate')).unzipSync(bytes);
+  const worker = new Worker(new URL('./unpack.worker.ts', import.meta.url), { type: 'module' });
+  try {
+    return await new Promise((resolve, reject) => {
+      worker.onmessage = e => e.data.error ? reject(new Error(e.data.error)) : resolve(e.data.files);
+      worker.onerror = e => reject(new Error(e.message || 'Could not unpack update'));
+      worker.postMessage(bytes, [bytes.buffer]);
+    });
+  } finally {
+    worker.terminate();
+  }
+}
+
 async function install(latest: Latest): Promise<Pending> {
   const src = latest.full ?? { url: latest.url, checksum: latest.checksum, size: latest.size };
   const bytes = await fetchZip(src.url, src.size);
@@ -356,8 +371,7 @@ async function install(latest: Latest): Promise<Pending> {
     if (sum !== src.checksum.toLowerCase()) throw new Error('checksum mismatch');
   }
   set({ step: 'Unpacking', percent: 84 });
-  const { unzipSync } = await import('fflate');
-  const files = Object.entries(unzipSync(bytes))
+  const files = Object.entries(await unpack(bytes))
     .filter(([name]) => !name.endsWith('/'))
     .sort((a, b) => writeOrder(a[0]) - writeOrder(b[0]));
   if (!files.some(([name]) => name === 'index.html')) throw new Error('the update has no index.html');
@@ -486,12 +500,24 @@ async function cleanup(): Promise<void> {
 }
 
 /** Apply the latest version: in the app, download if needed and switch to it; on the web, reload. */
-export async function apply(beforeReload?: () => Promise<void>): Promise<void> {
+let applying: Promise<void> | null = null;
+export function apply(beforeReload?: () => Promise<void>): Promise<void> {
+  if (!applying) {
+    set({ applying: true });
+    applying = performUpdate(beforeReload).finally(() => {
+      applying = null;
+      set({ applying: false });
+    });
+  }
+  return applying;
+}
+
+async function performUpdate(beforeReload?: () => Promise<void>): Promise<void> {
   if (!useUpdates.getState().latest) await check();
   const latest = useUpdates.getState().latest;
   if (!latest) return;
   if (!useUpdates.getState().native) {
-    await briefly(beforeReload);
+    await briefly(beforeSwitch ?? beforeReload);
     location.reload();
     return;
   }
@@ -501,8 +527,7 @@ export async function apply(beforeReload?: () => Promise<void>): Promise<void> {
     writeJson(FAILED_KEY, null);
     const target = pending?.version === latest.version ? pending : await download(latest);
     set({ step: 'Saving' });
-    await briefly(beforeReload);
-    await switchTo(target);
+    await switchTo(target, beforeReload);
   } catch (e) {
     set({ status: 'error', message: friendly(e), percent: 0, step: '' });
   }

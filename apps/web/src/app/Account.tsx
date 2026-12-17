@@ -113,8 +113,8 @@ export function AccountSettings() {
         <button className="btn" disabled={up.status === 'checking' || up.status === 'downloading'} onClick={() => void check()}>
           Check for updates
         </button>
-        <button className="btn primary" disabled={!(up.status === 'available' || up.status === 'ready' || (up.status === 'error' && pending))} onClick={() => void apply(() => syncNow(true))}>
-          {up.status === 'downloading' ? `${up.step || 'Downloading'}… ${up.percent}%` : up.status === 'ready' ? 'Restart into it' : up.status === 'error' && pending ? 'Try again' : 'Update now'}
+        <button className="btn primary" disabled={up.applying || !(up.status === 'available' || up.status === 'downloading' || up.status === 'ready' || (up.status === 'error' && pending))} onClick={() => void apply(() => syncNow(true))}>
+          {up.applying ? `${up.step || 'Updating'}…` : up.status === 'ready' ? 'Restart into it' : up.status === 'error' && pending ? 'Try again' : 'Update now'}
         </button>
       </div>
     </>
@@ -154,8 +154,8 @@ export function CloudBanners() {
             {up.status === 'error' && up.message && <span className="small warn"> {up.message}</span>}
           </span>
           {/* Once tapped it says what it is doing (saving, then restarting), so it never looks stuck. */}
-          <button className="btn primary" disabled={up.status === 'downloading' || (up.status === 'ready' && !!up.step)} onClick={() => void apply(() => syncNow(true))}>
-            {up.status === 'downloading' ? `${up.percent}%` : up.status === 'error' ? 'Try again' : up.status === 'ready' && up.step ? `${up.step}…` : 'Update'}
+          <button className="btn primary" disabled={up.applying} onClick={() => void apply(() => syncNow(true))}>
+            {up.applying ? `${up.step || 'Updating'}…` : up.status === 'error' ? 'Try again' : up.status === 'ready' && up.step ? `${up.step}…` : 'Update'}
           </button>
           <button className="btn" onClick={() => setHidden(up.latest!.version)}>
             Later

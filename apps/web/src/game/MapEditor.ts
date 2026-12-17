@@ -7,7 +7,7 @@ import type { CatalogItem } from '../editor/catalog';
  */
 import Phaser from 'phaser';
 import { finishPx } from './front/finishes';
-import { CAMERA_SPRITE, CAMERA_FACES, cameraFaces, applyFacilityEdit, cropLayout, findLayoutSpot, layoutAt, layoutBounds, layoutOfRoom, roomOfLayout, reviseHall, reviseMaps, DOOR_STYLES, FLOOR_FINISHES, isFlatObject, isPaintedRock, isVoidTile, OPEN_GROUND, placementProblem, TILE, type CharacterDraft, type Door, type Facility, type FacilityWindow, type Vec2, type FacilityEdit, type FacilityObject, type FacilityObjectType, type Rect, type Room } from '@institute/shared';
+import { CAMERA_SPRITE, CAMERA_FACES, cameraFaces, canLayFinish, applyFacilityEdit, cropLayout, findLayoutSpot, layoutAt, layoutBounds, layoutOfRoom, roomOfLayout, reviseHall, reviseMaps, DOOR_STYLES, FLOOR_FINISHES, isFlatObject, isPaintedRock, isVoidTile, OPEN_GROUND, placementProblem, TILE, type CharacterDraft, type Door, type Facility, type FacilityWindow, type Vec2, type FacilityEdit, type FacilityObject, type FacilityObjectType, type Rect, type Room } from '@institute/shared';
 import { ringAround, roomAtTile, snapFloor, snapPiece, snapRoom, type Gap, type Guide } from './assist';
 import { useEditor } from '../store/editor';
 import { packHome } from './licensed';
@@ -2392,8 +2392,8 @@ function floorChanges(f: Facility, x: number, y: number, finish: string): boolea
   const fl = f.floors[0];
   if (x < 0 || y < 0 || x >= fl.width || y >= fl.height) return false;
   const i = y * fl.width + x;
-  const t = fl.tiles[i];
-  if (t !== TILE.FLOOR && t !== TILE.HALL && !isPaintedRock(fl, i)) return false;
+
+  if (!canLayFinish(f, fl, x, y)) return false;
   if (finish === 'void' && fl.areas[i] !== OPEN_GROUND) return false;
   return (fl.finish?.[i] ?? '') !== finish;
 }

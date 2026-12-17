@@ -105,3 +105,13 @@ describe('moving and resizing rooms', () => {
     expect(sim.world.facility.rooms.find((x) => x.id === room.id)!.bounds.x).toBe(114);
   });
 });
+
+it('lays checker flooring under a wall, window and doorway without changing their structure', () => {
+  const { edit, fl, at } = setup();
+  const cells = [[100, 101], [100, 102], [103, 105]].map(([x, y]) => ({ x, y, finish: 'lodge-checker' }));
+  const structure = () => cells.map(({ x, y }) => fl().tiles[at(x, y)]);
+  expect(structure()).toEqual([TILE.WALL, TILE.GLASS, TILE.DOOR]);
+  expect(edit({ op: 'paintFloor', cells }).ok).toBe(true);
+  expect(cells.every(({ x, y }) => fl().finish?.[at(x, y)] === 'lodge-checker')).toBe(true);
+  expect(structure()).toEqual([TILE.WALL, TILE.GLASS, TILE.DOOR]);
+});

@@ -4,7 +4,7 @@
  * map keeps a note of each (Facility.layouts), so the block can be picked and moved later; the
  * pieces in it stay ordinary pieces, edited one by one.
  */
-import { OPEN_GROUND } from './blank';
+import { isPaintedRock, OPEN_GROUND } from './blank';
 import type { Rect } from '../types/core';
 import { TILE, type Facility, type FacilityFloor, type FacilityObject, type PlacedLayout, type Room } from '../types/facility';
 
@@ -147,6 +147,12 @@ export function placeLayout(f: Facility, src: Facility, x: number, y: number, id
 /** The placed layout covering this tile, if any. */
 export function layoutAt(f: Facility, x: number, y: number): PlacedLayout | undefined {
   return (f.layouts ?? []).find((l) => inside(l, x, y));
+}
+
+/** Room surfaces accept a finish under their architecture. Bare rock outside a layout stays empty. */
+export function canLayFinish(f: Facility, floor: FacilityFloor, x: number, y: number): boolean {
+  const i = y * floor.width + x;
+  return floor.tiles[i] !== TILE.ROCK || isPaintedRock(floor, i) || !!layoutAt(f, x, y);
 }
 
 /** Why a placed layout can't move by dx, dy (null: it can). */
