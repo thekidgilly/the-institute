@@ -568,6 +568,16 @@ function shadeRGB(c: RGB, k: number): RGB {
   return [Math.min(255, Math.round(c[0] * k)), Math.min(255, Math.round(c[1] * k)), Math.min(255, Math.round(c[2] * k))];
 }
 
+/** Square post caps and coping shared by the placed wall and its Library sample. */
+function wallCapPixel(u: number, v: number, pillar: boolean, top: string, edge: string, cap: string): RGB {
+  if (pillar && u >= 1 && u <= 14 && v >= 1 && v <= 14) {
+  const ring = u === 1 || v === 1 ? lt(cap, 0.28) : u === 14 || v === 14 ? dk(cap, 0.42) : u === 2 || v === 2 ? lt(cap, 0.12) : null;
+  const inner = u >= 5 && u <= 10 && v >= 5 && v <= 10 ? (u === 5 || v === 5 ? dk(cap, 0.3) : u === 10 || v === 10 ? lt(cap, 0.2) : dk(cap, 0.08)) : null;
+  return C(ring ?? inner ?? cap);
+}
+  return C(u === 0 || v === 0 ? dk(top, 0.3) : u === 1 || v === 1 ? edge : (u + v) % 7 === 0 && !pillar ? dk(top, 0.08) : top);
+}
+
 /**
  * A pilaster on a back wall under a pillar's cap (the square-capped pillars of the lab's and hall's
  * walls): a raised band 8 px wide in the wall's own stone, lit on its left, shaded on its right,
@@ -811,8 +821,11 @@ export function doorLook(facility: Facility, d: Pick<Door, 'tiles' | 'orientatio
  */
 export function wallSwatch(id: string): string {
   const st = wallFace(id);
-  const W = 2 * T;
-  const capH = 5;
+  const W = 3 * T;
+  const capH = 7;
+  const top = dk(st.face, 0.5);
+  const edge = lt(top, 0.16);
+  const cap = st.trim ?? lt(st.face, 0.06);
   const faceH = TH + DROP;
   const floorH = 6;
   const H = capH + faceH + floorH;
@@ -821,10 +834,10 @@ export function wallSwatch(id: string): string {
     for (let x = 0; x < W; x++) {
       let c: RGB;
       if (y === 0 || y === capH - 1) c = C(OUT);
-      else if (y < capH) c = C(y === 1 ? '#98a1ab' : '#b4bcc5');
+      else if (y < capH) c = wallCapPixel(x % T, Math.round(y * (T - 1) / (capH - 1)), x < T || x >= W - T, top, edge, cap);
       else if (y < capH + faceH) {
         const hp = capH + faceH - 1 - y;
-        c = st.kind === 'panel' && st.stripe && y === capH + 2 ? C(st.stripe) : backPx(st, x, hp, faceH, true);
+        c = st.kind === 'panel' && st.stripe && y === capH + 2 ? C(st.stripe) : pilaster(st, x, hp, faceH, x < T || x >= W - T) ?? backPx(st, x, hp, faceH, true);
       } else if (y === capH + faceH) c = C(OUT);
       else {
         // Floor at the wall's foot, in the wall's shadow.
@@ -1026,9 +1039,7 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
   for (const w of facility.windows ?? []) for (const t of w.tiles) styled.add(t.y * W + t.x);
   const plainGlass = (tx: number, ty: number) => tile(tx, ty) === TILE.GLASS && !styled.has(ty * W + tx);
   let pillarAt: (tx: number, ty: number) => boolean = () => false;
-  const RIM = C('#b4bcc5');
   const RIM_GLASS = C('#bfe6f6');
-  const RIM_SEAM = C('#98a1ab');
   const openSite = facility.site === 'open';
   const buildingAt = (tx: number, ty: number) => {
     const t = tile(tx, ty);
@@ -1078,15 +1089,9 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
         const Y = ty * T + v;
         let rim: RGB;
         if (glass) rim = RIM_GLASS;
-        else if (pillar && u >= 1 && u <= 14 && v >= 1 && v <= 14) {
-          const ring = u === 1 || v === 1 ? lt(cap, 0.28) : u === 14 || v === 14 ? dk(cap, 0.42) : u === 2 || v === 2 ? lt(cap, 0.12) : null;
-          const inner = u >= 5 && u <= 10 && v >= 5 && v <= 10 ? (u === 5 || v === 5 ? dk(cap, 0.3) : u === 10 || v === 10 ? lt(cap, 0.2) : dk(cap, 0.08)) : null;
-          rim = C(ring ?? inner ?? cap);
-        } else rim = C(u === 0 || v === 0 ? dk(top, 0.3) : u === 1 || v === 1 ? edge : (u + v) % 7 === 0 && !pillar ? dk(top, 0.08) : top);
-        void RIM;
-        void RIM_SEAM;
+        else rim = wallCapPixel(u, v, pillar, top, edge, cap);
         const face = front && v >= 5;
-        buf.set(X, Y, face ? (glass ? glassPx(X, Y, 0) : backPx(st, X, T - 1 - v, T - 5, true)) : rim);
+        buf.set(X, Y, face ? (glass ? glassPx(X, Y, 0) : pilaster(st, X, T - 1 - v, T - 5, pillar) ?? backPx(st, X, T - 1 - v, T - 5, true)) : rim);
       }
     }
   const solid = (tx: number, ty: number) => {
