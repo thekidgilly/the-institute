@@ -74,6 +74,18 @@ describe('partial repaint', () => {
     expect(covered(10, 12)).toBe(false);
   });
 
+  it('refreshes the whole material facade when another room shares part of its outside wall', () => {
+    const a = build([{ op: 'buildRoom', template: 'empty', x: 10, y: 10, w: 24, h: 10, manualWalls: true, wall: 'material-dark-oak' }]);
+    const b = build([{ op: 'buildRoom', template: 'empty', x: 28, y: 19, w: 7, h: 8, manualWalls: true }], a);
+    const parts = shellDirty(snapShell(a), snapShell(b), whole)!;
+    expect(parts.some((r) => r.x <= 10 * T && r.y + r.h >= 20 * T + 12)).toBe(true);
+    const before = faceMap(a);
+    const after = faceMap(b);
+    const pixel = (19 * T + 21) * before.width + 15 * T;
+    expect(before.label[pixel]).not.toBe(0);
+    expect(after.label[pixel]).toBe(0);
+  });
+
   it('paints nothing when nothing changed, and everything for another map', () => {
     const a = build(rooms);
     expect(shellDirty(snapShell(a), snapShell(a), whole)).toEqual([]);

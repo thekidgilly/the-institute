@@ -80,8 +80,9 @@ export function shellDirty(prev: ShellSnap, next: ShellSnap, cb: Box): Box[] | n
   const tileBoxes: Box[] = [];
   const areas = new Set<string>();
   const touch = (arr: string[], x: number, y: number) => {
-    for (let dy = -1; dy <= 1; dy++)
-      for (let dx = -1; dx <= 1; dx++) {
+    // Also look through a shared wall at the room whose corner or front elevation changes.
+    for (let dy = -2; dy <= 2; dy++)
+      for (let dx = -2; dx <= 2; dx++) {
         const xx = x + dx;
         const yy = y + dy;
         if (xx >= 0 && yy >= 0 && xx < W && yy < H) areas.add(arr[yy * W + xx]);

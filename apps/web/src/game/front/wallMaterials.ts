@@ -3,8 +3,13 @@ import type { RGB } from '../art/pixelBuffer';
 import { T } from './front';
 
 const cells = new Map<string, number>(LIBRARY_WALL_STYLES.map(({ id }, i) => [id, i]));
-const CELL = 96;
-const BAY = 4 * T;
+const CELL_W = 120;
+const CELL_H = 112;
+const PANEL_W = 72;
+const POST_W = 20;
+const SIDE_W = 28;
+const SIDE_BAY = 6 * T;
+export const MATERIAL_BAY = 4 * T;
 let atlas: ImageData | null = null;
 
 export async function loadWallMaterials(base: string): Promise<void> {
@@ -19,41 +24,56 @@ export async function loadWallMaterials(base: string): Promise<void> {
     ctx.drawImage(img, 0, 0);
     atlas = ctx.getImageData(0, 0, cv.width, cv.height);
   } catch {
-    // Legacy geometry remains usable if the atlas could not be read.
+    // The walls remain editable if the atlas is unavailable.
   }
 }
 
 export function wallMaterial(id?: string): number | undefined {
-  return atlas && id ? cells.get(id) : undefined;
+  return id === undefined ? undefined : cells.get(id);
+}
+
+const sample = (fraction: number, count: number): number => Math.max(0, Math.min(count - 1, Math.floor(fraction * count)));
+
+function index(cell: number, x: number, y: number): number {
+  return ((Math.floor(cell / 5) * CELL_H + y) * atlas!.width + (cell % 5) * CELL_W + x) * 4;
 }
 
 function pixel(cell: number, x: number, y: number, light = 1): RGB {
-  const a = atlas!;
-  const i = (((Math.floor(cell / 5) * CELL + y) * a.width) + (cell % 5) * CELL + x) * 4;
-  return [Math.min(255, Math.round(a.data[i] * light)), Math.min(255, Math.round(a.data[i + 1] * light)), Math.min(255, Math.round(a.data[i + 2] * light))];
+  if (!atlas) return [72, 62, 57];
+  const i = index(cell, x, y);
+  return [Math.round(atlas.data[i] * light), Math.round(atlas.data[i + 1] * light), Math.round(atlas.data[i + 2] * light)];
 }
 
-/** Project a panel and its posts onto a face. Depth runs from coping to skirting. */
-export function materialFace(cell: number, along: number, depth: number, post: boolean, light = 1): RGB {
-  const offset = ((Math.floor(along) % BAY) + BAY) % BAY;
-  const inTile = offset % T;
-  const column = post && inTile >= 5 && inTile < 11;
-  const x = column ? 64 + Math.floor((inTile - 5) * 16 / 6) : offset;
-  const y = Math.max(0, Math.min(95, Math.floor(depth * 96)));
-  return pixel(cell, x, y, light);
+/** Square-on panel art from the original front sheet. */
+export function materialPanel(cell: number, u: number, depth: number): RGB {
+  return pixel(cell, sample(u, PANEL_W), sample(depth, CELL_H));
 }
 
-/** A 3/4 side elevation, with the same panels, lamp and column texture as the horizontal run. */
-export function materialSide(cell: number, along: number, depth: number, post: boolean, right: boolean): RGB {
-  return materialFace(cell, along - Math.round(depth * 3), 1 - depth, post, right ? 0.75 : 0.84);
+export function materialPost(cell: number, u: number, depth: number): RGB {
+  return pixel(cell, PANEL_W + sample(u, POST_W), sample(depth, CELL_H));
 }
 
-/** Diagonal return at the ends of a horizontal run. Skew the texture along the mitre. */
-export function materialCorner(cell: number, depth: number, bevel: number, right: boolean, front: boolean): RGB {
-  const end = Math.round(Math.max(0, Math.min(1, bevel)) * 11);
-  return materialFace(cell, right ? BAY - 1 - end : end, depth, true, front ? 0.72 : 0.82);
+/** The left elevation from the side sheet. The right wall reflects its horizontal coordinate. */
+export function materialSide(cell: number, across: number, along: number, run: number, right: boolean): { rgb: RGB; alpha: number } {
+  const bays = Math.max(1, Math.round(run / SIDE_BAY));
+  const bayLength = run / bays;
+  const inBay = along % bayLength;
+  const cap = Math.min(10, bayLength * 0.24);
+  const foot = Math.min(10, bayLength * 0.24);
+  const finalBay = along >= run - bayLength;
+  // At each join the next square cap replaces the previous plinth. The exposed end keeps its foot.
+  let row: number;
+  if (inBay < cap) row = sample(inBay / cap, 13);
+  else if (finalBay && along >= run - foot) row = 99 + sample((along - (run - foot)) / foot, 13);
+  else row = 13 + sample((inBay - cap) / (bayLength - cap - (finalBay ? foot : 0)), 86);
+  const column = sample(across, SIDE_W);
+  const x = PANEL_W + POST_W + (right ? SIDE_W - 1 - column : column);
+  const alpha = atlas ? atlas.data[index(cell, x, row) + 3] / 255 : 1;
+  return { rgb: pixel(cell, x, row), alpha };
 }
 
-export function materialCap(cell: number, u: number, v: number, post: boolean): RGB {
-  return pixel(cell, 80 + u, (post ? 0 : 16) + v, post ? 1 : 0.79);
+/** A return uses the unlit end of the front bay. Its top rail and skirting follow the mitre. */
+export function materialCorner(cell: number, along: number, depth: number, right: boolean): RGB {
+  const u = sample(along, 16);
+  return pixel(cell, right ? u : PANEL_W - 1 - u, sample(depth, CELL_H), right ? 0.72 : 0.84);
 }
