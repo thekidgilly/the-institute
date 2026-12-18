@@ -87,7 +87,7 @@ describe('director interface (browser mode)', () => {
     expect([...el.querySelectorAll('.wall-grid .lib-item span')].map((n) => n.textContent)).toEqual(LIBRARY_WALL_STYLES.map((w) => w.name));
     click(el.querySelector('.wall-grid .lib-item')!);
     expect(useEditor.getState().room?.id).toBe('empty');
-    expect(useEditor.getState().room?.wall).toBe('panel');
+    expect(useEditor.getState().room?.wall).toBe(LIBRARY_WALL_STYLES[0].id);
     expect(el.querySelector('.place-hint')?.textContent).toContain('both ways for a room');
     act(() => useEditor.getState().cancel());
     click(nav[3]);
