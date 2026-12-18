@@ -159,6 +159,19 @@ describe('doors in walls', () => {
     expect(materialRoomAt(f, x, 16 * T)).toBeUndefined();
   });
 
+  it('adds a cap at each outside side junction at the height of its diagonal rail', async () => {
+    const { materialWallShell, MATERIAL_FRONT_IN } = await import('../src/game/front/wallShell');
+    const bounds = { x: 9, y: 9, w: 15, h: 16 };
+    const solid = () => true;
+    const shell = materialWallShell(bounds, solid, () => true, () => 28);
+    expect(shell.caps).toHaveLength(4);
+    const south = shell.caps.slice(2);
+    expect(south.map((cap) => cap.y)).toEqual([0, 0].map(() => (bounds.y + bounds.h) * T - MATERIAL_FRONT_IN - T - 2));
+    expect(south.map((cap) => cap.mirror)).toEqual([false, true]);
+    expect(materialWallShell({ ...bounds, w: 1 }, solid, () => true, () => 28).caps).toHaveLength(4);
+    expect(materialWallShell(bounds, solid, () => false, () => 28).caps).toHaveLength(0);
+  });
+
   it('shows both faces of a door in a shared wall, the doorway between them', () => {
     const f = build([
       { op: 'buildRoom', x: 10, y: 10, w: 8, h: 7, manualWalls: true },

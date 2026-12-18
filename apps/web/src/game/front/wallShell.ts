@@ -26,6 +26,12 @@ interface HorizontalFace extends WallElevation {
   right: boolean;
 }
 
+interface CornerCap extends Rect {
+  tx: number;
+  ty: number;
+  mirror: boolean;
+}
+
 interface SideFace {
   left: boolean;
   tx: number;
@@ -36,7 +42,8 @@ interface SideFace {
 
 export interface MaterialWallShell {
   sides: SideFace[];
-  horizontal(front: boolean, x: number): HorizontalFace | undefined;
+  caps: CornerCap[];
+  horizontal(front: boolean, x: number, precise?: boolean): HorizontalFace | undefined;
   sideTile(side: SideFace, y: number): number | undefined;
   faceAt(x: number, y: number): number;
 }
@@ -64,8 +71,8 @@ export function materialWallShell(
 
   // Only close an actual outside corner. An erased tile, an open end or a shared
   // partition keeps its straight edge, including at the minimum room size.
-  const turns = (side: boolean, front: boolean) => {
-    if (bend === 0 || (front && !southOutside)) return false;
+  const joins = (side: boolean, front: boolean) => {
+    if (front && !southOutside) return false;
     const tx = side ? r.x : lastX;
     const ty = front ? lastY : r.y;
     const nx = tx + (side ? -1 : 1);
@@ -73,16 +80,25 @@ export function materialWallShell(
     return solid(nx, ny) && solid(nx, ty) && solid(tx, ny) &&
       outdoors(nx + (side ? -1 : 1), ty) && outdoors(tx, ny + (front ? 1 : -1));
   };
-  const corners = [[turns(true, false), turns(false, false)], [turns(true, true), turns(false, true)]];
+  const joints = [[joins(true, false), joins(false, false)], [joins(true, true), joins(false, true)]];
+  const corners = joints.map((end) => end.map((joined) => joined && bend > 0));
   const sides = [true, false].map((left, i): SideFace => ({
     left,
     tx: left ? r.x - 1 : lastX + 1,
     x: left ? x0 - WALL_SIDE_OUT : x1 - WALL_SIDE_IN,
-    top: corners[0][i] ? y0 - backHeight(left ? r.x : lastX) + fall : y0,
-    bottom: corners[1][i] ? y1 + frontHeight - fall : y1,
+    top: joints[0][i] ? y0 - backHeight(left ? r.x : lastX) + fall : y0,
+    bottom: joints[1][i] ? y1 + frontHeight - fall : y1,
   }));
 
-  function horizontal(front: boolean, x: number): HorizontalFace | undefined {
+  // A cap belongs at the actual side-to-diagonal joint, above the side sprite's plinth.
+  const caps: CornerCap[] = [];
+  for (const front of [false, true]) for (const [i, side] of sides.entries()) {
+    if (!joints[front ? 1 : 0][i]) continue;
+    const railY = front ? y1 - frontLift - fall : side.top;
+    caps.push({ x: side.x - 2, y: railY - 2, w: width + 4, h: 11, tx: side.tx, ty: front ? lastY : r.y, mirror: !side.left });
+  }
+
+  function horizontal(front: boolean, x: number, precise = false): HorizontalFace | undefined {
     const [left, right] = corners[front ? 1 : 0];
     // The return tucks into the opaque side rail beneath its lamp and cap.
     const start = x0 + (left ? WALL_SIDE_IN - SIDE_JOIN : 0);
@@ -94,10 +110,12 @@ export function materialWallShell(
     const flatLeft = start + (left ? blend : 0);
     const flatRight = end - (right ? blend : 0);
     const atRight = x >= flatRight;
-    const mitre = x < flatLeft ? (flatLeft - x) / blend : atRight ? (x + 1 - flatRight) / blend : 0;
+    const along = precise ? x : x + 0.5;
+    const mitre = x < flatLeft ? (flatLeft - along) / blend : atRight ? (along - flatRight) / blend : 0;
     // Both rails are displaced by the same amount. This is an upright diagonal
     // elevation, so it has a base as well as a coping all the way into the side.
-    const shift = Math.round(mitre * fall) * (front ? -1 : 1);
+    const rise = mitre * fall;
+    const shift = (precise ? rise : Math.round(rise)) * (front ? -1 : 1);
     const top = (front ? y1 - frontLift : y0 - backHeight(tx)) + shift;
     const bottom = (front ? y1 + frontHeight : y0 + FACE_DROP) + shift;
     return { tx, top, bottom, upright: front && southOutside, mitre, right: atRight };
@@ -119,5 +137,5 @@ export function materialWallShell(
     }
     return 0;
   }
-  return { sides, horizontal, sideTile, faceAt };
+  return { sides, caps, horizontal, sideTile, faceAt };
 }
