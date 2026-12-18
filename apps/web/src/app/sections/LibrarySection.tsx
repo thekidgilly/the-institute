@@ -177,7 +177,7 @@ function Walls() {
               closeLibrary();
             }}
           >
-            <img src={wallPic(w.id)} alt="" style={{ imageRendering: 'pixelated' }} />
+            <img src={wallPic(w.id)} alt="" />
             <span>{w.name}</span>
           </button>
         ))}

@@ -9,7 +9,7 @@ import { operationsFloor, BIODOME_TILES_W, BIODOME_WATER, biodomeFloor, collecti
  * (x * T, y * T). Anything standing up rises up the screen from its floor line and sorts by it.
  */
 import Phaser from 'phaser';
-import { areaAt, isFlatObject, isVoidTile, OPEN_GROUND, siteOf, TILE, type CharacterFrame, type Facility, type FacilityFloor, type RenderFrame, type WorldView } from '@institute/shared';
+import { areaAt, isFlatObject, isVoidTile, OPEN_GROUND, siteOf, TILE, type CharacterFrame, type Facility, type FacilityFloor, type Rect, type RenderFrame, type WorldView } from '@institute/shared';
 import { castMember, frameBus, useStore } from '../store/store';
 import { CH as SPRITE_H, drawIsoCharacterSheet as drawCharacterSheet, expandLegacy, FOOT_Y, IDLE, ISO_FACINGS as FACINGS, ISO_FRAMES as FRAMES_PER_FACING, POSE, SPRITE_SCALE, WALK } from './iso/isoCharacters';
 import { objectLights, paintLight, paintMote } from './art/facilityArt';
@@ -32,6 +32,7 @@ import { FACE_DROP, FACE_H, proj as iso, ROOF_H, SPAN_PX, T, tileBounds, unproj 
 import { doorLook, paintBuildingFront, paintBuildingRoof, TALL_EXTRA, type BuildingArt } from './front/building';
 import { shellDirty, snapShell, type ShellSnap } from './front/partial';
 import { refinePixels } from './front/refine32';
+import { WALL_SCALE, WALL_TILE, WallDetail, type WallDetailTile } from './front/wallDetail';
 import { guestCharacterId } from '../share/store';
 import { FLAT_TYPES, objectKey, paintFrontObject } from './front/furniture';
 import { paintDoor } from './front/doors';
@@ -201,6 +202,7 @@ export class FacilityScene extends Phaser.Scene {
   private siteCache: ReturnType<typeof paintSiteLayers> | null = null;
   /** The building layer in fixed blocks of the map (buildingBlocks), kept while their pixels stay the same. */
   private blocks = new Map<string, { sig: string; img: Phaser.GameObjects.Image; key: string }>();
+  private detailedWalls = new Map<string, { img: Phaser.GameObjects.Image; key: string }>();
   private blockSerial = 0;
   /** The open map's grass, kept between repaints (it only changes with the map's size). */
   private grass: { key: string; img: Phaser.GameObjects.TileSprite } | null = null;
@@ -766,6 +768,52 @@ export class FacilityScene extends Phaser.Scene {
       }
   }
 
+  /** Upload only the blocks covered by wall sprites, cropped to the tiles they use. */
+  private wallDetailBlocks(detail: WallDetail | undefined, dirty: Rect[] | null): void {
+    const side = 8;
+    const groups = new Map<string, WallDetailTile[]>();
+    for (const tile of detail?.tiles.values() ?? []) {
+      const key = `${Math.floor(tile.x / side)},${Math.floor(tile.y / side)}`;
+      const group = groups.get(key);
+      if (group) group.push(tile);
+      else groups.set(key, [tile]);
+    }
+    const remove = (key: string) => {
+      const old = this.detailedWalls.get(key);
+      if (!old) return;
+      old.img.destroy();
+      this.textures.remove(old.key);
+      this.detailedWalls.delete(key);
+    };
+    for (const key of this.detailedWalls.keys()) if (!groups.has(key)) remove(key);
+    for (const [key, tiles] of groups) {
+      const [bx, by] = key.split(',').map(Number);
+      const x = bx * side * T;
+      const y = by * side * T;
+      const size = side * T;
+      if (this.detailedWalls.has(key) && dirty && !dirty.some((r) =>
+        r.x < x + size && r.x + r.w > x && r.y < y + size && r.y + r.h > y)) continue;
+      const x0 = Math.min(...tiles.map((t) => t.x));
+      const y0 = Math.min(...tiles.map((t) => t.y));
+      const x1 = Math.max(...tiles.map((t) => t.x)) + 1;
+      const y1 = Math.max(...tiles.map((t) => t.y)) + 1;
+      const image = document.createElement('canvas');
+      image.width = (x1 - x0) * WALL_TILE;
+      image.height = (y1 - y0) * WALL_TILE;
+      const ctx = image.getContext('2d')!;
+      for (const tile of tiles) {
+        const pixels = ctx.createImageData(WALL_TILE, WALL_TILE);
+        pixels.data.set(tile.rgba);
+        ctx.putImageData(pixels, (tile.x - x0) * WALL_TILE, (tile.y - y0) * WALL_TILE);
+      }
+      remove(key);
+      const texture = `wall-detail-${++this.blockSerial}`;
+      this.textures.addCanvas(texture, image);
+      const img = this.add.image(x0 * T, y0 * T, texture).setOrigin(0, 0).setScale(1 / WALL_SCALE).setDepth(DEPTH.BUILDING + 0.1);
+      this.detailedWalls.set(key, { img, key: texture });
+    }
+  }
+
   /** Blocks of the biodome's floor painting (paintedFloor), keyed like the building's blocks. */
   private painted = new Map<string, { sig: string; img: Phaser.GameObjects.Image; key: string }>();
   private paintedSerial = 0;
@@ -892,7 +940,7 @@ export class FacilityScene extends Phaser.Scene {
   }
 
   /** The last whole building picture and what it was painted from (paintShell). */
-  private shell: { snap: ShellSnap; cb: { x: number; y: number; w: number; h: number }; base: HTMLCanvasElement; emissive: HTMLCanvasElement } | null = null;
+  private shell: { snap: ShellSnap; cb: { x: number; y: number; w: number; h: number }; base: HTMLCanvasElement; emissive: HTMLCanvasElement; wallDetail?: WallDetail } | null = null;
   private shellParts: { x: number; y: number; w: number; h: number }[] | null = null;
   /** For tests: what the last repaint did ('full', or how many parts it painted). */
   lastPaint = '';
@@ -906,8 +954,8 @@ export class FacilityScene extends Phaser.Scene {
     const prev = this.shell;
     const dirty = !newWorld && !roof && open && prev ? shellDirty(prev.snap, snap, cb) : null;
     if (!dirty || !prev) {
-      const b = paintBuildingFront(facility, floor, open ? cb : undefined, { roof });
-      this.shell = { snap, cb: { ...cb }, base: b.base, emissive: b.emissive };
+      const b = paintBuildingFront(facility, floor, open ? cb : undefined, { roof, detailedWalls: true });
+      this.shell = { snap, cb: { ...cb }, base: b.base, emissive: b.emissive, wallDetail: b.wallDetail };
       this.lastPaint = 'full';
       this.shellParts = null;
       return b;
@@ -928,8 +976,13 @@ export class FacilityScene extends Phaser.Scene {
     // (A painted picture's context is still shifted to its world position: lay parts in plainly.)
     gb.setTransform(1, 0, 0, 1, 0, 0);
     ge.setTransform(1, 0, 0, 1, 0, 0);
+    const wallDetail = prev.wallDetail ?? new WallDetail(cb);
+    for (const [k, tile] of wallDetail.tiles) {
+      if (tile.x * T < cb.x || tile.x * T >= cb.x + cb.w || tile.y * T < cb.y || tile.y * T >= cb.y + cb.h) wallDetail.tiles.delete(k);
+    }
     for (const r of dirty) {
-      const part = paintBuildingFront(facility, floor, r, { roof: false });
+      const part = paintBuildingFront(facility, floor, r, { roof: false, detailedWalls: true });
+      wallDetail.replace(r, part.wallDetail);
       const x = r.x - cb.x;
       const y = r.y - cb.y;
       gb.clearRect(x, y, r.w, r.h);
@@ -937,12 +990,12 @@ export class FacilityScene extends Phaser.Scene {
       ge.clearRect(x, y, r.w, r.h);
       ge.drawImage(part.emissive, x, y);
     }
-    this.shell = { snap, cb: { ...cb }, base, emissive };
+    this.shell = { snap, cb: { ...cb }, base, emissive, wallDetail };
     this.lastPaint = `parts:${dirty.length}`;
     this.shellParts = dirty;
     const one = document.createElement('canvas');
     one.width = one.height = 1;
-    return { base, emissive, roof: one, roofNight: one, roofGlow: one, rect: { x: 0, y: -TALL_EXTRA, w: floor.width * T, h: floor.height * T + TALL_EXTRA } };
+    return { base, emissive, wallDetail, roof: one, roofNight: one, roofGlow: one, rect: { x: 0, y: -TALL_EXTRA, w: floor.width * T, h: floor.height * T + TALL_EXTRA } };
   }
 
   private roofTimer?: Phaser.Time.TimerEvent;
@@ -1113,6 +1166,7 @@ export class FacilityScene extends Phaser.Scene {
     this.buildObjects(facility);
     // Floors and walls at 32 px per tile (shown at half size), in blocks: only changed ones are redone.
     this.buildingBlocks(b.base, cb, newWorld, this.shellParts ?? undefined);
+    this.wallDetailBlocks(b.wallDetail, this.shellParts);
     this.paintedFloor(floor, newWorld, 'bd-floor-', biodomeFloor(), BIODOME_TILES_W);
     const opsArt = operationsFloor();
     this.paintedFloor(floor, newWorld, 'ops-floor-', opsArt, (opsArt?.width ?? 0) / 32);

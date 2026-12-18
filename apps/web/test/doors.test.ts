@@ -155,8 +155,29 @@ describe('doors in walls', () => {
     const x = 16.5 * T;
     expect(materialRoomAt(f, x, 23 * T + T + 4)?.id).toBe(room.id);
     expect(materialRoomAt(f, x, 10 * T - 3)?.id).toBe(room.id);
+    // The first straight column starts just after the diagonal return.
+    const columnX = room.bounds.x * T + 24.5;
+    const frontRail = 23 * T - MATERIAL_FRONT_IN;
+    const backRail = room.bounds.y * T - 28;
+    for (const rail of [frontRail, backRail]) {
+      expect(materialRoomAt(f, columnX, rail - 1)?.id).toBe(room.id);
+      expect(materialRoomAt(f, columnX + 22, rail - 1)).toBeUndefined();
+    }
     expect(materialRoomAt(f, x, 23 * T + MATERIAL_FRONT_OUT + 1)).toBeUndefined();
     expect(materialRoomAt(f, x, 16 * T)).toBeUndefined();
+  });
+
+  it('adds a cap at each outside side junction at the height of its diagonal rail', async () => {
+    const { materialWallShell, MATERIAL_FRONT_IN } = await import('../src/game/front/wallShell');
+    const bounds = { x: 9, y: 9, w: 15, h: 16 };
+    const solid = () => true;
+    const shell = materialWallShell(bounds, solid, () => true, () => 28);
+    expect(shell.caps).toHaveLength(4);
+    const south = shell.caps.slice(2);
+    expect(south.map((cap) => cap.y)).toEqual([0, 0].map(() => (bounds.y + bounds.h) * T - MATERIAL_FRONT_IN - T - 2));
+    expect(south.map((cap) => cap.mirror)).toEqual([false, true]);
+    expect(materialWallShell({ ...bounds, w: 1 }, solid, () => true, () => 28).caps).toHaveLength(4);
+    expect(materialWallShell(bounds, solid, () => false, () => 28).caps).toHaveLength(0);
   });
 
   it('shows both faces of a door in a shared wall, the doorway between them', () => {
