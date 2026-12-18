@@ -477,6 +477,7 @@ export function paintWindow(kind: string, look: DoorLook): ObjectArt {
   const len = look.len;
   const c = compose(look, {
     back: look.back ? face(id, len) : null,
+    upright: look.elevations?.front.some((f) => f?.upright) ? face(id, len) : undefined,
     front: look.front ? band(`f:${id}:${len}`, () => frontBand(face(id, len), false)) : null,
     left: look.left ? band(`l:${id}:${len}`, () => sideBand(face(id, len), false, false)) : null,
     right: look.right ? band(`r:${id}:${len}`, () => sideBand(face(id, len), true, false)) : null,

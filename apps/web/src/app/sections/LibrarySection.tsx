@@ -3,7 +3,7 @@
  * character) and then tap the map where it should go. Pieces already on the map are edited by
  * tapping them on the map (ItemPanel); people by tapping them (the inspector).
  */
-import { DOOR_STYLES, FLOOR_FINISHES, WALL_STYLES, WINDOW_STYLES, type Facility, type FacilityObject } from '@institute/shared';
+import { DOOR_STYLES, FLOOR_FINISHES, LIBRARY_WALL_STYLES, WINDOW_STYLES, type Facility, type FacilityObject } from '@institute/shared';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { facilityCollection, fxCatalog, GROUPS, searchCatalog, type CatalogItem } from '../../editor/catalog';
 import { lookPresets, type LookPreset } from '../../editor/looks';
@@ -167,7 +167,7 @@ function Walls() {
   return (
     <>
       <div className="lib-grid wall-grid">
-        {WALL_STYLES.map((w) => (
+        {LIBRARY_WALL_STYLES.map((w) => (
           <button
             key={w.id}
             className="lib-item"

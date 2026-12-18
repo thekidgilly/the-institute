@@ -26,7 +26,8 @@ HTMLCanvasElement.prototype.getContext = function (type: string) {
   return type === '2d' ? fakeCtx : null;
 } as never;
 
-const { doorLook, DOOR_VIEW, paintBuildingFront } = await import('../src/game/front/building');
+const { doorLook, DOOR_VIEW, materialRoomAt, paintBuildingFront } = await import('../src/game/front/building');
+const { MATERIAL_FRONT_IN, MATERIAL_FRONT_OUT } = await import('../src/game/front/wallShell');
 const T = 16;
 
 function build(edits: FacilityEdit[]): Facility {
@@ -79,7 +80,7 @@ function check(f: Facility): { views: string[] } {
       }
     // Nothing of the door's own faces left out of its picture.
     const len = d.tiles.length;
-    const R = horizontal ? { x: look.tx * T, y: look.ty * T - 8, w: len * T, h: T + 8 + 13 } : { x: look.tx * T - 4, y: look.ty * T, w: T + 8, h: len * T };
+    const R = horizontal ? { x: look.tx * T, y: look.ty * T - T - MATERIAL_FRONT_IN, w: len * T, h: 2 * T + MATERIAL_FRONT_IN + 13 } : { x: look.tx * T - 4, y: look.ty * T, w: T + 8, h: len * T };
     for (let Y = R.y; Y < R.y + R.h; Y++)
       for (let X = R.x; X < R.x + R.w; X++) {
         const v = own(label[Y * width + X]);
@@ -120,6 +121,42 @@ describe('doors in walls', () => {
     expect([front.y, front.y + front.h]).toEqual([17 * T - 8, 18 * T]);
     // The left wall's door: from the wall tile's outer edge to its face's foot (4 px over the floor).
     expect([left.x, left.x + left.w]).toEqual([10 * T, 11 * T + 4]);
+  });
+
+  it('fills the taller exterior face of a Library material and keeps the doorway open to the grid', () => {
+    const f = build([
+      { op: 'buildRoom', template: 'empty', x: 10, y: 10, w: 10, h: 8, manualWalls: true, wall: 'material-gold-marble' },
+      { op: 'addDoor', x: 14, y: 17, kind: 'gilded' },
+    ]);
+    const look = doorLook(f, f.doors[0]);
+    expect(check(f).views).toEqual(['front']);
+    expect(look.elevations?.front[0]?.upright).toBe(true);
+    expect(look.y + look.h).toBe(17 * T + MATERIAL_FRONT_OUT);
+  });
+
+  it('projects each outside corner at full face height and follows the angle when a door meets it', () => {
+    const f = build([
+      { op: 'buildRoom', template: 'empty', x: 10, y: 10, w: 16, h: 14, manualWalls: true, wall: 'material-dark-oak' },
+      { op: 'addDoor', x: 11, y: 23, kind: 'oak' },
+      { op: 'addDoor', x: 24, y: 10, kind: 'oak' },
+      { op: 'addDoor', x: 10, y: 15, kind: 'standard' },
+    ]);
+    expect(check(f).views).toEqual(['front', 'back', 'left']);
+    const face = doorLook(f, f.doors[0]).elevations!.front.filter((e) => e !== undefined);
+    expect(face[0].top).toBeLessThan(face.at(-1)!.top);
+    expect(face[0].bottom - face[0].top).toBe(face.at(-1)!.bottom - face.at(-1)!.top);
+  });
+
+  it('picks projected front and back wall pixels outside the room grid', () => {
+    const f = build([
+      { op: 'buildRoom', template: 'empty', x: 10, y: 10, w: 16, h: 14, manualWalls: true, wall: 'material-black-obsidian' },
+    ]);
+    const room = f.rooms.find((r) => r.wall === 'material-black-obsidian')!;
+    const x = 16.5 * T;
+    expect(materialRoomAt(f, x, 23 * T + T + 4)?.id).toBe(room.id);
+    expect(materialRoomAt(f, x, 10 * T - 3)?.id).toBe(room.id);
+    expect(materialRoomAt(f, x, 23 * T + MATERIAL_FRONT_OUT + 1)).toBeUndefined();
+    expect(materialRoomAt(f, x, 16 * T)).toBeUndefined();
   });
 
   it('shows both faces of a door in a shared wall, the doorway between them', () => {

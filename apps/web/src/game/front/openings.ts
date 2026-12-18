@@ -168,7 +168,7 @@ export function sideBand(f: Px, right: boolean, edges: boolean): Px {
  * thickness (turned here for side walls). Where another face takes over at a corner, the opening's
  * own pixels there get the wall's seam line, as between a wall's own faces.
  */
-export function compose(look: DoorLook, v: { back: Px | null; front: Px | null; left: Px | null; right: Px | null; top: Px }): HTMLCanvasElement {
+export function compose(look: DoorLook, v: { back: Px | null; front: Px | null; left: Px | null; right: Px | null; top: Px; upright?: Px }): HTMLCanvasElement {
   const { tx, ty, horizontal: hz } = look;
   const W = look.w * K;
   const H = look.h * K;
@@ -187,8 +187,19 @@ export function compose(look: DoorLook, v: { back: Px | null; front: Px | null; 
           let src: Px | null = null;
           let sx = 0;
           let sy = 0;
-          if (view === DOOR_VIEW.back) [src, sx, sy] = [v.back, (X - tx * T16) * K + si, (Y - ((ty + 1) * T16 - TH)) * K + sj];
-          else if (view === DOOR_VIEW.front) [src, sx, sy] = [v.front, (X - tx * T16) * K + si, (Y - (ty * T16 - BI)) * K + sj];
+          if (view === DOOR_VIEW.back || view === DOOR_VIEW.front) {
+            const back = view === DOOR_VIEW.back;
+            const column = X - tx * T16;
+            const elevation = (back ? look.elevations?.back : look.elevations?.front)?.[column];
+            src = back ? v.back : elevation?.upright ? v.upright ?? v.front : v.front;
+            sx = column * K + si;
+            if (elevation && src) {
+              const row = (Y - elevation.top) * K + sj;
+              sy = Math.floor(row * src.h / ((elevation.bottom - elevation.top) * K));
+            } else {
+              sy = (Y - (back ? (ty + 1) * T16 - TH : ty * T16 - BI)) * K + sj;
+            }
+          }
           else if (view === DOOR_VIEW.left) [src, sx, sy] = [v.left, (X - ((tx + 1) * T16 - SF)) * K + si, (Y - ty * T16) * K + sj];
           else if (view === DOOR_VIEW.right) [src, sx, sy] = [v.right, (X - (tx * T16 - SI)) * K + si, (Y - ty * T16) * K + sj];
           else if (view === DOOR_VIEW.top) {

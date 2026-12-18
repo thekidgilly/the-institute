@@ -564,6 +564,7 @@ export function paintDoor(kind: string, look: DoorLook): ObjectArt {
   const across = look.top.b - look.top.a;
   const c = compose(look, {
     back: look.back ? face(id, len) : null,
+    upright: look.elevations?.front.some((f) => f?.upright) ? face(id, len) : undefined,
     front: look.front ? band(`f:${id}:${len}`, () => frontBand(face(id, len), true)) : null,
     left: look.left ? band(`l:${id}:${len}`, () => sideBand(face(id, len), false, true)) : null,
     right: look.right ? band(`r:${id}:${len}`, () => sideBand(face(id, len), true, true)) : null,
