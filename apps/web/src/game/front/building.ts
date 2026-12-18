@@ -1,3 +1,4 @@
+import { materialCap, materialCorner, materialFace, materialSide, wallMaterial } from './wallMaterials';
 /**
  * The building in the front-facing style: floors, walls, wall fixtures and the exterior (roof and
  * facades), painted once into large canvases.
@@ -460,6 +461,7 @@ function drawFixture(s: Spr, f: Fixture, dark: boolean): void {
 /** Side wall width, front wall height and the back wall's height inside its tile (pixels). */
 const SF = 7;
 const BF = 8;
+const EXTERIOR_FRONT = T;
 const TH = 7;
 const DROP = FACE_DROP;
 /** How far the side and front walls lean in over the edge of the floor. */
@@ -624,6 +626,7 @@ export interface DoorLook {
   len: number;
   /** The doorway seen from above: its extent across the wall (world px from the door tile's edge). */
   top: { a: number; b: number };
+  frontDepth?: number;
   /** Its status light: centre and size (world pixels). */
   light: { x: number; y: number; w: number; h: number };
   /** Draw order: in front of what stands behind the wall, behind what stands in front of it. */
@@ -642,6 +645,16 @@ function backHeight(floor: FacilityFloor, x: number, y: number): number {
     ? TH + TALL_EXTRA : TH;
 }
 
+function frontHeight(bx: Box, floor: FacilityFloor): number {
+  if (!bx.wall?.startsWith('material-')) return BF;
+  const y = bx.r.y + bx.r.h + 1;
+  for (let x = bx.r.x; x < bx.r.x + bx.r.w; x++) {
+    const area = floor.areas[y * floor.width + x];
+    if (area && area !== OPEN_GROUND) return BF;
+  }
+  return EXTERIOR_FRONT;
+}
+
 interface FaceEnv {
   floor: FacilityFloor;
   solid(x: number, y: number): boolean;
@@ -657,6 +670,7 @@ function boxFaceAt(bx: Box, X: number, Y: number, env: FaceEnv): number {
   const x1 = (r.x + r.w) * T;
   const y0 = r.y * T;
   const y1 = (r.y + r.h) * T;
+  const bf = frontHeight(bx, env.floor);
   const side = !bx.outdoor;
   const colOf = (x: number) => Math.min(r.x + r.w - 1, Math.max(r.x, Math.floor(x / T)));
   const rowOf = (y: number) => Math.min(r.y + r.h - 1, Math.max(r.y, Math.floor(y / T)));
@@ -667,13 +681,13 @@ function boxFaceAt(bx: Box, X: number, Y: number, env: FaceEnv): number {
   const th = (tx: number) => backHeight(env.floor, tx, r.y - 2);
   if (side) {
     // Front wall.
-    if (Y >= y1 - BI && Y < y1 + BF && X >= x0 - SF && X < x1 + SF) {
+    if (Y >= y1 - BI && Y < y1 + bf && X >= x0 - SF && X < x1 + SF) {
       const last = r.y + r.h - 1;
       const bx0 = x0 + (left(last) ? SI : 0);
       const bx1 = x1 - (right(last) ? SI : 0);
       if (bottom(colOf(X)) && !(X < x0 && !left(last)) && !(X >= x1 && !right(last))) {
         const u = X < bx0 ? (bx0 - X) / SW : X >= bx1 ? (X - bx1 + 1) / SW : 0;
-        if ((Y - (y1 - BI) + 1) / (BF + BI) >= u) return 4;
+        if ((Y - (y1 - BI) + 1) / (bf + BI) >= u) return 4;
       }
     }
     // Side walls: right, then left.
@@ -682,7 +696,7 @@ function boxFaceAt(bx: Box, X: number, Y: number, env: FaceEnv): number {
       if (i < -SI || i >= SF) continue;
       const ctx = dir < 0 ? r.x : r.x + r.w - 1;
       const h = th(ctx);
-      if (Y < y0 - h || Y >= y1 + BF) continue;
+      if (Y < y0 - h || Y >= y1 + bf) continue;
       if (!(dir < 0 ? left : right)(rowOf(Y))) continue;
       const u = (i + SI + 1) / SW;
       if (Y < y0 + DROP) {
@@ -694,7 +708,7 @@ function boxFaceAt(bx: Box, X: number, Y: number, env: FaceEnv): number {
       if (Y >= iy1) {
         if (!bottom(ctx)) {
           if (Y >= y1) continue;
-        } else if (!(u > (Y - iy1 + 1) / (BF + BI))) continue;
+        } else if (!(u > (Y - iy1 + 1) / (bf + BI))) continue;
       }
       return dir < 0 ? 2 : 3;
     }
@@ -745,6 +759,7 @@ export function doorLook(facility: Facility, d: Pick<Door, 'tiles' | 'orientatio
   const boxes = boxesOf(facility).filter((b) => b.r.x - 2 <= tx + len && tx <= b.r.x + b.r.w + 1 && b.r.y - 2 <= ty + len && ty <= b.r.y + b.r.h + 1);
   const inDoor = (X: number, Y: number) => (horizontal ? Y >= ty * T && Y < (ty + 1) * T && X >= tx * T && X < (tx + len) * T : X >= tx * T && X < (tx + 1) * T && Y >= ty * T && Y < (ty + len) * T);
   const full = new Uint8Array(R.w * R.h);
+  let frontDepth = BF;
   const has = { back: false, front: false, left: false, right: false };
   for (let j = 0; j < R.h; j++)
     for (let i = 0; i < R.w; i++) {
@@ -756,7 +771,10 @@ export function doorLook(facility: Facility, d: Pick<Door, 'tiles' | 'orientatio
         if (!f) continue;
         const r = boxes[k].r;
         if (horizontal && f === 1 && r.y - 1 === ty) v = DOOR_VIEW.back;
-        else if (horizontal && f === 4 && r.y + r.h === ty) v = DOOR_VIEW.front;
+        else if (horizontal && f === 4 && r.y + r.h === ty) {
+          v = DOOR_VIEW.front;
+          frontDepth = frontHeight(boxes[k], floor);
+        }
         else if (!horizontal && f === 2 && r.x - 1 === tx) v = DOOR_VIEW.left;
         else if (!horizontal && f === 3 && r.x + r.w === tx) v = DOOR_VIEW.right;
         else v = DOOR_VIEW.other;
@@ -808,6 +826,7 @@ export function doorLook(facility: Facility, d: Pick<Door, 'tiles' | 'orientatio
     ty,
     len,
     top: { a, b },
+    frontDepth,
     light,
     // A door in a back or front wall: in front of what stands beyond it, behind the room below. In
     // a side wall it is part of the wall, so anyone beside it or walking through stands in front.
@@ -828,6 +847,7 @@ export function wallSwatch(id: string): string {
   const edge = lt(top, 0.16);
   const cap = st.trim ?? lt(st.face, 0.06);
   const faceH = TH + TALL_EXTRA + DROP;
+  const material = wallMaterial(id);
   const floorH = 6;
   const H = capH + faceH + floorH;
   const px: RGB[] = [];
@@ -835,10 +855,11 @@ export function wallSwatch(id: string): string {
     for (let x = 0; x < W; x++) {
       let c: RGB;
       if (y === 0 || y === capH - 1) c = C(OUT);
+      else if (material !== undefined && y < capH) c = materialCap(material, x % T, Math.round(y * 15 / (capH - 1)), x < 8 || x >= W - 8);
       else if (y < capH) c = wallCapPixel(x % T, Math.round(y * (T - 1) / (capH - 1)), x < T || x >= W - T, top, edge, cap);
       else if (y < capH + faceH) {
         const hp = capH + faceH - 1 - y;
-        c = st.kind === 'panel' && st.stripe && y === capH + 2 ? C(st.stripe) : pilaster(st, x, hp, faceH, x < T || x >= W - T) ?? backPx(st, x, hp, faceH, true);
+        c = material !== undefined ? materialFace(material, Math.round(x * 63 / (W - 1)), 1 - hp / faceH, x < 9 || x > W - 10) : st.kind === 'panel' && st.stripe && y === capH + 2 ? C(st.stripe) : pilaster(st, x, hp, faceH, x < T || x >= W - T) ?? backPx(st, x, hp, faceH, true);
       } else if (y === capH + faceH) c = C(OUT);
       else {
         // Floor at the wall's foot, in the wall's shadow.
@@ -1054,7 +1075,7 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
     for (let x = b.x - 1; x <= b.x + b.w; x++) for (const y of [b.y - 1, b.y + b.h]) styleOfTile.set(y * W + x, r.wall);
     for (let y = b.y; y < b.y + b.h; y++) for (const x of [b.x - 1, b.x + b.w]) styleOfTile.set(y * W + x, r.wall);
   }
-  const tileStyle = (tx: number, ty: number) => wallFace(floor.walls?.[ty * W + tx] || styleOfTile.get(ty * W + tx));
+  const tileStyle = (tx: number, ty: number) => floor.walls?.[ty * W + tx] || styleOfTile.get(ty * W + tx);
   const wallish = (tx: number, ty: number) => buildingAt(tx, ty) || (tile(tx, ty) === TILE.DOOR && buildingWall(floor, indoor, tx, ty));
   const doorBeside = (tx: number, ty: number) => tile(tx - 1, ty) === TILE.DOOR || tile(tx + 1, ty) === TILE.DOOR || tile(tx, ty - 1) === TILE.DOOR || tile(tx, ty + 1) === TILE.DOOR;
   /**
@@ -1078,8 +1099,10 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
       // and an exposed front panel on the southern edge of each connected run.
       const freestanding = openSite && !buildingWall(floor, indoor, tx, ty);
       const front = freestanding && !buildingAt(tx, ty + 1);
-      const vertical = freestanding && !wallish(tx - 1, ty) && !wallish(tx + 1, ty) && (wallish(tx, ty - 1) || wallish(tx, ty + 1));
-      const st = tileStyle(tx, ty);
+      const vertical = !wallish(tx - 1, ty) && !wallish(tx + 1, ty) && (wallish(tx, ty - 1) || wallish(tx, ty + 1));
+      const style = tileStyle(tx, ty);
+      const st = wallFace(style);
+      const material = wallMaterial(style);
       // The wall's top in its own stone (dark, like the lab's walls), a lit edge along it; a pillar's
       // top a raised square cap with a square set in it.
       const top = dk(st.face, 0.5);
@@ -1089,10 +1112,24 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
       for (let v = 0; v < T; v++) for (let u = 0; u < T; u++) {
         const X = tx * T + u;
         const Y = ty * T + v;
+        if (!glass && material !== undefined) {
+          const post = pillar && u >= 4 && u < 12 && v >= 4 && v < 12;
+          const across = vertical ? u : v;
+          if (!freestanding && !post && (across < 5 || across >= 11)) continue;
+          const rim = post ? materialCap(material, (u - 4) * 2, (v - 4) * 2, true)
+            : materialCap(material, vertical ? v : u, vertical ? u : v, false);
+          const color = front && !vertical && v >= 4
+            ? materialFace(material, X, (v - 4) / 12, pillar)
+            : freestanding && vertical && u < SI
+              ? materialSide(material, Y, (u + 1) / SI, pillar, false)
+              : rim;
+          buf.set(X, Y, color);
+          continue;
+        }
         let rim: RGB;
         if (glass) rim = RIM_GLASS;
         else rim = wallCapPixel(u, v, pillar, top, edge, cap);
-        if (vertical && u < SI && !(pillar && (v < 3 || v >= T - 3))) {
+        if (freestanding && vertical && u < SI && !(pillar && (v < 3 || v >= T - 3))) {
           rim = glass ? glassPx(X, Y, 1) : sidePx(st, Y, (u + 1) / SI);
         }
         const face = front && v >= 5;
@@ -1108,7 +1145,7 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
   // the lines pass reads labels two pixels beyond the clip.
   boxes.forEach((bx, bi) => {
     const r = bx.r;
-    if (hit(r.x * T - SF - 1, r.y * T - TH - TALL_EXTRA - 1, r.w * T + 2 * SF + 2, r.h * T + TH + TALL_EXTRA + DROP + BF + 6, 3)) paintBox(bx, bi + 1);
+    if (hit(r.x * T - SF - 1, r.y * T - TH - TALL_EXTRA - 1, r.w * T + 2 * SF + 2, r.h * T + TH + TALL_EXTRA + DROP + EXTERIOR_FRONT + 6, 3)) paintBox(bx, bi + 1);
   });
   // (Tests: which room box's face covers each pixel, box * 4 + face.)
   opts.faces?.(label, LW);
@@ -1135,6 +1172,8 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
     };
     const side = !bx.outdoor;
     const sw = SF + SI;
+    const bf = frontHeight(bx, floor);
+    const materialAt = (tx: number, ty: number) => wallMaterial(floor.walls?.[ty * W + tx] || bx.wall);
     const ix0 = x0 + (side && left(r.y) ? SI : 0);
     const ix1 = x1 - (side && right(r.y) ? SI : 0);
     // Back wall.
@@ -1144,12 +1183,16 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
       if (X < x0 && !left(r.y)) continue;
       if (X >= x1 && !right(r.y)) continue;
       const h = th(tx);
+      const material = materialAt(tx, r.y - 1);
       const u = X < ix0 ? (ix0 - X) / sw : X >= ix1 ? (X - ix1 + 1) / sw : 0;
       for (let Y = y0 - h; Y < y0 + DROP; Y++) {
         const v = (y0 + DROP - Y) / (h + DROP);
         if (v < u) continue;
         const hp = y0 + DROP - 1 - Y;
-        put(X, Y, 0, glassAt(X, Y - (Y >= y0 ? T : 0)) ? glassPx(X, Y, 0) : pilaster(st, X, hp, h + DROP, X >= ix0 && X < ix1 && pillarAt(tx, r.y - 1)) ?? backPx(st, X, hp, h + DROP, X >= ix0 && X < ix1));
+        const art = material === undefined ? undefined : u > 0
+          ? materialCorner(material, 1 - hp / (h + DROP), u, X >= ix1, false)
+          : materialFace(material, X, 1 - hp / (h + DROP), pillarAt(tx, r.y - 1));
+        put(X, Y, 0, glassAt(X, Y - (Y >= y0 ? T : 0)) ? glassPx(X, Y, 0) : art ?? pilaster(st, X, hp, h + DROP, X >= ix0 && X < ix1 && pillarAt(tx, r.y - 1)) ?? backPx(st, X, hp, h + DROP, X >= ix0 && X < ix1));
       }
       // Soft shadow on the floor at the foot of the wall.
       if (X >= ix0 && X < ix1) for (let k = 0; k < 3; k++) if (!lab(X, y0 + DROP + k)) buf.scale(X, y0 + DROP + k, 0.74 + k * 0.08);
@@ -1167,7 +1210,7 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
         const X = dir < 0 ? edge - 1 - i : edge + i;
         const u = (i + SI + 1) / sw;
         const h = th(ctx);
-        for (let Y = y0 - h; Y < y1 + BF; Y++) {
+        for (let Y = y0 - h; Y < y1 + bf; Y++) {
           const ty = rowOf(Y);
           if (!has(ty)) continue;
           if (Y < y0 + DROP) {
@@ -1178,14 +1221,16 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
           if (Y >= iy1) {
             if (!bottom(ctx)) {
               if (Y >= y1) continue;
-            } else if (!(u > (Y - iy1 + 1) / (BF + BI))) continue;
+            } else if (!(u > (Y - iy1 + 1) / (bf + BI))) continue;
           }
           // (A pillar along the side wall stands out a shade, with its cap's line across it.)
           const ptx = dir < 0 ? r.x - 1 : r.x + r.w;
           const pty = Math.floor(Y / T);
+          const material = materialAt(ptx, ty);
           const pil = pillarAt(ptx, pty) && Y % T >= 2 && Y % T <= 13;
           const sc = sidePx(st, Y, u);
-          put(X, Y, dir < 0 ? 1 : 2, glassAt(X, Y) ? glassPx(X, Y, 1) : pil ? (Y % T === 2 ? shadeRGB(sc, 1.35) : Y % T === 13 ? shadeRGB(sc, 0.6) : shadeRGB(sc, 1.14)) : sc);
+          const art = material === undefined ? undefined : materialSide(material, Y, u, pillarAt(ptx, ty), dir > 0);
+          put(X, Y, dir < 0 ? 1 : 2, glassAt(X, Y) ? glassPx(X, Y, 1) : art ?? (pil ? (Y % T === 2 ? shadeRGB(sc, 1.35) : Y % T === 13 ? shadeRGB(sc, 0.6) : shadeRGB(sc, 1.14)) : sc));
         }
         if (i === -SI)
           for (let Y = y0 + DROP; Y < iy1; Y++) {
@@ -1195,7 +1240,7 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
           }
       }
     }
-    // Front wall (seen from behind, low).
+    // Front wall: the exterior fascia faces the camera, shared partitions show their inner face.
     const bx0 = x0 + (left(r.y + r.h - 1) ? SI : 0);
     const bx1 = x1 - (right(r.y + r.h - 1) ? SI : 0);
     for (let X = x0 - SF; X < x1 + SF; X++) {
@@ -1203,11 +1248,16 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
       if (!bottom(tx)) continue;
       if (X < x0 && !left(r.y + r.h - 1)) continue;
       if (X >= x1 && !right(r.y + r.h - 1)) continue;
+      const material = materialAt(tx, r.y + r.h);
       const u = X < bx0 ? (bx0 - X) / sw : X >= bx1 ? (X - bx1 + 1) / sw : 0;
-      for (let Y = y1 - BI; Y < y1 + BF; Y++) {
-        const w = (Y - (y1 - BI) + 1) / (BF + BI);
+      for (let Y = y1 - BI; Y < y1 + bf; Y++) {
+        const w = (Y - (y1 - BI) + 1) / (bf + BI);
         if (w < u) continue;
-        put(X, Y, 3, glassAt(X, Y) ? glassPx(X, Y, 2) : frontPx(st, X, w, X >= bx0 && X < bx1, pillarAt(tx, r.y + r.h)));
+        const depth = bf === EXTERIOR_FRONT ? w : 1 - w;
+        const art = material === undefined ? undefined : u > 0
+          ? materialCorner(material, depth, u, X >= bx1, true)
+          : materialFace(material, X, depth, pillarAt(tx, r.y + r.h), 0.91);
+        put(X, Y, 3, glassAt(X, Y) ? glassPx(X, Y, 2) : art ?? frontPx(st, X, w, X >= bx0 && X < bx1, pillarAt(tx, r.y + r.h)));
       }
     }
   }
@@ -1236,7 +1286,7 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
         else seam = true;
       }
       if (edge) lines.push([Y * PW + X, C(OUT)]);
-      else if (seam) lines.push([Y * PW + X, C('#59606c')]);
+      else if (seam) lines.push([Y * PW + X, boxes[(l >> 2) - 1]?.wall?.startsWith('material-') ? C('#34251b') : C('#59606c')]);
     }
   for (const [i, c] of lines) buf.set(i % PW, Math.floor(i / PW), c);
   // The rim's outer edge (across doorways too, so the building's outline stays whole when a door
@@ -1299,7 +1349,7 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
     if (bx.outdoor) continue;
     const st = bx.wall ? wallFace(bx.wall) : FACE[bx.theme];
     const r = bx.r;
-    if (st.kind !== 'panel' || !st.stripe) continue;
+    if (wallMaterial(bx.wall) !== undefined || st.kind !== 'panel' || !st.stripe) continue;
     for (let tx = r.x; tx < r.x + r.w; tx++) {
       if (!solid(tx, r.y - 1) || tile(tx, r.y - 1) === TILE.DOOR || plainGlass(tx, r.y - 1)) continue;
       const h = backHeight(floor, tx, r.y - 2);

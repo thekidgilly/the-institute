@@ -122,6 +122,17 @@ describe('doors in walls', () => {
     expect([left.x, left.x + left.w]).toEqual([10 * T, 11 * T + 4]);
   });
 
+  it('fills the taller exterior face of a Library material and keeps the doorway open to the grid', () => {
+    const f = build([
+      { op: 'buildRoom', template: 'empty', x: 10, y: 10, w: 10, h: 8, manualWalls: true, wall: 'material-gold-marble' },
+      { op: 'addDoor', x: 14, y: 17, kind: 'gilded' },
+    ]);
+    const look = doorLook(f, f.doors[0]);
+    expect(check(f).views).toEqual(['front']);
+    expect(look.frontDepth).toBe(T);
+    expect(look.y + look.h).toBe(18 * T);
+  });
+
   it('shows both faces of a door in a shared wall, the doorway between them', () => {
     const f = build([
       { op: 'buildRoom', x: 10, y: 10, w: 8, h: 7, manualWalls: true },

@@ -6,7 +6,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterAll, describe, expect, it, vi } from 'vitest';
-import { WALL_STYLES } from '@institute/shared';
+import { LIBRARY_WALL_STYLES } from '@institute/shared';
 
 vi.mock('../src/game/PhaserGame', () => ({ PhaserGame: () => null, focusMap: () => {}, getScene: () => null }));
 // jsdom has no ResizeObserver.
@@ -84,7 +84,7 @@ describe('director interface (browser mode)', () => {
     expect(tab('Packs')!.getAttribute('aria-selected')).toBe('true');
     click(tab('Walls'));
     // One card per wall type (no separate Room and Wall tools): drag for a wall, both ways for a room.
-    expect([...el.querySelectorAll('.wall-grid .lib-item span')].map((n) => n.textContent)).toEqual(WALL_STYLES.map((w) => w.name));
+    expect([...el.querySelectorAll('.wall-grid .lib-item span')].map((n) => n.textContent)).toEqual(LIBRARY_WALL_STYLES.map((w) => w.name));
     click(el.querySelector('.wall-grid .lib-item')!);
     expect(useEditor.getState().room?.id).toBe('empty');
     expect(useEditor.getState().room?.wall).toBe('panel');

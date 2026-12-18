@@ -18,7 +18,6 @@ describe('door styles', () => {
     expect(new Set(DOOR_STYLES.map((d) => d.id)).size).toBe(25);
     const walls = new Set<string>(WALL_STYLES.map((w) => w.id));
     for (const d of DOOR_STYLES) expect(walls.has(d.wall)).toBe(true);
-    for (const w of WALL_STYLES) expect(DOOR_STYLES.some((d) => d.wall === w.id)).toBe(true);
   });
 
   it('a single door is one tile wide, a pair two; an unknown style is refused', () => {

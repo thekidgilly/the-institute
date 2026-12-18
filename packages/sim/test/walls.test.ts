@@ -4,7 +4,7 @@
  * (including undo of the eraser and of opening a wall) puts the type back.
  */
 import { describe, expect, it } from 'vitest';
-import { applyFacilityEdit, blankFacility, NEW_MAP_H, NEW_MAP_W, TILE, WALL_STYLES, type Facility, type FacilityEdit } from '@institute/shared';
+import { applyFacilityEdit, blankFacility, NEW_MAP_H, NEW_MAP_W, TILE, LIBRARY_WALL_STYLES, WALL_STYLES, type Facility, type FacilityEdit } from '@institute/shared';
 
 function map(): Facility {
   return blankFacility(NEW_MAP_W, NEW_MAP_H, 'void');
@@ -12,10 +12,11 @@ function map(): Facility {
 const apply = (f: Facility, e: FacilityEdit) => applyFacilityEdit(f, e);
 
 describe('wall types', () => {
-  it('lists seven wall types, the standard panel first', () => {
-    expect(WALL_STYLES.length).toBe(7);
+  it('lists fifteen Library materials and accepts the original seven wall IDs', () => {
+    expect(LIBRARY_WALL_STYLES).toHaveLength(15);
+    expect(WALL_STYLES).toHaveLength(22);
     expect(WALL_STYLES[0].id).toBe('panel');
-    expect(new Set(WALL_STYLES.map((w) => w.id)).size).toBe(7);
+    expect(new Set(WALL_STYLES.map((w) => w.id)).size).toBe(22);
   });
 
   it('a straight wall keeps its type; opening it and undoing builds the same wall back', () => {

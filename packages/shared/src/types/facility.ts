@@ -36,8 +36,8 @@ export interface FacilityFloor {
   walls?: string[];
 }
 
-/** Wall types in the Library (Walls): a room's inside walls, or a wall standing on its own. */
-export const WALL_STYLES = [
+/** Original wall IDs, kept for rooms and wall runs already on saved maps. */
+const LEGACY_WALL_STYLES = [
   { id: 'panel', name: 'Facility panel', note: 'The standard grey panels with a navy base and light strip' },
   { id: 'walnut', name: 'Walnut panelling', note: 'Dark wood boards over a skirting' },
   { id: 'brick', name: 'Red brick', note: 'Old brick with pale mortar' },
@@ -46,6 +46,26 @@ export const WALL_STYLES = [
   { id: 'concrete', name: 'Bare concrete', note: 'Poured grey concrete with form-tie holes' },
   { id: 'obsidian', name: 'Obsidian and gold', note: 'Black stone panels with gold trim' },
 ] as const;
+/** The Library materials, in the order of the wall art sheet. */
+export const LIBRARY_WALL_STYLES = [
+  { id: 'material-ivory-frame', name: 'Framed ivory', note: 'Smooth ivory with an inset gold frame' },
+  { id: 'material-ivory-grid', name: 'Ivory tile', note: 'Square ivory glazed tiles' },
+  { id: 'material-gold-marble', name: 'Gold veined marble', note: 'Cream marble with gold veining' },
+  { id: 'material-alloy', name: 'Alloy panel', note: 'Smooth steel with interlocking panel seams' },
+  { id: 'material-brushed-steel', name: 'Brushed steel', note: 'Dark horizontal brushed metal' },
+  { id: 'material-dark-oak', name: 'Dark oak', note: 'Rich brown raised wood panelling' },
+  { id: 'material-mahogany', name: 'Mahogany', note: 'Deep red raised wood panelling' },
+  { id: 'material-light-oak', name: 'Light oak', note: 'Pale raised wood panelling' },
+  { id: 'material-sandstone', name: 'Sandstone', note: 'Warm stone blocks with an inset border' },
+  { id: 'material-crimson', name: 'Framed crimson', note: 'Crimson panel with an ivory border' },
+  { id: 'material-blue-glass', name: 'Blue glass panel', note: 'Decorative blue reflective panels' },
+  { id: 'material-emerald-brick', name: 'Emerald brick', note: 'Glazed deep green masonry' },
+  { id: 'material-terracotta', name: 'Terracotta brick', note: 'Warm red brick and dark mortar' },
+  { id: 'material-riveted-concrete', name: 'Riveted concrete', note: 'Grey slabs with rows of form ties' },
+  { id: 'material-plum-damask', name: 'Plum damask', note: 'Deep purple patterned panels' },
+] as const;
+
+export const WALL_STYLES = [...LEGACY_WALL_STYLES, ...LIBRARY_WALL_STYLES] as const;
 export type WallStyle = (typeof WALL_STYLES)[number]['id'];
 
 /** Floors the Director can lay from the Library (drawn as 32 px patterns). */

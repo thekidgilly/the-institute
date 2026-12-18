@@ -188,7 +188,12 @@ export function compose(look: DoorLook, v: { back: Px | null; front: Px | null; 
           let sx = 0;
           let sy = 0;
           if (view === DOOR_VIEW.back) [src, sx, sy] = [v.back, (X - tx * T16) * K + si, (Y - ((ty + 1) * T16 - TH)) * K + sj];
-          else if (view === DOOR_VIEW.front) [src, sx, sy] = [v.front, (X - tx * T16) * K + si, (Y - (ty * T16 - BI)) * K + sj];
+          else if (view === DOOR_VIEW.front) {
+            const height = look.frontDepth ?? BF;
+            const row = (Y - (ty * T16 - BI)) * K + sj;
+            const mapped = Math.floor(row * BAND_FRONT / ((BI + height) * K));
+            [src, sx, sy] = [v.front, (X - tx * T16) * K + si, height > BF ? BAND_FRONT - 1 - mapped : mapped];
+          }
           else if (view === DOOR_VIEW.left) [src, sx, sy] = [v.left, (X - ((tx + 1) * T16 - SF)) * K + si, (Y - ty * T16) * K + sj];
           else if (view === DOOR_VIEW.right) [src, sx, sy] = [v.right, (X - (tx * T16 - SI)) * K + si, (Y - ty * T16) * K + sj];
           else if (view === DOOR_VIEW.top) {
