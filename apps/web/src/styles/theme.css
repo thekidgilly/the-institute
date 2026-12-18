@@ -844,7 +844,7 @@ html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%
 .door-grid .lib-item img { width: 100%; height: auto; aspect-ratio: 256 / 124; box-shadow: 0 0 0 1px #000; }
 .wall-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
 .wall-grid .lib-item { padding: 8px 6px 9px; gap: 6px; text-align: center; line-height: 1.25; }
-.wall-grid .lib-item img { width: 100%; max-width: 112px; height: auto; aspect-ratio: 128 / 124; box-shadow: 0 0 0 1px #000; }
+.wall-grid .lib-item img { width: 100%; max-width: 112px; height: auto; aspect-ratio: 184 / 180; object-fit: contain; image-rendering: auto; box-shadow: 0 0 0 1px #000; }
 .wall-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
 .wall-tool { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 10px 6px 9px; background: #111215; border: 1px solid var(--line-2); color: var(--text); cursor: pointer; min-width: 0; }
 .wall-tool.main { border-color: #4a6a7a; box-shadow: inset 0 0 0 1px rgba(140,196,255, 0.12); }

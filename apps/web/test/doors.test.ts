@@ -155,6 +155,14 @@ describe('doors in walls', () => {
     const x = 16.5 * T;
     expect(materialRoomAt(f, x, 23 * T + T + 4)?.id).toBe(room.id);
     expect(materialRoomAt(f, x, 10 * T - 3)?.id).toBe(room.id);
+    // The first straight column starts just after the diagonal return.
+    const columnX = room.bounds.x * T + 24.5;
+    const frontRail = 23 * T - MATERIAL_FRONT_IN;
+    const backRail = room.bounds.y * T - 28;
+    for (const rail of [frontRail, backRail]) {
+      expect(materialRoomAt(f, columnX, rail - 1)?.id).toBe(room.id);
+      expect(materialRoomAt(f, columnX + 22, rail - 1)).toBeUndefined();
+    }
     expect(materialRoomAt(f, x, 23 * T + MATERIAL_FRONT_OUT + 1)).toBeUndefined();
     expect(materialRoomAt(f, x, 16 * T)).toBeUndefined();
   });

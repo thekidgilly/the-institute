@@ -15,7 +15,7 @@ import { FACE_DROP, FACE_H, ROOF_H, T, tileAtF, walkable } from './front';
 void FACE_H;
 import { canvas, dk, h2, lt, OUT, Spr } from './paint';
 import { finishPx } from './finishes';
-import { MATERIAL_BAY, capTexel, cornerTexel, panelTexel, postTexel, sideTexel, wallArtLoaded, wallMaterial, wallRGB } from './wallMaterials';
+import { MATERIAL_BAY, MAX_CAP_RISE, capTexel, columnRise, cornerTexel, elevationTexel, sideTexel, wallArtLoaded, wallMaterial, wallRGB } from './wallMaterials';
 import { WALL_SCALE, WallDetail } from './wallDetail';
 import { MATERIAL_BACK_RISE, MATERIAL_FRONT_IN, MATERIAL_FRONT_OUT, materialWallShell, WALL_FRONT_IN, WALL_PARTITION_OUT, WALL_SIDE_IN, WALL_SIDE_OUT, type MaterialWallShell, type WallElevation } from './wallShell';
 const rgbHex = (c: RGB): string => '#' + [c[0], c[1], c[2]].map((n) => n.toString(16).padStart(2, '0')).join('');
@@ -669,6 +669,19 @@ function materialBay(x: number, start: number, end: number): { u: number; post: 
   return { post: false, u: offset / (pitch - cap) };
 }
 
+/** Straight runs have columns at their ends and between panels. Doors break the run. */
+function materialBays(
+  x0: number,
+  x1: number,
+  spanAt: (x: number) => ReturnType<MaterialWallShell['horizontal']>,
+  closed: (tx: number) => boolean,
+): ReturnType<typeof wallRuns> {
+  return wallRuns(x0, x1, (x) => {
+    const span = spanAt(x);
+    return !!span && span.mitre === 0 && closed(span.tx);
+  });
+}
+
 function backHeight(floor: FacilityFloor, x: number, y: number): number {
   return tileAtF(floor, x, y) === TILE.ROCK || floor.areas[y * floor.width + x] === OPEN_GROUND
     ? TH + TALL_EXTRA : TH;
@@ -707,9 +720,22 @@ export function materialRoomAt(facility: Facility, wx: number, wy: number): Room
     const room = facility.rooms[i];
     const { bounds: r, outdoor, wall } = room;
     if (x < r.x * T - SF - 2 || x >= (r.x + r.w) * T + SF + 2 ||
-      y < r.y * T - TH - TALL_EXTRA - MATERIAL_BACK_RISE || y >= (r.y + r.h) * T + MATERIAL_FRONT_OUT) continue;
+      y < r.y * T - TH - TALL_EXTRA - MATERIAL_BACK_RISE - MAX_CAP_RISE || y >= (r.y + r.h) * T + MATERIAL_FRONT_OUT) continue;
     const shell = boxMaterialShell({ r, outdoor: !!outdoor, wall }, env);
-    if (shell?.faceAt(x, y) || shell?.caps.some((c) => tileAtF(floor, c.tx, c.ty) === TILE.WALL && x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h)) return room;
+    if (!shell) continue;
+    if (shell.faceAt(x, y) || shell.caps.some((c) => tileAtF(floor, c.tx, c.ty) === TILE.WALL && x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h)) return room;
+    for (const front of [false, true]) {
+      const span = shell.horizontal(front, x);
+      if (!span || span.mitre || wy >= span.top || wy < span.top - columnRise(span.bottom - span.top)) continue;
+      const ty = front ? r.y + r.h : r.y - 1;
+      if (tileAtF(floor, span.tx, ty) === TILE.DOOR) continue;
+      const bays = materialBays(r.x * T, (r.x + r.w) * T, (xx) => shell.horizontal(front, xx), (tx) => tileAtF(floor, tx, ty) !== TILE.DOOR);
+      const bay = bays.find(({ start, end }) => wx >= start && wx < end);
+      if (!bay) continue;
+      const { post, u } = materialBay(wx, bay.start, bay.end);
+      const cell = wallMaterial(floor.walls?.[ty * floor.width + span.tx]) ?? wallMaterial(wall)!;
+      if (post && (elevationTexel(cell, u, wy - span.top, span.bottom - span.top, true) >>> 24) > 0) return room;
+    }
   }
   return undefined;
 }
@@ -903,28 +929,29 @@ export function doorLook(facility: Facility, d: Pick<Door, 'tiles' | 'orientatio
 }
 
 /**
- * A wall type's picture for the Library: a stretch of back wall two tiles wide as it looks in a
- * room (its cap on top, the face, the floor at its foot), drawn at 4 px per pixel.
+ * A wall type's picture for the Library, with the material's panel and a column at each end.
  */
 export function wallSwatch(id: string): string {
   const cell = wallMaterial(id);
   if (cell !== undefined && wallArtLoaded()) {
-    const width = 3 * T * WALL_SCALE;
-    const height = 2 * T * WALL_SCALE;
-    const post = 7 * WALL_SCALE;
+    const width = 46 * WALL_SCALE;
+    const faceHeight = 42;
+    const rise = Math.ceil(columnRise(faceHeight) * WALL_SCALE);
+    const height = faceHeight * WALL_SCALE + rise;
+    const post = 9 * WALL_SCALE;
     const swatch = canvas(width, height);
     const ctx = swatch.getContext('2d')!;
     const img = ctx.createImageData(width, height);
     for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-      const depth = (y + 0.5) / height;
-      const c = x < post ? postTexel(cell, (x + 0.5) / post, depth)
-        : x >= width - post ? postTexel(cell, (x + 0.5 - (width - post)) / post, depth)
-          : panelTexel(cell, (x + 0.5 - post) / (width - 2 * post), depth);
+      const depth = (y + 0.5 - rise) / WALL_SCALE;
+      const c = x < post ? elevationTexel(cell, (x + 0.5) / post, depth, faceHeight, true)
+        : x >= width - post ? elevationTexel(cell, (x + 0.5 - (width - post)) / post, depth, faceHeight, true)
+          : elevationTexel(cell, (x + 0.5 - post) / (width - 2 * post), depth, faceHeight, false);
       const i = (y * width + x) * 4;
       img.data[i] = c & 255;
       img.data[i + 1] = c >>> 8 & 255;
       img.data[i + 2] = c >>> 16 & 255;
-      img.data[i + 3] = 255;
+      img.data[i + 3] = c >>> 24;
     }
     ctx.putImageData(img, 0, 0);
     return swatch.toDataURL();
@@ -1182,7 +1209,7 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
   };
   for (let ty = TY0; ty < TY1; ty++)
     for (let tx = TX0; tx < TX1; tx++) {
-      if (!hit(tx * T, ty * T, T, T) || !buildingAt(tx, ty)) continue;
+      if (!hit(tx * T, ty * T - MAX_CAP_RISE, T, T + MAX_CAP_RISE) || !buildingAt(tx, ty)) continue;
       const glass = plainGlass(tx, ty);
       // A standalone wall has no room box to draw its face. Show a metal cap
       // and an exposed front panel on the southern edge of each connected run.
@@ -1201,16 +1228,15 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
       if (!glass && material !== undefined) {
         const x = tx * T;
         const y = ty * T;
+        const rise = pillar && !vertical ? columnRise(T) : 0;
         const art = (X: number, Y: number) => {
           if (vertical) return sideTexel(material, (X - x) / T, Y % (6 * T), 6 * T, false);
           const u = X - x;
-          const depth = (Y - y) / T;
-          return pillar && u >= 4 && u < 12
-            ? postTexel(material, (u - 4) / 8, depth)
-            : panelTexel(material, (X % MATERIAL_BAY) / MATERIAL_BAY, depth);
+          const post = pillar && u >= 4 && u < 12;
+          return elevationTexel(material, post ? (u - 4) / 8 : (X % MATERIAL_BAY) / MATERIAL_BAY, Y - y, T, post);
         };
-        if (detail) detail.paint(x, y, x + T, y + T, art);
-        else for (let v = 0; v < T; v++) for (let u = 0; u < T; u++) {
+        if (detail) detail.paint(x, y - rise, x + T, y + T, art);
+        else for (let v = -Math.round(rise); v < T; v++) for (let u = 0; u < T; u++) {
           const c = art(x + u + 0.5, y + v + 0.5);
           buf.blend(x + u, y + v, wallRGB(c), (c >>> 24) / 255);
         }
@@ -1235,11 +1261,12 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
   };
   const env: FaceEnv = { floor, solid, outdoors: (x, y) => !indoor.has(area(x, y)) };
   const boxes = boxesOf(facility);
-  // A box paints from its wall tops (TH + TALL_EXTRA above) to its front band and floor shadow;
+  // A box paints from its raised wall caps to its front band and floor shadow;
   // the lines pass reads labels two pixels beyond the clip.
+  const above = TH + TALL_EXTRA + MATERIAL_BACK_RISE + MAX_CAP_RISE;
   boxes.forEach((bx, bi) => {
     const r = bx.r;
-    if (hit(r.x * T - SF - 2, r.y * T - TH - TALL_EXTRA - MATERIAL_BACK_RISE - 2, r.w * T + 2 * SF + 4, r.h * T + TH + TALL_EXTRA + MATERIAL_BACK_RISE + DROP + MATERIAL_FRONT_OUT + 6, 3)) paintBox(bx, bi + 1);
+    if (hit(r.x * T - SF - 2, r.y * T - above - 2, r.w * T + 2 * SF + 4, r.h * T + above + DROP + MATERIAL_FRONT_OUT + 6, 3)) paintBox(bx, bi + 1);
   });
   // (Tests: which room box's face covers each pixel, box * 4 + face.)
   opts.faces?.(label, LW);
@@ -1384,10 +1411,7 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
       const x0 = r.x * T;
       const x1 = (r.x + r.w) * T;
       const spans = Array.from({ length: x1 - x0 }, (_, i) => shell.horizontal(front, x0 + i));
-      const bays = wallRuns(x0, x1, (x) => {
-        const s = spans[x - x0];
-        return !!s && (s.mitre === 0) && tile(s.tx, ty) !== TILE.DOOR;
-      });
+      const bays = materialBays(x0, x1, (x) => spans[x - x0], (tx) => tile(tx, ty) !== TILE.DOOR);
       let bayIndex = 0;
       for (let X = Math.max(LX, x0); X < Math.min(LX + LW, x1); X++) {
         const profile = spans[X - x0];
@@ -1400,12 +1424,12 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
         const bay = bays[bayIndex];
         const artAt = (x: number, span: NonNullable<typeof profile>) => {
           const panel = bay && x >= bay.start ? materialBay(x, bay.start, bay.end) : { u: 0.5, post: false };
-          return (y: number) => {
-            const row = (y - span.top) / (span.bottom - span.top);
-            const depth = front && !span.upright ? 1 - row : row;
-            return span.mitre ? cornerTexel(cell, span.mitre, depth, span.right)
-              : panel.post ? postTexel(cell, panel.u, depth)
-                : panelTexel(cell, panel.u, depth);
+          const height = span.bottom - span.top;
+          const rise = panel.post && !span.mitre ? columnRise(height) : 0;
+          return {
+            rise,
+            texel: (y: number) => span.mitre ? cornerTexel(cell, span.mitre, (y - span.top) / height, span.right)
+              : elevationTexel(cell, panel.u, y - span.top, height, panel.post),
           };
         };
         if (detail && !glass && tile(tx, ty) !== TILE.DOOR) {
@@ -1414,12 +1438,16 @@ export function paintBuildingFront(facility: Facility, floor: FacilityFloor, cli
             const centre = left + 0.5 / WALL_SCALE;
             const span = shell.horizontal(front, centre, true)!;
             const art = artAt(centre, span);
-            detail.paint(left, span.top, left + 1 / WALL_SCALE, span.bottom, (_x, y) => art(y));
+            detail.paint(left, span.top - art.rise, left + 1 / WALL_SCALE, span.bottom, (_x, y) => art.texel(y));
           }
         }
         const art = detail ? null : artAt(X + 0.5, profile);
+        if (art && !glass) for (let Y = Math.max(LY, top - Math.round(art.rise)); Y < Math.min(LY + LH, top); Y++) {
+          const c = art.texel(Y + 0.5);
+          buf.blend(X, Y, wallRGB(c), (c >>> 24) / 255);
+        }
         for (let Y = Math.max(LY, top); Y < Math.min(LY + LH, bottom); Y++) {
-          const c = glass ? glassPx(X, Y, front ? 2 : 0) : art ? wallRGB(art(Y + 0.5)) : undefined;
+          const c = glass ? glassPx(X, Y, front ? 2 : 0) : art ? wallRGB(art.texel(Y + 0.5)) : undefined;
           put(X, Y, kind, c);
         }
         if (!front) for (let k = 0; k < 3; k++) if (!lab(X, bottom + k)) buf.scale(X, bottom + k, 0.74 + k * 0.08);

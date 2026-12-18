@@ -4,16 +4,17 @@ import { T } from './front';
 
 const cells = new Map<string, number>(LIBRARY_WALL_STYLES.map(({ id }, i) => [id, i]));
 // Each cell keeps the face, column and left elevation near their source dimensions.
-const CELL_W = 272;
+const CELL_W = 280;
 const CELL_H = 428;
 const PANEL_W = 172;
 const PANEL_H = 252;
-const POST_W = 44;
+const POST_W = 52;
 const POST_H = 258;
 const SIDE_W = 56;
 const CAP_H = 52;
 const SIDE_BAY = 6 * T;
 export const MATERIAL_BAY = 4 * T;
+export const MAX_CAP_RISE = 4;
 let atlas: ImageData | null = null;
 
 export async function loadWallMaterials(base: string): Promise<void> {
@@ -53,12 +54,28 @@ function pixel(cell: number, x: number, y: number, light = 1): number {
 export const wallRGB = (texel: number): RGB => [texel & 255, texel >>> 8 & 255, texel >>> 16 & 255];
 
 /** Sample the supplied sprite directly at the output position. */
-export function panelTexel(cell: number, u: number, depth: number): number {
+function panelTexel(cell: number, u: number, depth: number): number {
   return pixel(cell, sample(u, PANEL_W), sample(depth, PANEL_H));
 }
 
-export function postTexel(cell: number, u: number, depth: number): number {
-  return pixel(cell, PANEL_W + sample(u, POST_W), sample(depth, POST_H));
+/** Height above the coping, in world pixels. Short partitions use the same proportion. */
+export function columnRise(height: number): number {
+  return Math.min(MAX_CAP_RISE, height / 15);
+}
+
+/** A straight elevation. The cap projects above the rail while the bases share a floor line. */
+export function elevationTexel(cell: number, u: number, y: number, height: number, post: boolean): number {
+  if (!post) return y >= 0 ? panelTexel(cell, u, y / height) : 0;
+  const rise = columnRise(height);
+  if (y < -rise) return 0;
+  const column = pixel(cell, PANEL_W + sample(u, POST_W), sample((y + rise) / (height + rise), POST_H));
+  const a = column >>> 24;
+  if (a === 255 || y < 0) return column;
+  // The narrow sides of the column reveal the neighbouring panel beneath the cap.
+  const rail = panelTexel(cell, u < 0.5 ? 1 : 0, y / height);
+  if (a === 0) return rail;
+  const blend = (shift: number) => Math.round(((column >>> shift & 255) * a + (rail >>> shift & 255) * (255 - a)) / 255);
+  return blend(0) | blend(8) << 8 | blend(16) << 16 | 0xff000000;
 }
 
 function sideTexelAt(cell: number, across: number, row: number, right: boolean): number {
