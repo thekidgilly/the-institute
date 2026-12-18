@@ -8,7 +8,7 @@
  * rooms read cleanly at any zoom.
  */
 import { operationsFloor, biodomeFloor } from '../licensed';
-import { OPEN_GROUND, TILE, YARD_COURT, type Door, type Facility, type FacilityFloor, type RoomTheme } from '@institute/shared';
+import { OPEN_GROUND, TILE, YARD_COURT, type Door, type Facility, type FacilityFloor, type Room, type RoomTheme } from '@institute/shared';
 import { hexToRgb, shade } from '../art/palette';
 import { PixelBuffer, type RGB } from '../art/pixelBuffer';
 import { FACE_DROP, FACE_H, ROOF_H, T, tileAtF, walkable } from './front';
@@ -679,12 +679,37 @@ interface FaceEnv {
   outdoors(x: number, y: number): boolean;
 }
 
-function boxMaterialShell(bx: Box, env: FaceEnv): MaterialWallShell | undefined {
+function boxMaterialShell(bx: Pick<Box, 'r' | 'outdoor' | 'wall'>, env: FaceEnv): MaterialWallShell | undefined {
   if (bx.outdoor || wallMaterial(bx.wall) === undefined) return undefined;
   return materialWallShell(bx.r, env.solid, env.outdoors, (tx) => {
     const height = backHeight(env.floor, tx, bx.r.y - 2);
     return height === TH ? height : height + MATERIAL_BACK_RISE;
   });
+}
+
+/** Select the wall the player sees, including the faces that project past their grid tile. */
+export function materialRoomAt(facility: Facility, wx: number, wy: number): Room | undefined {
+  const x = Math.floor(wx);
+  const y = Math.floor(wy);
+  const floor = facility.floors[0];
+  const indoor = indoorAreaSet(facility);
+  const env: FaceEnv = {
+    floor,
+    outdoors: (tx, ty) => !indoor.has(floor.areas[ty * floor.width + tx]),
+    solid: (tx, ty) => {
+      const tile = tileAtF(floor, tx, ty);
+      return (isWall(tile) || tile === TILE.DOOR) && buildingWall(floor, indoor, tx, ty);
+    },
+  };
+  // Later rooms paint above earlier rooms where a wall overlaps visually.
+  for (let i = facility.rooms.length - 1; i >= 0; i--) {
+    const room = facility.rooms[i];
+    const { bounds: r, outdoor, wall } = room;
+    if (x < r.x * T - SF || x >= (r.x + r.w) * T + SF ||
+      y < r.y * T - TH - TALL_EXTRA - MATERIAL_BACK_RISE || y >= (r.y + r.h) * T + MATERIAL_FRONT_OUT) continue;
+    if (boxMaterialShell({ r, outdoor: !!outdoor, wall }, env)?.faceAt(x, y)) return room;
+  }
+  return undefined;
 }
 
 /**

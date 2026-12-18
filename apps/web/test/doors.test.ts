@@ -26,7 +26,7 @@ HTMLCanvasElement.prototype.getContext = function (type: string) {
   return type === '2d' ? fakeCtx : null;
 } as never;
 
-const { doorLook, DOOR_VIEW, paintBuildingFront } = await import('../src/game/front/building');
+const { doorLook, DOOR_VIEW, materialRoomAt, paintBuildingFront } = await import('../src/game/front/building');
 const { MATERIAL_FRONT_IN, MATERIAL_FRONT_OUT } = await import('../src/game/front/wallShell');
 const T = 16;
 
@@ -145,6 +145,18 @@ describe('doors in walls', () => {
     const face = doorLook(f, f.doors[0]).elevations!.front.filter((e) => e !== undefined);
     expect(face[0].top).toBeLessThan(face.at(-1)!.top);
     expect(face[0].bottom - face[0].top).toBe(face.at(-1)!.bottom - face.at(-1)!.top);
+  });
+
+  it('picks projected front and back wall pixels outside the room grid', () => {
+    const f = build([
+      { op: 'buildRoom', template: 'empty', x: 10, y: 10, w: 16, h: 14, manualWalls: true, wall: 'material-black-obsidian' },
+    ]);
+    const room = f.rooms.find((r) => r.wall === 'material-black-obsidian')!;
+    const x = 16.5 * T;
+    expect(materialRoomAt(f, x, 23 * T + T + 4)?.id).toBe(room.id);
+    expect(materialRoomAt(f, x, 10 * T - 3)?.id).toBe(room.id);
+    expect(materialRoomAt(f, x, 23 * T + MATERIAL_FRONT_OUT + 1)).toBeUndefined();
+    expect(materialRoomAt(f, x, 16 * T)).toBeUndefined();
   });
 
   it('shows both faces of a door in a shared wall, the doorway between them', () => {

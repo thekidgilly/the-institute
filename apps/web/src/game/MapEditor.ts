@@ -13,7 +13,7 @@ import { useEditor } from '../store/editor';
 import { packHome } from './licensed';
 import { useStore } from '../store/store';
 import { T } from './front/front';
-import { doorLook, type DoorLook } from './front/building';
+import { doorLook, materialRoomAt, type DoorLook } from './front/building';
 import { doorFaceArt, paintDoor } from './front/doors';
 import { paintWindow, windowFaceArt, windowWidth } from './front/windows';
 import { objectKey, paintFrontObject } from './front/furniture';
@@ -399,7 +399,9 @@ export class MapEditor {
       const s = f ? snapRoom(f, { x0: d.x0, y0: d.y0, x1: tx, y1: ty }, { at: fingerAt(wx, wy) }) : null;
       const nx = s ? s.rect.x1 : tx;
       const ny = s ? s.rect.y1 : ty;
-      if (!d.moved && Math.abs(tx - d.rx) + Math.abs(ty - d.ry) >= 2) {
+      const tilesTravelled = Math.abs(tx - d.rx) + Math.abs(ty - d.ry);
+      const pixelsTravelled = Math.hypot(wx - this.pressedPt.x, wy - this.pressedPt.y) * this.host.scene.cameras.main.zoom;
+      if (!d.moved && (tilesTravelled >= 2 || (st.room?.wall !== undefined && tilesTravelled === 1 && pixelsTravelled > 8))) {
         d.moved = true;
         tick(6);
       }
@@ -592,6 +594,8 @@ export class MapEditor {
       return true;
     }
     if (this.roomDrag && st.tool === 'room') {
+      // Use the release position even if the last pointermove was coalesced on touch screens.
+      this.move(wx, wy);
       const moved = this.roomDrag.moved;
       this.clearAssist();
       const line = moved ? this.wallLine() : null;
@@ -602,7 +606,7 @@ export class MapEditor {
       if (moved && f && (line || (rect && !this.roomProblem(f, rect)))) this.roomSettle = { rect: line ? null : rect, cells: line, rev: f.rev ?? 0, t: performance.now() };
       if (!moved) {
         // The wall tool: a tap gives a room (or a wall) this wall type, or puts one wall down.
-        if (st.room?.wall !== undefined) void this.wallTap(tx, ty);
+        if (st.room?.wall !== undefined) void this.wallTap(wx, wy);
         // A tap is not a room: say how to draw one.
         else useStore.getState().toast('Drag from one corner to the other to draw a room', 'info');
       } else if (line) void this.buildWall(line);
@@ -972,7 +976,9 @@ export class MapEditor {
    * A tap with a wall type in hand: on a room (its floor or walls) that room gets these walls; on a
    * wall standing on its own, that whole run of wall does; on open ground, one wall goes down.
    */
-  private async wallTap(tx: number, ty: number): Promise<void> {
+  private async wallTap(wx: number, wy: number): Promise<void> {
+    const tx = Math.floor(wx / T);
+    const ty = Math.floor(wy / T);
     const st = useEditor.getState();
     const f = this.host.facility();
     const style = st.room?.wall;
@@ -980,7 +986,7 @@ export class MapEditor {
     const fl = f.floors[0];
     if (tx < 0 || ty < 0 || tx >= fl.width || ty >= fl.height) return;
     const name = st.room.name;
-    const room = walledRoomAt(f, tx, ty);
+    const room = materialRoomAt(f, wx, wy) ?? walledRoomAt(f, tx, ty);
     if (room) {
       if ((room.wall ?? 'panel') === style) {
         useStore.getState().toast(`${room.name} has ${name} walls already`, 'info');

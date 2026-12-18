@@ -12,11 +12,11 @@ function map(): Facility {
 const apply = (f: Facility, e: FacilityEdit) => applyFacilityEdit(f, e);
 
 describe('wall types', () => {
-  it('lists fifteen Library materials and accepts the original seven wall IDs', () => {
-    expect(LIBRARY_WALL_STYLES).toHaveLength(15);
-    expect(WALL_STYLES).toHaveLength(22);
+  it('lists sixteen Library materials and accepts the original seven wall IDs', () => {
+    expect(LIBRARY_WALL_STYLES).toHaveLength(16);
+    expect(WALL_STYLES).toHaveLength(23);
     expect(WALL_STYLES[0].id).toBe('panel');
-    expect(new Set(WALL_STYLES.map((w) => w.id)).size).toBe(22);
+    expect(new Set(WALL_STYLES.map((w) => w.id)).size).toBe(23);
   });
 
   it('a straight wall keeps its type; opening it and undoing builds the same wall back', () => {

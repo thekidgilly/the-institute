@@ -63,6 +63,7 @@ export const LIBRARY_WALL_STYLES = [
   { id: 'material-terracotta', name: 'Terracotta brick', note: 'Warm red brick and dark mortar' },
   { id: 'material-riveted-concrete', name: 'Riveted concrete', note: 'Grey slabs with rows of form ties' },
   { id: 'material-plum-damask', name: 'Plum damask', note: 'Deep purple patterned panels' },
+  { id: 'material-black-obsidian', name: 'Black obsidian', note: 'Polished black stone with gold veins and antique gold trim' },
 ] as const;
 
 export const WALL_STYLES = [...LEGACY_WALL_STYLES, ...LIBRARY_WALL_STYLES] as const;
